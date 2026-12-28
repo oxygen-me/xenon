@@ -10,14 +10,14 @@ from PySide6.QtWidgets import (
 
 from xenon.core.errors import XenonError
 from xenon.core.event_types import TaskFinished
-from xenon.tools.installer import install
+from xenon.tools.installer import install, managed_status, stage_update
 from xenon.core.event_types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.core.settings import ApplicationSettings
 from xenon.gui.styles.tokens import Spacing
 
 
 class SettingsPage(QWidget):
-    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None):
+    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=()):
         super().__init__(parent)
         self._service = service
         self._ffmpeg = ffmpeg
@@ -28,6 +28,9 @@ class SettingsPage(QWidget):
         self._install_id = None
         self._installed = False
         self._install_buttons = []
+        self._managed_controls = {}
+        self._replacement = False
+        self._pending_replacement = False
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(*([Spacing.XL] * 4))
@@ -40,10 +43,23 @@ class SettingsPage(QWidget):
         self._ytdlp_path, self._ytdlp_status = self._section(layout, 'yt-dlp', self._browse_ytdlp)
         if task_manager is not None and tools_root is not None:
             for tool in ('ffmpeg', 'yt-dlp'):
+                status = self._label('')
+                layout.addWidget(status)
+                row = QHBoxLayout()
                 button = QPushButton('install managed ' + tool)
                 button.clicked.connect(lambda checked=False, tool=tool: self._install(tool))
-                layout.addWidget(button)
-                self._install_buttons.append(button)
+                update = QPushButton('update / repair ' + tool)
+                update.clicked.connect(lambda checked=False, tool=tool: self._install(tool, replacement=True))
+                row.addWidget(button)
+                row.addWidget(update)
+                layout.addLayout(row)
+                self._install_buttons.extend((button, update))
+                self._managed_controls[tool] = (status, button, update)
+        if dependency_recovery:
+            layout.addWidget(self._label('\n'.join(dependency_recovery)))
+        self._recover_button = QPushButton('back up invalid settings and reset')
+        self._recover_button.clicked.connect(self._recover_settings)
+        layout.addWidget(self._recover_button)
         self._active = self._label('')
         self._notice = self._label('')
         self._feedback = self._label('')
@@ -73,36 +89,86 @@ class SettingsPage(QWidget):
             event_bus.subscribe(FFmpegAvailabilityChanged, self._availability_changed),
             event_bus.subscribe(YtDlpAvailabilityChanged, self._availability_changed),
         )
+        self._refresh_managed()
         self.revert()
         self._availability_changed()
 
-    def _install(self, tool):
+    def _refresh_managed(self):
+        self._pending_replacement = False
+        for tool, (label, install_button, update_button) in self._managed_controls.items():
+            installed, queued, status = managed_status(self._tools_root, tool)
+            self._pending_replacement |= queued and 'pending' in status
+            label.setText(f'Managed {tool}: {status}')
+            idle = self._install_id is None and not queued
+            install_button.setEnabled(idle and not installed)
+            update_button.setEnabled(idle and installed)
+
+    def _install(self, tool, *, replacement=False):
         if self._disposed or not self.isEnabled() or self._install_id is not None:
             return
-        if QMessageBox.question(self, 'Install dependency',
-                f'Download and install {tool} from its official distribution?',
+        if tool not in self._managed_controls:
+            return
+        installed, queued, _ = managed_status(self._tools_root, tool)
+        if queued or installed != replacement:
+            self._refresh_managed()
+            return
+        action = 'Update / repair' if replacement else 'Install'
+        message = (
+            f'Download and verify the current {tool} release? '
+            'It will replace only the managed installation on restart. '
+            'The previous files will be retained.'
+            if replacement else
+            f'Download and install {tool} from its official distribution?'
+        )
+        if QMessageBox.question(self, action + ' dependency', message,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        if self._disposed or not self.isEnabled() or self._install_id is not None:
+            return
+        task = self._task_manager.submit(
+            action + ' ' + tool, stage_update if replacement else install,
+            self._tools_root, tool,
+        )
+        self._replacement = replacement
+        self._install_id = task.id
+        self._refresh_managed()
+        self._feedback.setText(action + ' in progress. See tasks for progress and cancellation.')
+
+    def _install_finished(self, event):
+        if self._disposed or self._install_id is None or event.task_id != self._install_id:
+            return
+        self._install_id = None
+        if event.status == 'COMPLETED':
+            self._installed = True
+            self._feedback.setText(
+                'Replacement verified and staged. Restart to activate it.'
+                if self._replacement else 'Installation complete. Restart to use it.'
+            )
+        else:
+            self._feedback.setText(event.error or event.status)
+        self._refresh_managed()
+        self._update_notice()
+
+    def _recover_settings(self):
+        if self._disposed or not self.isEnabled() or not self._service.startup_error:
+            return
+        if QMessageBox.question(
+                self, 'Recover settings',
+                'Back up the existing invalid or unsupported settings file and reset '
+                'saved settings to defaults? Unsaved edits will be discarded.',
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
         if self._disposed or not self.isEnabled():
             return
-        task = self._task_manager.submit('Install ' + tool, install, self._tools_root, tool)
-        self._install_id = task.id
-        for button in self._install_buttons:
-            button.setEnabled(False)
-        self._feedback.setText('Installing dependency. See tasks for progress and cancellation.')
-
-    def _install_finished(self, event):
-        if self._disposed or event.task_id != self._install_id:
+        try:
+            backup = self._service.recover_defaults()
+        except XenonError as error:
+            self._feedback.setText(str(error))
             return
-        self._install_id = None
-        for button in self._install_buttons:
-            button.setEnabled(True)
-        if event.status == 'COMPLETED':
-            self._installed = True
-            self._feedback.setText('Installation complete. Restart to use it.')
-        else:
-            self._feedback.setText(event.error or event.status)
+        self._populate(self._service.saved)
+        self._feedback.setText(f'Settings recovered. Original saved to {backup}')
         self._update_notice()
 
     @staticmethod
@@ -171,10 +237,11 @@ class SettingsPage(QWidget):
         active = self._service.active
         saved = self._service.saved
         self._active.setText(f'Active overrides: FFmpeg: {active.ffmpeg_directory or "automatic"}; yt-dlp: {active.ytdlp_path or "automatic"}\nSaved overrides: FFmpeg: {saved.ffmpeg_directory or "automatic"}; yt-dlp: {saved.ytdlp_path or "automatic"}')
+        self._recover_button.setVisible(bool(self._service.startup_error))
         if self._service.startup_error:
             self._notice.setText('Configuration error: ' + self._service.startup_error + '. Defaults are active; the existing file is protected.')
         else:
-            self._notice.setText('Restart required.' if self._service.restart_required or self._installed else 'No restart required.')
+            self._notice.setText('Restart required.' if self._service.restart_required or self._installed or self._pending_replacement else 'No restart required.')
 
     def _availability_changed(self, event=None):
         if self._disposed:
@@ -185,6 +252,9 @@ class SettingsPage(QWidget):
             if snapshot.installation is not None:
                 installation = snapshot.installation
                 text += f' — {installation.source}: {getattr(installation, attribute)}'
+                version = getattr(installation, 'version', None)
+                if isinstance(version, str) and version:
+                    text += f' ({version})'
             if snapshot.error:
                 text += ': ' + snapshot.error
             label.setText(text)

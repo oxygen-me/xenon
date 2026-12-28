@@ -1,16 +1,22 @@
-"""First-install staging for managed dependencies."""
+"""Verified installation, deferred replacement and startup recovery."""
 import hashlib
+import json
+import os
 import re
 import shutil
 import stat
+import subprocess
 import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
+from threading import Lock
+from uuid import uuid4
 
-from xenon.core.errors import OperationError
+from xenon.core.errors import OperationError, XenonError
 
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.tools.ffmpeg_locator import FFmpegInstallation, FFmpegLocator
+from xenon.tools.managed_capture import run_managed
 from xenon.tools.ytdlp_locator import YtDlpLocator
 
 FFMPEG = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
@@ -69,83 +75,300 @@ def extract_pair(context, archive, destination):
                     output.write(chunk)
 
 
-def install(context, root: Path, tool: str):
-    if tool not in ('ffmpeg', 'yt-dlp'):
+TOOLS = ('ffmpeg', 'yt-dlp')
+MANIFEST = '.xenon-installation.json'
+_LOCK = Lock()
+
+
+def _present(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _check_path(path, *, directory):
+    """Never follow managed symlinks or Windows reparse points."""
+    info = path.lstat()
+    if (stat.S_ISLNK(info.st_mode)
+            or getattr(info, 'st_file_attributes', 0)
+            & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
+            or not (stat.S_ISDIR(info.st_mode) if directory
+                    else stat.S_ISREG(info.st_mode))):
+        raise OperationError(f'Unsafe managed path: {path}')
+
+
+def _paths(root, tool):
+    if tool not in TOOLS:
         raise OperationError('Unknown dependency.')
+    return root / tool, root / ('.pending-' + tool), root / ('.backup-' + tool)
 
-    root.mkdir(parents=True, exist_ok=True)
-    target = root / tool
 
-    if target.exists() or target.is_symlink():
-        raise OperationError('Managed installation already exists.')
+def _executables(tool):
+    return ('bin/ffmpeg.exe', 'bin/ffprobe.exe') if tool == 'ffmpeg' else ('yt-dlp.exe',)
 
-    with tempfile.TemporaryDirectory(
-        prefix='.install-', dir=root
-    ) as temporary:
-        work = Path(temporary)
-        manifest = work / 'checksum'
-        payload = work / 'payload'
 
-        url = (
-            FFMPEG if tool == 'ffmpeg'
-            else YTDLP + 'yt-dlp.exe'
-        )
-        manifest_url = (
-            FFMPEG + '.sha256' if tool == 'ffmpeg'
-            else YTDLP + 'SHA2-256SUMS'
-        )
+def _validate(directory, tool):
+    _check_path(directory, directory=True)
+    if tool == 'ffmpeg':
+        _check_path(directory / 'bin', directory=True)
+    for name in _executables(tool):
+        _check_path(directory / name, directory=False)
+    if tool == 'ffmpeg':
+        result = FFmpegLocator._validate_directory(directory / 'bin', 'managed')
+    else:
+        result = YtDlpLocator._validate_executable(directory / 'yt-dlp.exe', 'managed')
+    if result is None:
+        raise OperationError(f'Staged {tool} installation failed validation.')
+    return result
 
-        download(context, manifest_url, manifest, 65536)
 
-        expected = checksum(
-            manifest.read_text(encoding='utf-8'),
-            None if tool == 'ffmpeg' else 'yt-dlp.exe',
-        )
+def _version(tool, installation):
+    if tool == 'yt-dlp':
+        version = getattr(installation, 'version', None)
+        return version if isinstance(version, str) else None
+    if not isinstance(installation, FFmpegInstallation):
+        return None
+    try:
+        result = run_managed([str(installation.ffmpeg_path), '-version'], timeout=5)
+        match = re.match(r'ffmpeg version (\S+)', result.stdout)
+        if result.returncode == 0 and match:
+            return match.group(1)
+    except (XenonError, OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return None
 
-        actual = download(context, url, payload, LIMIT)
 
-        if actual != expected:
-            raise OperationError('Download checksum mismatch.')
+def _digest(path, context=None):
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        while chunk := stream.read(65536):
+            if context is not None:
+                context.raise_if_cancelled()
+            digest.update(chunk)
+    return digest.hexdigest()
 
-        context.report_progress(80)
 
-        staged = work / 'staged'
-        staged.mkdir()
+def _record(directory, tool, version, context):
+    info = {
+        'tool': tool,
+        'version': version,
+        'sha256': {name: _digest(directory / name, context) for name in _executables(tool)},
+    }
+    with (directory / MANIFEST).open('x', encoding='utf-8') as stream:
+        json.dump(info, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
 
-        if tool == 'ffmpeg':
-            directory = staged / 'bin'
-            extract_pair(context, payload, directory)
 
-            context.raise_if_cancelled()
+def _read_record(directory, tool):
+    _check_path(directory, directory=True)
+    path = directory / MANIFEST
+    _check_path(path, directory=False)
+    with path.open('rb') as stream:
+        raw = stream.read(8193)
+    try:
+        if len(raw) > 8192:
+            raise ValueError
+        info = json.loads(raw)
+        if (not isinstance(info, dict) or info.get('tool') != tool
+                or not isinstance(info.get('sha256'), dict)
+                or set(info['sha256']) != set(_executables(tool))
+                or (info.get('version') is not None
+                    and not isinstance(info['version'], str))):
+            raise ValueError
+        for digest in info['sha256'].values():
+            if not isinstance(digest, str) or not re.fullmatch(r'[a-f0-9]{64}', digest):
+                raise ValueError
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise OperationError('Invalid managed installation record.') from error
+    return info
 
-            if FFmpegLocator._validate_directory(
-                directory, 'managed'
-            ) is None:
-                raise OperationError(
-                    'Staged FFmpeg installation failed validation.'
-                )
+
+def _verify(directory, tool):
+    info = _read_record(directory, tool)
+    if tool == 'ffmpeg':
+        _check_path(directory / 'bin', directory=True)
+    for name, expected in info['sha256'].items():
+        path = directory / name
+        _check_path(path, directory=False)
+        if _digest(path) != expected:
+            raise OperationError(f'{tool} staged executable checksum mismatch.')
+    return _validate(directory, tool)
+
+
+def _prepare(context, work, tool):
+    manifest = work / 'checksum'
+    payload = work / 'payload'
+    url = FFMPEG if tool == 'ffmpeg' else YTDLP + 'yt-dlp.exe'
+    manifest_url = FFMPEG + '.sha256' if tool == 'ffmpeg' else YTDLP + 'SHA2-256SUMS'
+    download(context, manifest_url, manifest, 65536)
+    expected = checksum(
+        manifest.read_text(encoding='utf-8'),
+        None if tool == 'ffmpeg' else 'yt-dlp.exe',
+    )
+    actual = download(context, url, payload, LIMIT)
+    if actual != expected:
+        raise OperationError('Download checksum mismatch.')
+    context.report_progress(80)
+    staged = work / 'staged'
+    staged.mkdir()
+    if tool == 'ffmpeg':
+        extract_pair(context, payload, staged / 'bin')
+    else:
+        shutil.move(payload, staged / 'yt-dlp.exe')
+    context.raise_if_cancelled()
+    installation = _validate(staged, tool)
+    context.raise_if_cancelled()
+    version = _version(tool, installation)
+    _record(staged, tool, version, context)
+    context.raise_if_cancelled()
+    context.report_progress(95)
+    return staged
+
+
+def _stage(context, root, tool, *, replacement):
+    target, pending, backup = _paths(root, tool)
+    with _LOCK:
+        root.mkdir(parents=True, exist_ok=True)
+        _check_path(root, directory=True)
+        if _present(pending) or _present(backup):
+            raise OperationError('Managed dependency recovery or replacement is pending. Restart first.')
+        if replacement:
+            if not _present(target):
+                raise OperationError('No managed installation to replace.')
+            _check_path(target, directory=True)
+            destination = pending
         else:
-            executable = staged / 'yt-dlp.exe'
-            shutil.move(payload, executable)
-
+            if _present(target):
+                raise OperationError('Managed installation already exists.')
+            destination = target
+        with tempfile.TemporaryDirectory(prefix='.install-', dir=root) as temporary:
+            staged = _prepare(context, Path(temporary), tool)
             context.raise_if_cancelled()
-
-            if YtDlpLocator._validate_executable(
-                executable, 'managed'
-            ) is None:
-                raise OperationError(
-                    'Staged yt-dlp installation failed validation.'
-                )
-
-        context.raise_if_cancelled()
-        context.report_progress(95)
-
-        if target.exists() or target.is_symlink():
-            raise OperationError(
-                'Managed installation already exists.'
-            )
-
-        staged.rename(target)
-
+            if _present(destination):
+                raise OperationError('Managed installation already exists.')
+            staged.rename(destination)
     context.report_progress(100)
-    return target
+    return destination
+
+
+def install(context, root: Path, tool: str):
+    return _stage(context, root, tool, replacement=False)
+
+
+def stage_update(context, root: Path, tool: str):
+    """Download and validate a replacement without touching the active tools."""
+    return _stage(context, root, tool, replacement=True)
+
+
+def _archive(path, kind, tool):
+    destination = path.parent / f'.{kind}-{tool}-{uuid4().hex}'
+    path.rename(destination)
+    return destination
+
+
+def _recover_tool(root, tool):
+    target, pending, backup = _paths(root, tool)
+    messages = []
+    if _present(backup):
+        _check_path(backup, directory=True)
+        if not _present(target):
+            backup.rename(target)
+            messages.append(f'{tool}: restored interrupted replacement.')
+        else:
+            _check_path(target, directory=True)
+            if _present(pending):
+                raise OperationError('Conflicting managed replacement directories; left intact.')
+            try:
+                _verify(target, tool)
+            except (OperationError, OSError):
+                _archive(target, 'rejected', tool)
+                backup.rename(target)
+                messages.append(f'{tool}: rolled back invalid replacement.')
+            else:
+                _archive(backup, 'previous', tool)
+                messages.append(f'{tool}: completed interrupted replacement.')
+    if not _present(pending):
+        return messages
+    try:
+        _verify(pending, tool)
+    except (OperationError, OSError) as error:
+        # Rename only the pending entry; never delete or follow it.
+        _archive(pending, 'rejected', tool)
+        messages.append(f'{tool}: rejected staged replacement: {error}')
+        return messages
+
+    if _present(target):
+        _check_path(target, directory=True)
+        target.rename(backup)
+    try:
+        pending.rename(target)
+    except OSError:
+        if _present(backup) and not _present(target):
+            backup.rename(target)
+        raise
+    try:
+        _verify(target, tool)
+    except (OperationError, OSError) as error:
+        _archive(target, 'rejected', tool)
+        if _present(backup):
+            backup.rename(target)
+        messages.append(f'{tool}: replacement failed; previous installation restored if available: {error}')
+        return messages
+    if _present(backup):
+        _archive(backup, 'previous', tool)
+    messages.append(f'{tool}: managed replacement activated.')
+    return messages
+
+
+def recover_updates(root: Path) -> tuple[str, ...]:
+    """Run before any dependency locator or worker is created.
+
+    A caller must exclude other running applications sharing this tools root.
+    Incomplete download directories are ignored; old tools are retained.
+    """
+    messages = []
+    with _LOCK:
+        try:
+            if not _present(root):
+                return ()
+            _check_path(root, directory=True)
+        except (OperationError, OSError) as error:
+            return (f'Managed dependency recovery: {error}',)
+        for tool in TOOLS:
+            try:
+                messages.extend(_recover_tool(root, tool))
+            except (OperationError, OSError) as error:
+                messages.append(f'{tool}: recovery incomplete: {error}')
+    return tuple(messages)
+
+
+def managed_status(root: Path, tool: str) -> tuple[bool, bool, str]:
+    """Cheap UI snapshot; no download or execution."""
+    target, pending, backup = _paths(root, tool)
+    try:
+        if _present(root):
+            _check_path(root, directory=True)
+        installed = _present(target)
+        queued = _present(pending) or _present(backup)
+        status = 'not installed'
+        if installed:
+            _check_path(target, directory=True)
+            status = 'installed (version not recorded)'
+            if _present(target / MANIFEST):
+                try:
+                    version = _read_record(target, tool).get('version')
+                    if version:
+                        status = 'installed: ' + version
+                except (OperationError, OSError):
+                    status = 'installed (invalid version record; repair available)'
+        if _present(pending):
+            version = _read_record(pending, tool).get('version')
+            status += '; replacement pending' + (': ' + version if version else '')
+        if _present(backup):
+            status += '; recovery pending'
+        return installed, queued, status
+    except (OperationError, OSError) as error:
+        return False, True, f'managed state unavailable: {error}'

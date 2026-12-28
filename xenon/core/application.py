@@ -4,9 +4,10 @@ from pathlib import Path
 import logging
 
 from platformdirs import user_data_dir
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QLockFile
 from PySide6.QtWidgets import QApplication
 
+from xenon.core.errors import ConfigurationError
 from xenon.core.settings_persistence import SettingsStore
 from xenon.services.settings import SettingsService
 from xenon.core.library_persistence import LibraryStore
@@ -39,6 +40,7 @@ from xenon.services.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
 from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.tools.installer import recover_updates
 
 from xenon.services.ytdlp_availability import (
     YtDlpAvailabilityService,
@@ -59,6 +61,18 @@ class XenonApplication:
                 ORGANIZATION_NAME,
             )
         )
+
+        # Exclude a second instance before changing any managed executables.
+        self.data_directory.mkdir(parents=True, exist_ok=True)
+        self._data_lock = QLockFile(str(self.data_directory / "application.lock"))
+        self._data_lock.setStaleLockTime(0)
+        if not self._data_lock.tryLock(0):
+            raise ConfigurationError(
+                "Another xenon instance is using this data directory, or it is not writable."
+            )
+        self._dependency_recovery = recover_updates(self.data_directory / "tools")
+        for message in self._dependency_recovery:
+            logging.getLogger(__name__).warning("%s", message)
 
         self.settings_service = SettingsService(
             SettingsStore(self.data_directory / "settings.json")
@@ -167,6 +181,7 @@ class XenonApplication:
             library_service=self._library_service,
             settings_service=self.settings_service,
             tools_root=self.data_directory / "tools",
+            dependency_recovery=self._dependency_recovery,
             ytdlp_availability_service=(
                 self._ytdlp_availability_service
             ),

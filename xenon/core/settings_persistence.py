@@ -2,8 +2,11 @@
 
 import json
 import os
+import shutil
+import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from uuid import uuid4
 
 from xenon.core.errors import ConfigurationError, ValidationError
 from xenon.core.settings import ApplicationSettings, validate_settings
@@ -58,7 +61,8 @@ class SettingsStore:
         except (ValueError, UnicodeError, RecursionError, ValidationError) as error:
             raise ConfigurationError("Unable to decode settings.") from error
 
-    def save(self, settings: ApplicationSettings) -> None:
+    @staticmethod
+    def _encode(settings: ApplicationSettings) -> bytes:
         validate_settings(settings)
         document = {"version": SCHEMA_VERSION}
         for key in ("ffmpeg_directory", "ytdlp_path"):
@@ -67,8 +71,50 @@ class SettingsStore:
         data = json.dumps(document, indent=2, ensure_ascii=True).encode("utf-8") + b"\n"
         if len(data) > MAX_SETTINGS_BYTES:
             raise ValidationError("Settings file is too large.")
+        return data
+
+    def save(self, settings: ApplicationSettings) -> None:
+        data = self._encode(settings)
         # Refuse to overwrite unreadable or unsupported existing configuration.
         self.load()
+        self._write(data)
+
+    def recover_defaults(self) -> Path:
+        """Explicitly back up the invalid file before replacing it with defaults."""
+        try:
+            self.load()
+        except ConfigurationError:
+            pass
+        else:
+            raise ConfigurationError("Settings are valid; recovery is not needed.")
+        data = self._encode(ApplicationSettings())
+        backup = self._path.with_name(
+            self._path.name + ".invalid-" + uuid4().hex + ".bak"
+        )
+        created = False
+        try:
+            info = self._path.lstat()
+            if (not stat.S_ISREG(info.st_mode)
+                    or getattr(info, "st_file_attributes", 0)
+                    & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)):
+                raise ConfigurationError("Cannot recover a non-regular settings file.")
+            with self._path.open("rb") as source, backup.open("xb") as output:
+                created = True
+                shutil.copyfileobj(source, output)
+                output.flush()
+                os.fsync(output.fileno())
+        except OSError as error:
+            if created:
+                try:
+                    backup.unlink()
+                except OSError:
+                    pass
+            raise ConfigurationError("Unable to back up settings; original left intact.") from error
+        # On a failed atomic replacement, retain both the backup and original.
+        self._write(data)
+        return backup
+
+    def _write(self, data: bytes) -> None:
         temporary_path = None
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)

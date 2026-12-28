@@ -74,6 +74,7 @@ class Shell(QMainWindow):
             library_service: LibraryService | None = None,
             settings_service: SettingsService | None = None,
             tools_root: Path | None = None,
+            dependency_recovery: tuple[str, ...] = (),
     ) -> None:
         super().__init__()
 
@@ -99,6 +100,7 @@ class Shell(QMainWindow):
         self._download_service = download_service
         self._closing = False
         self._tools_root = tools_root
+        self._dependency_recovery = dependency_recovery
         self._settings_service = settings_service
         self._settings_page = None
         self._library_service = library_service
@@ -285,6 +287,7 @@ class Shell(QMainWindow):
                 self._settings_service, self._event_bus,
                 self._ffmpeg_availability_service, self._ytdlp_availability_service,
                 task_manager=self._task_manager, tools_root=self._tools_root,
+                dependency_recovery=self._dependency_recovery,
             )
             self.register_page(PageId.SETTINGS, self._settings_page)
 

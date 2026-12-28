@@ -1,5 +1,7 @@
 """Settings for the current and next application launch."""
 
+from pathlib import Path
+
 from xenon.core.errors import ConfigurationError
 from xenon.core.settings import ApplicationSettings
 from xenon.core.settings_persistence import SettingsStore
@@ -38,3 +40,11 @@ class SettingsService:
         """Persist settings without mutating running locators."""
         self._store.save(settings)
         self._saved = settings
+
+    def recover_defaults(self) -> Path:
+        if self._startup_error is None:
+            raise ConfigurationError("No startup configuration error to recover.")
+        backup = self._store.recover_defaults()
+        self._saved = ApplicationSettings()
+        self._startup_error = None
+        return backup

@@ -83,3 +83,39 @@ def test_size_limit(tmp_path):
             store.load()
         with pytest.raises(ValidationError):
             store.save(ApplicationSettings())
+
+
+@pytest.mark.parametrize("content", [b"{", b'{"version":2}', b"\xff" * 300000])
+def test_explicit_recovery_backs_up_original(tmp_path, content):
+    path = tmp_path / "settings.json"
+    path.write_bytes(content)
+    store = SettingsStore(path)
+    backup = store.recover_defaults()
+    assert backup.parent == path.parent
+    assert backup.read_bytes() == content
+    assert store.load() == ApplicationSettings()
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_recovery_refuses_valid_or_missing_file(tmp_path, exists):
+    path = tmp_path / "settings.json"
+    store = SettingsStore(path)
+    if exists:
+        store.save(ApplicationSettings())
+    with pytest.raises(ConfigurationError, match="valid"):
+        store.recover_defaults()
+    assert path.exists() == exists
+    assert not list(tmp_path.glob("*.bak"))
+
+
+def test_recovery_failed_replace_retains_original_and_backup(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"broken")
+    store = SettingsStore(path)
+    with patch("xenon.core.settings_persistence.os.replace", side_effect=PermissionError):
+        with pytest.raises(ConfigurationError):
+            store.recover_defaults()
+    assert path.read_bytes() == b"broken"
+    backup, = tmp_path.glob("*.bak")
+    assert backup.read_bytes() == b"broken"
+    assert not list(tmp_path.glob(".settings-*.tmp"))
