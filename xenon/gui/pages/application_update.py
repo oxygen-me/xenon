@@ -35,7 +35,7 @@ class ApplicationUpdatePanel(QWidget):
         self._status.setWordWrap(True)
         layout.addWidget(self._status)
         if not signing_configured():
-            note = QLabel("Publisher signing is not configured. Use the release page to update manually.")
+            note = QLabel("Release authentication is not configured. Use the release page to update manually.")
             note.setWordWrap(True)
             layout.addWidget(note)
         elif not install_supported():

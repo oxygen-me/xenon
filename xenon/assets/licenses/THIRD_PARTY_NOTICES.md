@@ -66,3 +66,15 @@ licenses belong to those downloads; preserve accompanying notices and
 provide links to the actual selected builds and their source information.
 
 This index is informational, not a claim of legal clearance.
+
+## Release authentication dependencies
+
+The updater uses cryptography (Apache-2.0 or BSD-3-Clause), cffi
+(MIT), and pycparser (BSD-3-Clause). Original license files from the
+installed wheels are collected under this directory when building a bundle.
+Review the actual Windows wheels, including their statically linked libraries
+and dependency notices, before distribution. Upstream sources:
+
+- https://github.com/pyca/cryptography
+- https://github.com/python-cffi/cffi
+- https://github.com/eliben/pycparser

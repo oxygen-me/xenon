@@ -2,10 +2,13 @@
 from dataclasses import replace
 import hashlib
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from xenon.core.errors import OperationCancelledError, OperationError
 from xenon.services import application_update as update
@@ -33,6 +36,95 @@ class TestApplicationUpdate(unittest.TestCase):
         self.root = Path(self.temp.name) / "updates"
         self.release = update.parse_release(payload(), installed="0.1.0")
         self.context = Mock()
+        for name in ("UPDATE_SIGNER_SHA256", "UPDATE_RELEASE_PUBLIC_KEY"):
+            patcher = patch.object(update, name, "")
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.key = Ed25519PrivateKey.generate()
+        self.public_key = self.key.public_key().public_bytes_raw().hex()
+
+    def signed_release(self, **changes):
+        manifest = {
+            "schema": 1, "app_id": update.APPLICATION_ID,
+            "architecture": "win-x64", "version": self.release.version,
+            "tag": TAG, "distribution": "authenticated",
+            "release_public_key": self.public_key,
+            "asset": {"name": NAME, "size": len(CONTENT), "sha256": DIGEST},
+        }
+        manifest.update(changes)
+        raw = json.dumps(manifest).encode()
+        return replace(self.release, manifest=raw, signature=self.key.sign(raw))
+
+    def test_signed_manifest_api_check(self):
+        release = self.signed_release()
+        with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
+                patch.object(update, "_open", side_effect=[
+                    io.BytesIO(json.dumps(payload()).encode()),
+                    io.BytesIO(release.manifest), io.BytesIO(release.signature),
+                ]) as opened:
+            self.assertEqual(update.check_for_update(self.context), release)
+            self.assertEqual(opened.call_count, 3)
+
+    def test_unprefixed_signed_release_rejected(self):
+        release = replace(self.signed_release(), url=URL.replace("/v99.1.2/", "/99.1.2/"))
+        with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
+                patch.object(update, "_open") as opened:
+            with self.assertRaises(OperationError):
+                update._authenticated_release(self.context, release)
+            opened.assert_not_called()
+
+    def test_invalid_release_proof_rejected_before_download(self):
+        release = self.signed_release()
+        cases = [
+            self.release, replace(release, manifest=release.manifest + b" "),
+            replace(release, signature=b"x" * 64),
+            self.signed_release(app_id="wrong"),
+            self.signed_release(version="99.1.3"),
+            self.signed_release(distribution="manual"),
+            self.signed_release(schema=True),
+            self.signed_release(asset={"name": NAME, "size": len(CONTENT), "sha256": "0" * 64}),
+        ]
+        with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
+                patch.object(update, "install_supported", return_value=True), \
+                patch.object(update, "_open") as opened:
+            for case in cases:
+                with self.subTest(case=case), self.assertRaises(OperationError):
+                    update.download_update(self.context, self.root, case)
+            opened.assert_not_called()
+            self.assertFalse(self.root.exists())
+
+    def test_key_mode_download_and_explicit_launch(self):
+        release = self.signed_release()
+        with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
+                patch.object(update.sys, "platform", "win32"), \
+                patch.object(update.sys, "frozen", True, create=True), \
+                patch.object(update, "_open", return_value=io.BytesIO(CONTENT)), \
+                patch.object(update.os, "startfile", create=True) as start, \
+                patch.object(update.subprocess, "run") as authenticode:
+            self.assertTrue(update.install_supported())
+            staged = update.download_update(self.context, self.root, release)
+            self.assertEqual(staged.path.read_bytes(), CONTENT)
+            update.launch_update(self.root, staged)
+            start.assert_called_once_with(str(staged.path))
+            authenticode.assert_not_called()
+            start.reset_mock()
+            staged.path.write_bytes(b"!" * len(CONTENT))
+            with self.assertRaises(OperationError):
+                update.launch_update(self.root, staged)
+            start.assert_not_called()
+            staged.path.write_bytes(CONTENT)
+            with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", "a" * 64):
+                with self.assertRaises(OperationError):
+                    update.launch_update(self.root, staged)
+            start.assert_not_called()
+
+    def test_ambiguous_trust_configuration_disabled(self):
+        with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
+                patch.object(update, "UPDATE_SIGNER_SHA256", "a" * 64):
+            self.assertFalse(update.signing_configured())
+            with self.assertRaises(OperationError):
+                update.download_update(self.context, self.root, self.signed_release())
+
 
     def test_newer_version(self):
         self.assertEqual(self.release, update.Release("99.1.2", NAME, URL, len(CONTENT), DIGEST))

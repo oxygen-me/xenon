@@ -13,6 +13,7 @@ dependencies = [
     "libtorrent==2.1.3",
     "packaging==26.4",
     "truststore==0.10.5",
+    "cryptography==50.0.0",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",

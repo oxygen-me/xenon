@@ -52,7 +52,7 @@ A successful unit test run or build alone is not a release sign-off.
 
 ## Unsigned manual release (initial public alpha)
 
-- [ ] Confirm UPDATE_SIGNER_SHA256 is empty in the built client and check
+- [ ] Confirm both UPDATE_SIGNER_SHA256 and UPDATE_RELEASE_PUBLIC_KEY are empty in the built client and check
       for updates and the official release-page action work. In-app installer
       download and execution must remain unavailable.
 - [ ] Run build_windows.py finalize-manual-release on the exact tested installer.
@@ -69,7 +69,26 @@ A successful unit test run or build alone is not a release sign-off.
       it. Label its maturity as alpha in the notes. Verify discovery from an
       older client. Do not overwrite a published asset with a different build.
 
-## Signed production release (future, only if enabling in-app installation)
+## Authenticated unsigned release (Ed25519 manifest)
+
+- [ ] Set the public key before building; keep the encrypted private key and
+      passphrase outside Git. Leave the Authenticode pin empty.
+- [ ] Review cryptography and bundled transitive dependencies and their
+      actual wheel/native library notices and source requirements.
+- [ ] Run build_windows.py finalize-keyed-release with the private key.
+      Verify the exact installer, release-manifest.json and release-manifest.sig
+      match the signed release. Attach all three to the stable v-prefixed tag.
+- [ ] Manually install the first trusted client (v0.1.0 cannot authenticate
+      this new format). Test a later release with the same embedded public key.
+- [ ] Test missing/modified manifest, invalid signature, wrong key, altered
+      installer, downgrade, interrupted download, cancelled UAC and failed
+      install. No untrusted or corrupt installer should execute.
+- [ ] Verify explicit installation requests normal Windows approval, the
+      installed version changes, and user data and normal privileges survive.
+- [ ] Check the actual uploaded draft files before publication. Preserve the
+      original bytes and never overwrite a released version.
+
+## Authenticode-signed release (optional alternate trust mode)
 
 - [ ] Use an authorized trusted Authenticode signing identity, with its
       SHA-256 public certificate fingerprint embedded in the client before
@@ -94,5 +113,5 @@ A successful unit test run or build alone is not a release sign-off.
 
 Complete the common checklist and the applicable distribution path before
 publishing. The signed path is not a prerequisite for an unsigned manual
-release. Do not advertise automatic installer execution until signing and
-end-to-end signed-update acceptance tests pass.
+release. Do not advertise in-app installation until the selected authentication
+method and end-to-end update acceptance tests pass.

@@ -47,6 +47,10 @@ class TestWindowsBuild(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.output = self.root / "output"
+        for name in ("update_signer_pin", "update_release_key"):
+            patcher = patch.object(build, name, return_value="")
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_release_version(self):
         make_metadata(self.root, "0.1.0")
