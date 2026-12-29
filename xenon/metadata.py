@@ -4,7 +4,7 @@ APPLICATION_ID = "me.oxygen.xenon-122"
 
 APPLICATION_NAME = "xenon-122"
 ORGANIZATION_NAME = "oxygen-me"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 RELEASE_CHANNEL = ""
 
 REPOSITORY_URL = "https://github.com/oxygen-me/xenon-122"
