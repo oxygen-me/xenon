@@ -160,7 +160,7 @@ class Sidebar(QWidget):
 
         set_themed_icon(self._toggle_button, icon_name)
 
-        tooltip = f"{icon_name} sidebar"
+        tooltip = "Expand sidebar" if self._collapsed else "Collapse sidebar"
 
         self._toggle_button.setToolTip(tooltip)
         self._toggle_button.setAccessibleName(tooltip)

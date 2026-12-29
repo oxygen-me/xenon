@@ -142,7 +142,7 @@ def test_recent_activity_populated(home_page):
     item = page._recent_tree.topLevelItem(0)
 
     assert item.text(0) == "inspect example.wav"
-    assert item.text(1) == "running"
+    assert item.text(1) == "Running"
 
     assert not page._recent_tree.isHidden()
     assert page._empty_label.isHidden()
@@ -157,7 +157,7 @@ def test_recent_activity_status_updates(home_page):
 
     item = page._recent_tree.topLevelItem(0)
 
-    assert item.text(1) == "completed"
+    assert item.text(1) == "Completed"
 
 
 def test_recent_activity_limit(home_page):

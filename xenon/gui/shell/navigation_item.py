@@ -1,6 +1,6 @@
 """Sidebar navigation control."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.gui.icons import get_icon
-from xenon.gui.shell.navigation import PageId
+from xenon.gui.shell.navigation import PageId, page_label
 from xenon.gui.theme.events import THEME_CHANGED
 from xenon.gui.theme.stylesheet import current_colors
 from xenon.gui.theme.tokens import (
@@ -32,8 +32,9 @@ class NavigationItem(QPushButton):
         self.page_id = page_id
 
         self.setProperty("navigationItem", True)
-        self.setAccessibleName(page_id.value)
+        self.setAccessibleName(page_label(page_id))
         self.setCheckable(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         self.setFixedHeight(
             Dimensions.NAVIGATION_ITEM_HEIGHT
@@ -54,11 +55,28 @@ class NavigationItem(QPushButton):
     def _build_ui(self) -> None:
         size = Dimensions.ICON_MEDIUM
 
+        self._selection_indicator = QWidget(self)
+        self._selection_indicator.setObjectName("navigationIndicator")
+        self._selection_indicator.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground, True
+        )
+        self._selection_indicator.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
+        )
+        self._selection_indicator.setFixedSize(
+            Dimensions.NAVIGATION_INDICATOR_WIDTH,
+            Dimensions.NAVIGATION_INDICATOR_HEIGHT,
+        )
+        self._selection_indicator.move(
+            Spacing.XS,
+            (Dimensions.NAVIGATION_ITEM_HEIGHT - Dimensions.NAVIGATION_INDICATOR_HEIGHT) // 2,
+        )
+
         self._icon_label = QLabel(self)
         self._icon_label.setFixedSize(size, size)
 
         self._text_label = QLabel(
-            self.page_id.value,
+            page_label(self.page_id),
             self,
         )
 
@@ -96,6 +114,7 @@ class NavigationItem(QPushButton):
             self._text_label,
             1,
         )
+        self._selection_indicator.raise_()
 
     def set_collapsed(self, collapsed: bool) -> None:
         self._text_label.setVisible(not collapsed)
@@ -116,11 +135,12 @@ class NavigationItem(QPushButton):
         )
 
         self.setToolTip(
-            self.page_id.value if collapsed else ""
+            page_label(self.page_id) if collapsed else ""
         )
 
     def _update_presentation(self, selected: bool) -> None:
         colors = current_colors()
+        active = selected and self.isEnabled()
         if not self.isEnabled():
             color = colors.TEXT_DISABLED
         elif selected:
@@ -132,7 +152,7 @@ class NavigationItem(QPushButton):
 
         icon = get_icon(
             self.page_id.value,
-            color=color,
+            color=colors.ACCENT if active else color,
             size=size,
         )
 
@@ -141,13 +161,12 @@ class NavigationItem(QPushButton):
         )
 
         self._text_label.setStyleSheet(
-            f"color: {color};"
+            f"color: {color}; font-weight: {'600' if active else '400'};"
         )
+        self._selection_indicator.setVisible(active)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
-
-        from PySide6.QtCore import QEvent
 
         if (
             event.type() == QEvent.Type.EnabledChange

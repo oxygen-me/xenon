@@ -66,7 +66,7 @@ def test_started_task_appears(tasks_page):
     item = page._items[task.id]
 
     assert item.text(0) == "example"
-    assert item.text(1) == "running"
+    assert item.text(1) == "Running"
 
     assert page._summary.text() == (
         "1 active · 0 finished"
@@ -92,7 +92,7 @@ def test_completion_updates(tasks_page):
 
     item = page._items[task.id]
 
-    assert item.text(1) == "completed"
+    assert item.text(1) == "Completed"
     assert item.text(2) == "100%"
 
     assert page._summary.text() == (
@@ -107,7 +107,7 @@ def test_failure_updates(tasks_page):
 
     manager.fail(task.id, "operation failed")
 
-    assert page._items[task.id].text(1) == "failed"
+    assert page._items[task.id].text(1) == "Failed"
 
 
 def test_selected_failure_displays_error(tasks_page):
@@ -279,7 +279,7 @@ def test_registered_pending_task_appears(tasks_page):
     assert task.id in page._items
 
     assert page._items[task.id].text(1) == (
-        "pending"
+        "Pending"
     )
 
     assert page._summary.text() == (

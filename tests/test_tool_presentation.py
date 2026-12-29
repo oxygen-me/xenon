@@ -7,24 +7,40 @@ from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
 from xenon.gui.presentation.dependency_status import (
+    availability_tone,
     format_availability_description,
+    format_availability_source,
     format_availability_status,
 )
+from xenon.gui.presentation.feedback import FeedbackTone
 
 
 @pytest.mark.parametrize(
-    "status",
-    list(ToolAvailabilityStatus),
+    ("status", "label", "tone"),
+    [
+        (ToolAvailabilityStatus.UNCHECKED, "Not checked", FeedbackTone.NEUTRAL),
+        (ToolAvailabilityStatus.CHECKING, "Checking", FeedbackTone.INFO),
+        (ToolAvailabilityStatus.AVAILABLE, "Available", FeedbackTone.SUCCESS),
+        (ToolAvailabilityStatus.UNAVAILABLE, "Unavailable", FeedbackTone.WARNING),
+        (ToolAvailabilityStatus.ERROR, "Error", FeedbackTone.ERROR),
+    ],
 )
-def test_format_availability_status(status):
+def test_format_availability_status(status, label, tone):
     availability = FFmpegAvailability(
         status=status
     )
 
-    assert (
-        format_availability_status(availability)
-        == status.name.lower()
-    )
+    assert format_availability_status(availability) == label
+    assert availability_tone(availability) == tone
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [("configured", "Configured path"), ("managed", "Managed installation"),
+     ("path", "System PATH"), ("other", "other")],
+)
+def test_format_availability_source(source, expected):
+    assert format_availability_source(source) == expected
 
 
 @pytest.mark.parametrize(

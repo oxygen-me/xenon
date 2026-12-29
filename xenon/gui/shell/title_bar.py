@@ -45,17 +45,17 @@ class TitleBar(QWidget):
 
         self._minimize_button = self._create_button(
             "minimize",
-            "minimize",
+            "Minimize",
         )
 
         self._maximize_button = self._create_button(
             "maximize",
-            "maximize",
+            "Maximize",
         )
 
         self._close_button = self._create_button(
             "close",
-            "close",
+            "Close",
         )
 
         self._close_button.setObjectName("windowCloseButton")
@@ -104,7 +104,7 @@ class TitleBar(QWidget):
             Dimensions.TITLE_BAR_HEIGHT,
         )
 
-        button.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         icon_size = Dimensions.WINDOW_CONTROL_ICON
 
@@ -131,8 +131,9 @@ class TitleBar(QWidget):
             self._maximize_button, icon_name, size=Dimensions.WINDOW_CONTROL_ICON
         )
 
-        self._maximize_button.setToolTip(icon_name)
-        self._maximize_button.setAccessibleName(icon_name)
+        label = "Restore" if maximized else "Maximize"
+        self._maximize_button.setToolTip(label)
+        self._maximize_button.setAccessibleName(label)
 
     def eventFilter(
             self,

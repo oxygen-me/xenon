@@ -172,3 +172,37 @@ def test_expanded_labels_are_visible(sidebar):
         not item._text_label.isHidden()
         for item in sidebar._items.values()
     )
+
+def test_selected_indicator_tracks_selection_and_availability(sidebar):
+    for page_id in (PageId.HOME, PageId.DOWNLOAD):
+        sidebar.set_page_available(page_id, True)
+    home = sidebar._items[PageId.HOME]
+    downloads = sidebar._items[PageId.DOWNLOAD]
+    sidebar.set_current_page(PageId.HOME)
+    assert not home._selection_indicator.isHidden()
+    assert downloads._selection_indicator.isHidden()
+
+    sidebar.set_collapsed(True)
+    assert not home._selection_indicator.isHidden()
+    assert home._text_label.isHidden()
+
+    sidebar.set_current_page(PageId.DOWNLOAD)
+    assert home._selection_indicator.isHidden()
+    assert not downloads._selection_indicator.isHidden()
+
+    sidebar.set_page_available(PageId.DOWNLOAD, False)
+    assert downloads._selection_indicator.isHidden()
+
+
+def test_display_labels_and_accessible_names_are_independent_of_ids(sidebar):
+    downloads = sidebar._items[PageId.DOWNLOAD]
+    assert downloads.page_id.value == "download"
+    assert downloads._text_label.text() == "Downloads"
+    assert downloads.accessibleName() == "Downloads"
+    assert sidebar._toggle_button.toolTip() == "Collapse sidebar"
+
+    sidebar.set_collapsed(True)
+    assert downloads.toolTip() == "Downloads"
+    assert sidebar._toggle_button.toolTip() == "Expand sidebar"
+    sidebar.set_collapsed(False)
+    assert downloads.toolTip() == ""

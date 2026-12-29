@@ -109,5 +109,6 @@ class TestThemeColors(unittest.TestCase):
                             _contrast(getattr(colors, foreground), getattr(colors, background)), 4.5
                         )
             self.assertGreaterEqual(_contrast(colors.SELECTION_TEXT, colors.SELECTION), 4.5)
+            self.assertGreaterEqual(_contrast(colors.ACCENT, colors.SELECTED), 3)
             self.assertGreaterEqual(_contrast(colors.TEXT_PRIMARY, colors.PROGRESS_FILL), 4.5)
             self.assertGreaterEqual(_contrast(colors.FOCUS, colors.BACKGROUND), 3)

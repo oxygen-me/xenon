@@ -293,11 +293,12 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         /* Window chrome */
 
         QWidget#titleBar {{
-            background-color: {colors.BACKGROUND};
+            background-color: {colors.SURFACE};
         }}
 
         QLabel#windowTitle {{
             color: {colors.TEXT_PRIMARY};
+            font-size: {Typography.SUBHEADING}px;
             font-weight: 600;
         }}
 
@@ -356,7 +357,7 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         QPushButton[navigationItem="true"] {{
             background-color: transparent;
             border: 1px solid transparent;
-            border-radius: {Radius.CONTROL}px;
+            border-radius: {Radius.PANEL}px;
             padding: 0;
         }}
 
@@ -372,6 +373,12 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
 
         QPushButton[navigationItem="true"]:checked {{
             background-color: {colors.SELECTED};
+        }}
+
+        QWidget#navigationIndicator {{
+            background-color: {colors.ACCENT};
+            border: none;
+            border-radius: 1px;
         }}
 
         QPushButton[navigationItem="true"]:pressed {{
@@ -397,12 +404,12 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         /* Status bar */
 
         QWidget#statusBar {{
-            background-color: {colors.BACKGROUND};
+            background-color: {colors.SURFACE};
             border-top: 1px solid {colors.BORDER};
         }}
 
         QWidget#statusBar QLabel {{
-            font-size: {Typography.SMALL}px;
+            font-size: {Typography.CAPTION}px;
         }}
 
         QToolButton#statusTasksButton {{
@@ -410,16 +417,23 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             color: {colors.TEXT_SECONDARY};
             border: 1px solid transparent;
             border-radius: {Radius.CONTROL}px;
-            font-size: {Typography.SMALL}px;
+            font-size: {Typography.CAPTION}px;
             padding: 2px {Spacing.SM}px;
         }}
 
-        QToolButton#statusTasksButton:hover {{
+        QToolButton#statusTasksButton[hasActiveTasks="true"] {{
+            background-color: {colors.SELECTED};
+            color: {colors.TEXT_PRIMARY};
+        }}
+
+        QToolButton#statusTasksButton:hover,
+        QToolButton#statusTasksButton[hasActiveTasks="true"]:hover {{
             background-color: {colors.HOVER};
             color: {colors.TEXT_PRIMARY};
         }}
 
-        QToolButton#statusTasksButton:pressed {{
+        QToolButton#statusTasksButton:pressed,
+        QToolButton#statusTasksButton[hasActiveTasks="true"]:pressed {{
             background-color: {colors.PRESSED};
         }}
 
@@ -427,7 +441,8 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             border-color: {colors.FOCUS};
         }}
 
-        QToolButton#statusTasksButton:disabled {{
+        QToolButton#statusTasksButton:disabled,
+        QToolButton#statusTasksButton[hasActiveTasks="true"]:disabled {{
             background-color: transparent;
             color: {colors.TEXT_MUTED};
         }}
@@ -577,22 +592,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             border: none;
         }}
 
-        QLabel#ffmpegAvailabilityStatus {{
-            color: {colors.TEXT_SECONDARY};
-        }}
-
-        QLabel#ffmpegAvailabilityStatus[availabilityStatus="available"] {{
-            color: {colors.SUCCESS};
-        }}
-
-        QLabel#ffmpegAvailabilityStatus[availabilityStatus="unavailable"] {{
-            color: {colors.WARNING};
-        }}
-
-        QLabel#ffmpegAvailabilityStatus[availabilityStatus="error"] {{
-            color: {colors.ERROR};
-        }}
-        
         QScrollArea#homeScrollArea {{
             background-color: {colors.BACKGROUND};
             border: none;

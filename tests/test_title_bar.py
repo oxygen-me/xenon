@@ -61,9 +61,9 @@ def test_title_mouse_transparency(bar):
 @pytest.mark.parametrize(
     ("attribute", "name"),
     [
-        ("_minimize_button", "minimize"),
-        ("_maximize_button", "maximize"),
-        ("_close_button", "close"),
+        ("_minimize_button", "Minimize"),
+        ("_maximize_button", "Maximize"),
+        ("_close_button", "Close"),
     ],
 )
 def test_window_control_properties(
@@ -89,7 +89,7 @@ def test_window_control_properties(
     assert button.accessibleName() == name
 
     assert button.focusPolicy() == (
-        Qt.FocusPolicy.ClickFocus
+        Qt.FocusPolicy.StrongFocus
     )
 
 
@@ -156,11 +156,11 @@ def test_maximized_window_updates_control(
     qt_app.processEvents()
 
     assert widget._maximize_button.toolTip() == (
-        "restore"
+        "Restore"
     )
 
     assert widget._maximize_button.accessibleName() == (
-        "restore"
+        "Restore"
     )
 
 
@@ -179,11 +179,11 @@ def test_restored_window_updates_control(
     qt_app.processEvents()
 
     assert widget._maximize_button.toolTip() == (
-        "maximize"
+        "Maximize"
     )
 
     assert widget._maximize_button.accessibleName() == (
-        "maximize"
+        "Maximize"
     )
 
 
@@ -198,11 +198,11 @@ def test_initial_maximized_window(qt_app):
         widget = TitleBar(window)
 
         assert widget._maximize_button.toolTip() == (
-            "restore"
+            "Restore"
         )
 
         assert widget._maximize_button.accessibleName() == (
-            "restore"
+            "Restore"
         )
 
     finally:

@@ -4,7 +4,14 @@ from xenon.shared.tasks.models import Task, TaskStatus
 
 
 def format_task_status(status: TaskStatus) -> str:
-    return status.name.lower()
+    return {
+        TaskStatus.PENDING: "Pending",
+        TaskStatus.RUNNING: "Running",
+        TaskStatus.CANCELLING: "Cancelling",
+        TaskStatus.COMPLETED: "Completed",
+        TaskStatus.FAILED: "Failed",
+        TaskStatus.CANCELLED: "Cancelled",
+    }[status]
 
 
 def format_task_progress(task: Task) -> str:

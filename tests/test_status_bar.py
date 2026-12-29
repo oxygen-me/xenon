@@ -30,7 +30,7 @@ def status_bar(qt_app):
 def test_initial_message(status_bar):
     widget, _ = status_bar
 
-    assert widget.message == "ready"
+    assert widget.message == "Ready"
 
 
 def test_set_message(status_bar):
@@ -47,14 +47,14 @@ def test_clear_message(status_bar):
     widget.set_message("inspecting media")
     widget.clear_message()
 
-    assert widget.message == "ready"
+    assert widget.message == "Ready"
 
 
 def test_initial_task_count(status_bar):
     widget, _ = status_bar
 
     assert widget.active_task_count == 0
-    assert widget._tasks_button.text() == "0 active tasks"
+    assert widget._tasks_button.text() == "No active tasks"
 
 
 def test_running_task_updates_count(status_bar):
@@ -77,7 +77,7 @@ def test_completed_task_updates_count(status_bar):
     manager.complete(task.id)
 
     assert widget.active_task_count == 0
-    assert widget._tasks_button.text() == "0 active tasks"
+    assert widget._tasks_button.text() == "No active tasks"
 
 
 def test_failed_task_updates_count(status_bar):
@@ -89,7 +89,7 @@ def test_failed_task_updates_count(status_bar):
     manager.fail(task.id, "example error")
 
     assert widget.active_task_count == 0
-    assert widget._tasks_button.text() == "0 active tasks"
+    assert widget._tasks_button.text() == "No active tasks"
 
 
 def test_cancelling_task_remains_active(status_bar):
@@ -114,7 +114,7 @@ def test_cancelled_task_updates_count(status_bar):
     manager.mark_cancelled(task.id)
 
     assert widget.active_task_count == 0
-    assert widget._tasks_button.text() == "0 active tasks"
+    assert widget._tasks_button.text() == "No active tasks"
 
 
 def test_multiple_active_tasks(status_bar):
@@ -177,3 +177,27 @@ def test_pending_task_updates_count(status_bar):
     assert widget._tasks_button.text() == (
         "1 active task"
     )
+
+def test_active_task_style_and_accessible_label(status_bar):
+    widget, manager = status_bar
+    assert widget._tasks_button.property("hasActiveTasks") is False
+    task = Task(name="example")
+    manager.register(task)
+    assert widget._tasks_button.property("hasActiveTasks") is True
+    assert widget._tasks_button.accessibleName() == "Open tasks: 1 active task"
+
+    manager.request_cancellation(task.id)
+    assert widget._tasks_button.property("hasActiveTasks") is False
+    assert widget._tasks_button.accessibleName() == "Open tasks: No active tasks"
+
+
+def test_error_feedback_resets_on_clear(status_bar):
+    from xenon.gui.presentation.feedback import FeedbackTone
+
+    widget, _ = status_bar
+    widget.set_message("Shutdown blocked: file locked", FeedbackTone.ERROR)
+    assert widget.message == "Shutdown blocked: file locked"
+    assert widget._status_label.property("textRole") == "error"
+    widget.clear_message()
+    assert widget.message == "Ready"
+    assert widget._status_label.property("textRole") == "secondary"

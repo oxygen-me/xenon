@@ -11,7 +11,7 @@ from xenon.features.tasks.presentation.formatting import (
 def test_format_status():
     assert format_task_status(
         TaskStatus.CANCELLING
-    ) == "cancelling"
+    ) == "Cancelling"
 
 
 def test_pending_progress():

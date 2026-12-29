@@ -14,8 +14,11 @@ from xenon.shared.events.types import (
 )
 from xenon.shared.events.bus import EventBus
 from xenon.gui.theme.tokens import Dimensions, Spacing
+from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.dependency_status import (
+    availability_tone,
     format_availability_description,
+    format_availability_source,
     format_availability_status,
 )
 from xenon.application.dependencies.ffmpeg_availability import (
@@ -53,19 +56,19 @@ class FFmpegStatusPanel(QWidget):
         self.refresh()
 
     def _build_ui(self) -> None:
-        heading = QLabel("ffmpeg")
+        heading = QLabel("FFmpeg / FFprobe")
 
         heading.setProperty(
             "textRole", "subheading"
         )
 
-        self._status_label = QLabel()
+        self._status_label = FeedbackLabel()
 
         self._status_label.setObjectName(
             "ffmpegAvailabilityStatus"
         )
 
-        self._refresh_button = QPushButton("refresh")
+        self._refresh_button = QPushButton("Refresh")
 
         self._refresh_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
@@ -146,21 +149,10 @@ class FFmpegStatusPanel(QWidget):
             self._availability_service.availability
         )
 
-        self._status_label.setText(
-            format_availability_status(availability)
+        self._status_label.set_feedback(
+            format_availability_status(availability),
+            availability_tone(availability),
         )
-
-        self._status_label.setProperty(
-            "availabilityStatus",
-            availability.status.name.lower(),
-        )
-
-        style = self._status_label.style()
-
-        style.unpolish(self._status_label)
-        style.polish(self._status_label)
-
-        self._status_label.update()
 
         self._description_label.setText(
             format_availability_description(
@@ -176,7 +168,7 @@ class FFmpegStatusPanel(QWidget):
 
         if availability.is_available and installation:
             self._source_label.setText(
-                f"source: {installation.source}"
+                f"Source: {format_availability_source(installation.source)}"
             )
 
             self._path_label.setText(

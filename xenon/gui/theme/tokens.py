@@ -74,6 +74,7 @@ class Typography:
     MONOSPACE_FAMILY: Final = "Consolas"
 
     SMALL: Final = 11
+    CAPTION: Final = 12
     BODY: Final = 13
     SUBHEADING: Final = 16
     HEADING: Final = 22
@@ -105,9 +106,11 @@ class Dimensions:
     SIDEBAR_COLLAPSED: Final = 56
 
     TITLE_BAR_HEIGHT: Final = 40
-    STATUS_BAR_HEIGHT: Final = 28
+    STATUS_BAR_HEIGHT: Final = 32
 
-    NAVIGATION_ITEM_HEIGHT: Final = 36
+    NAVIGATION_ITEM_HEIGHT: Final = 40
+    NAVIGATION_INDICATOR_WIDTH: Final = 3
+    NAVIGATION_INDICATOR_HEIGHT: Final = 20
     CONTROL_HEIGHT: Final = 32
 
     ICON_SMALL: Final = 14

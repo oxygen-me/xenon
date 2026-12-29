@@ -4,12 +4,34 @@ from xenon.application.dependencies.availability import (
     FFmpegAvailability,
     ToolAvailabilityStatus,
 )
+from xenon.gui.presentation.feedback import FeedbackTone
+
+
+_STATUS_PRESENTATION = {
+    ToolAvailabilityStatus.UNCHECKED: ("Not checked", FeedbackTone.NEUTRAL),
+    ToolAvailabilityStatus.CHECKING: ("Checking", FeedbackTone.INFO),
+    ToolAvailabilityStatus.AVAILABLE: ("Available", FeedbackTone.SUCCESS),
+    ToolAvailabilityStatus.UNAVAILABLE: ("Unavailable", FeedbackTone.WARNING),
+    ToolAvailabilityStatus.ERROR: ("Error", FeedbackTone.ERROR),
+}
 
 
 def format_availability_status(
     availability: FFmpegAvailability,
 ) -> str:
-    return availability.status.name.lower()
+    return _STATUS_PRESENTATION[availability.status][0]
+
+
+def availability_tone(availability: FFmpegAvailability) -> FeedbackTone:
+    return _STATUS_PRESENTATION[availability.status][1]
+
+
+def format_availability_source(source: str) -> str:
+    return {
+        "configured": "Configured path",
+        "managed": "Managed installation",
+        "path": "System PATH",
+    }.get(source, source)
 
 
 def format_availability_description(

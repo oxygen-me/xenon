@@ -58,7 +58,7 @@ def update_availability(
 def test_initial_status(status_panel):
     panel, _, _ = status_panel
 
-    assert panel._status_label.text() == "unchecked"
+    assert panel._status_label.text() == "Not checked"
 
     assert panel._refresh_button.isEnabled()
 
@@ -77,7 +77,7 @@ def test_checking_status(status_panel):
         ),
     )
 
-    assert panel._status_label.text() == "checking"
+    assert panel._status_label.text() == "Checking"
 
     assert not panel._refresh_button.isEnabled()
 
@@ -101,9 +101,9 @@ def test_available_status(status_panel, tmp_path):
         ),
     )
 
-    assert panel._status_label.text() == "available"
+    assert panel._status_label.text() == "Available"
 
-    assert panel._source_label.text() == "source: path"
+    assert panel._source_label.text() == "Source: System PATH"
 
     assert panel._path_label.text() == str(tmp_path)
 
@@ -124,7 +124,7 @@ def test_unavailable_status(status_panel):
         ),
     )
 
-    assert panel._status_label.text() == "unavailable"
+    assert panel._status_label.text() == "Unavailable"
 
     assert panel._source_label.isHidden()
     assert panel._path_label.isHidden()
@@ -144,7 +144,7 @@ def test_error_status(status_panel):
         ),
     )
 
-    assert panel._status_label.text() == "error"
+    assert panel._status_label.text() == "Error"
 
     assert (
         panel._description_label.text()
@@ -173,9 +173,9 @@ def test_status_style_property(status_panel):
 
     assert (
         panel._status_label.property(
-            "availabilityStatus"
+            "textRole"
         )
-        == "unavailable"
+        == "warning"
     )
 
 

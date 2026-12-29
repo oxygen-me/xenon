@@ -3,7 +3,6 @@
 from PySide6.QtCore import Signal, QSize, Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QLabel,
     QToolButton,
     QWidget,
 )
@@ -16,6 +15,8 @@ from xenon.shared.events.types import (
 from xenon.shared.events.bus import EventBus
 from xenon.shared.tasks.models import TaskStatus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.gui.components.feedback import FeedbackLabel
+from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.gui.icons import set_themed_icon
 from xenon.gui.theme.tokens import Dimensions, Spacing
 
@@ -59,11 +60,7 @@ class StatusBar(QWidget):
         self._refresh_task_count()
 
     def _build_ui(self) -> None:
-        self._status_label = QLabel("ready")
-        self._status_label.setProperty(
-            "textRole",
-            "secondary",
-        )
+        self._status_label = FeedbackLabel("Ready", elide=True)
 
         self._tasks_button = QToolButton(self)
         self._tasks_button.setObjectName("statusTasksButton")
@@ -77,12 +74,6 @@ class StatusBar(QWidget):
                 Dimensions.ICON_SMALL,
                 Dimensions.ICON_SMALL,
             )
-        )
-
-        set_themed_icon(self._tasks_button, "tasks", size=Dimensions.ICON_SMALL)
-
-        self._tasks_button.setAccessibleName(
-            "background tasks"
         )
 
         self._tasks_button.clicked.connect(
@@ -100,13 +91,12 @@ class StatusBar(QWidget):
 
         layout.setSpacing(Spacing.SM)
 
-        layout.addWidget(self._status_label)
-        layout.addStretch()
+        layout.addWidget(self._status_label, 1)
         layout.addWidget(self._tasks_button)
 
     @property
     def message(self) -> str:
-        return self._status_label.text()
+        return self._status_label.message
 
     @property
     def active_task_count(self) -> int:
@@ -121,11 +111,13 @@ class StatusBar(QWidget):
             for task in self._task_manager.get_all()
         )
 
-    def set_message(self, message: str) -> None:
-        self._status_label.setText(message)
+    def set_message(
+        self, message: str, tone: FeedbackTone = FeedbackTone.NEUTRAL,
+    ) -> None:
+        self._status_label.set_feedback(message, tone)
 
     def clear_message(self) -> None:
-        self.set_message("ready")
+        self.set_message("Ready")
 
     def set_tasks_available(self, available: bool) -> None:
         self._tasks_button.setEnabled(available)
@@ -144,14 +136,22 @@ class StatusBar(QWidget):
         count = self.active_task_count
 
         label = "task" if count == 1 else "tasks"
+        text = f"{count} active {label}" if count else "No active tasks"
+        self._tasks_button.setText(text)
+        self._tasks_button.setToolTip("Open background tasks")
+        self._tasks_button.setAccessibleName(f"Open tasks: {text}")
 
-        self._tasks_button.setText(
-            f"{count} active {label}"
-        )
-
-        self._tasks_button.setToolTip(
-            f"{count} active {label}"
-        )
+        active = count > 0
+        if self._tasks_button.property("hasActiveTasks") != active:
+            self._tasks_button.setProperty("hasActiveTasks", active)
+            style = self._tasks_button.style()
+            style.unpolish(self._tasks_button)
+            style.polish(self._tasks_button)
+            self._tasks_button.update()
+            set_themed_icon(
+                self._tasks_button, "tasks", size=Dimensions.ICON_SMALL,
+                role="ACCENT" if active else "TEXT_SECONDARY",
+            )
 
     def dispose(self) -> None:
         """Release external event subscriptions."""

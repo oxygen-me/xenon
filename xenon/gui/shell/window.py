@@ -27,6 +27,7 @@ from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.shell.sidebar import Sidebar
 from xenon.gui.shell.status_bar import StatusBar
+from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.gui.shell.title_bar import TitleBar
 from xenon.gui.components.workspace import Workspace
 from xenon.gui.shell.navigation import PageId
@@ -595,7 +596,7 @@ class Shell(QMainWindow):
             self._workspace.setEnabled(False)
 
             self._status_bar.set_message(
-                "shutting down..."
+                "Shutting down…", FeedbackTone.INFO
             )
 
             self._status_bar.set_tasks_available(False)
@@ -642,7 +643,9 @@ class Shell(QMainWindow):
                     self._shutdown_timer.start()
                     return
             except XenonError as error:
-                self._status_bar.set_message(str(error))
+                self._status_bar.set_message(
+                    f"Shutdown blocked: {error}", FeedbackTone.ERROR
+                )
                 event.ignore()
                 self._shutdown_timer.start()
                 return

@@ -269,7 +269,7 @@ def test_real_inspection_status_bar(
     assert status_bar.active_task_count == 0
 
     assert status_bar._tasks_button.text() == (
-        "0 active tasks"
+        "No active tasks"
     )
 
 
