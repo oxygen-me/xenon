@@ -16,4 +16,4 @@ UPDATE_SIGNER_SHA256 = ""
 
 # Ed25519 raw public key (32 bytes as lowercase hex). Set before building the
 # first trusted client; the encrypted private key never belongs in the repo.
-UPDATE_RELEASE_PUBLIC_KEY = ""
+UPDATE_RELEASE_PUBLIC_KEY = "6995e651c5128c012aa74b4fbadb4dcf19b1e75c52b08e4686d22fd72a1f1ca3"
