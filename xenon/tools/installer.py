@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from threading import Lock
+from time import sleep
 from uuid import uuid4
 
 from xenon.core.errors import OperationError, XenonError
@@ -396,6 +397,29 @@ def _prepare(context, work, tool):
 
 
 
+def _publish_staged(context, staged, destination):
+    """Retry transient Windows locks without replacing an existing target."""
+    for attempt in range(40):
+        context.raise_if_cancelled()
+        if _present(destination):
+            raise OperationError('Managed installation already exists.')
+        try:
+            staged.rename(destination)
+            return
+        except OSError as error:
+            if getattr(error, 'winerror', None) not in (5, 32, 33):
+                raise
+            if attempt == 39:
+                raise OperationError(
+                    'Windows denied the final installation move after repeated attempts. '
+                    'Close applications using the managed files and check Windows Security '
+                    f'protection history before retrying. ({error})'
+                ) from error
+            if attempt == 0:
+                context.report_detail('Waiting for Windows to release the staged files...')
+            sleep(0.25)
+
+
 def _stage(context, root, tool, *, replacement):
     target, pending, backup = _paths(root, tool)
     with _LOCK:
@@ -415,9 +439,8 @@ def _stage(context, root, tool, *, replacement):
         with tempfile.TemporaryDirectory(prefix='.install-', dir=root) as temporary:
             staged = _prepare(context, Path(temporary), tool)
             context.raise_if_cancelled()
-            if _present(destination):
-                raise OperationError('Managed installation already exists.')
-            staged.rename(destination)
+            context.report_detail('Finalizing managed installation...')
+            _publish_staged(context, staged, destination)
     context.report_progress(100)
     return destination
 
