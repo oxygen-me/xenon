@@ -24,7 +24,8 @@ from xenon.shared.media.models import MediaInfo
 from xenon.shared.media.serialization import (
     serialize_media_info,
 )
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
+from xenon.shared.tasks.models import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.components.media_details import MediaDetails
 from xenon.gui.presentation.tree_text import serialize_tree

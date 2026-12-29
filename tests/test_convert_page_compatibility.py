@@ -21,7 +21,8 @@ from xenon.shared.media.models import (
     VideoStream,
 )
 
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 
 from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,

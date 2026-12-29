@@ -14,8 +14,9 @@ from xenon.shared.errors import (
     YtDlpParseError,
 )
 from xenon.features.downloads.domain.remote_media import RemoteMediaInfo
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
-from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.shared.tasks.context import TaskContext
 from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
 from xenon.features.downloads.execution.extraction_service import (
     RemoteExtractionService,

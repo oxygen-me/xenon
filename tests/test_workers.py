@@ -18,8 +18,9 @@ from xenon.shared.events.types import (
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.application.services.media_probe import MediaProbeService
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus, Task
-from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.shared.tasks.models import TaskStatus, Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.shared.tasks.context import TaskContext
 
 def wait_for_task(task, qt_app, timeout=3000):
     loop = QEventLoop()
@@ -52,10 +53,12 @@ def test_worker_completes_task(qt_app):
     manager = TaskManager(EventBus())
 
     def operation(context):
+        assert isinstance(context, TaskContext)
         return "finished"
 
     task = manager.submit("Test task", operation)
 
+    assert isinstance(task, Task)
     assert wait_for_task(task, qt_app)
     assert task.status == TaskStatus.COMPLETED
     assert task.result == "finished"

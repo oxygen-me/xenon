@@ -9,8 +9,9 @@ from xenon.shared.errors import FileOperationError, OperationCancelledError, Val
 from xenon.features.library.domain.models import LibraryEntry, LibraryQuery, LibraryStatistics, entry_from_media
 from xenon.features.library.persistence.store import LibraryStore
 from xenon.features.library.application.scanning import discover_files, inspect_path
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
-from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.shared.tasks.context import TaskContext
 from xenon.application.services.media_probe import MediaProbeService
 
 

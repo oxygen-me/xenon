@@ -7,8 +7,9 @@ import pytest
 
 from xenon.shared.errors import FFprobeExecutionError
 from xenon.shared.media.models import MediaFormat, MediaInfo
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
-from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.shared.tasks.context import TaskContext
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.application.services.media_probe import MediaProbeService
 

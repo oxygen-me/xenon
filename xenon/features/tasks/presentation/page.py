@@ -21,7 +21,8 @@ from xenon.shared.events.types import (
     TaskWorkerReleased,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.theme.tokens import Dimensions, Spacing
 from xenon.features.tasks.presentation.formatting import (
     can_cancel_task,

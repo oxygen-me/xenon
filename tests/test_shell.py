@@ -12,7 +12,8 @@ from xenon.application.dependencies.capability_availability import (
 )
 from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.application.dependencies.availability import FFmpegAvailability
 from xenon.gui.shell.navigation import PageId
 from xenon.features.downloads.execution.service import DownloadService

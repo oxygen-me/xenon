@@ -6,8 +6,9 @@ from xenon.features.conversion.domain.models import (
     ConversionRequest,
     ConversionResult,
 )
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
-from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.shared.tasks.context import TaskContext
 from xenon.features.conversion.execution.engine import FFmpegEngine
 
 

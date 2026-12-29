@@ -16,11 +16,8 @@ from xenon.shared.media.models import (
     VideoStream,
 )
 
-from xenon.infrastructure.tasks.qt_manager import (
-    Task,
-    TaskManager,
-    TaskStatus,
-)
+from xenon.shared.tasks.models import Task, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 
 from xenon.features.conversion.presentation.page import ConvertPage
 from xenon.features.conversion.execution.service import ConversionService

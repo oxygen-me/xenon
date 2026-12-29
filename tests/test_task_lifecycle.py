@@ -7,7 +7,8 @@ from xenon.shared.events.types import (
     TaskRemoved,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 
 
 @pytest.fixture

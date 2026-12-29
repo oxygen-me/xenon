@@ -14,7 +14,8 @@ from xenon.shared.events.types import (
     TaskStateChanged,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
+from xenon.shared.tasks.models import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.icons import get_icon
 from xenon.gui.theme.tokens import Dimensions, Spacing
 

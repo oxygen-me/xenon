@@ -9,7 +9,8 @@ from xenon.shared.events.types import (
 )
 from xenon.shared.events.bus import EventBus
 from xenon.features.downloads.domain.remote_media import RemoteMediaInfo
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
+from xenon.shared.tasks.models import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.features.downloads.execution.extraction_service import (
     RemoteExtractionService,
 )

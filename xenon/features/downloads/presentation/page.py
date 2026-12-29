@@ -50,7 +50,8 @@ from xenon.features.downloads.domain.remote_media import (
     RemoteFormatType,
     RemoteMediaInfo,
 )
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager, TaskStatus
+from xenon.shared.tasks.models import Task, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.events.types import (
     TaskFinished, TaskProgressChanged, TaskStateChanged,
 )

@@ -1,7 +1,7 @@
 
 import pytest
 
-from xenon.infrastructure.tasks.qt_manager import Task, TaskStatus
+from xenon.shared.tasks.models import Task, TaskStatus
 
 
 def test_task_initial_state() -> None:

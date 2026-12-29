@@ -8,7 +8,7 @@ import json
 import pytest
 
 from xenon.shared.errors import OperationCancelledError, OperationError
-from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.shared.tasks.context import TaskContext
 from xenon.infrastructure.dependencies import installer
 
 

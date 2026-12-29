@@ -10,7 +10,8 @@ from xenon.application.dependencies.ffmpeg_availability import (
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 from xenon.shared.events.bus import EventBus
-from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.shared.tasks.models import Task
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.shell.navigation import PageId
 from xenon.gui.dashboard.page import HomePage
 

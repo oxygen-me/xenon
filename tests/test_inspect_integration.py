@@ -12,7 +12,8 @@ from PySide6.QtCore import QEventLoop, QTimer
 
 from xenon.shared.events.bus import EventBus
 from xenon.shared.media.models import MediaInfo
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
+from xenon.shared.tasks.models import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.gui.shell.status_bar import StatusBar
 from xenon.features.inspection.presentation.page import InspectPage

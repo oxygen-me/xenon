@@ -18,7 +18,8 @@ from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteMediaInfo,
 )
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
+from xenon.shared.tasks.models import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.features.downloads.domain.models import DownloadResult
 from xenon.features.downloads.execution.engine import DownloadEngine
 from xenon.features.downloads.execution.service import DownloadService

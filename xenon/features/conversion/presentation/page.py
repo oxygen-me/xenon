@@ -90,7 +90,8 @@ from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
 
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
+from xenon.shared.tasks.models import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.features.conversion.execution.service import ConversionService
 
 from xenon.shared.media.models import MediaInfo

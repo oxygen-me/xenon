@@ -110,7 +110,7 @@ def test_managed_install_progress_and_terminal_state(
 ):
     from PySide6.QtWidgets import QMessageBox
     from xenon.shared.events.types import TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged
-    from xenon.infrastructure.tasks.qt_manager import Task
+    from xenon.shared.tasks.models import Task
 
     _, service, _ = context
     bus = EventBus()

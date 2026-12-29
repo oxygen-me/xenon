@@ -8,7 +8,8 @@ from PySide6.QtCore import QEventLoop, QTimer
 
 from xenon.shared.events.bus import EventBus
 from xenon.features.conversion.domain.models import StreamMode
-from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
+from xenon.shared.tasks.models import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.features.conversion.presentation.page import ConvertPage

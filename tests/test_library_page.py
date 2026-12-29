@@ -8,7 +8,7 @@ from xenon.shared.errors import FileOperationError
 from xenon.shared.events.bus import EventBus
 from xenon.shared.events.types import TaskFinished
 from xenon.features.library.domain.models import LibraryEntry, LibraryStatistics, LibraryQuery
-from xenon.infrastructure.tasks.qt_manager import Task
+from xenon.shared.tasks.models import Task
 from xenon.features.library.presentation.page import LibraryPage
 from xenon.features.library.application.service import LibraryIndexResult
 

@@ -19,7 +19,7 @@ from xenon.features.conversion.domain.models import (
 )
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
-from xenon.infrastructure.tasks.qt_manager import TaskStatus
+from xenon.shared.tasks.models import TaskStatus
 from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.features.conversion.execution.service import ConversionService
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator

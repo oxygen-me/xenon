@@ -6,7 +6,7 @@ import pytest
 from xenon.shared.errors import FileOperationError, MediaProbeError, OperationCancelledError
 from xenon.features.library.persistence.store import LibraryStore
 from xenon.shared.media.models import MediaFormat, MediaInfo
-from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.shared.tasks.context import TaskContext
 from xenon.features.library.application.service import LibraryService
 
 
