@@ -126,6 +126,11 @@ class TorrentPage(QWidget):
         return (not self._disposed and not self._importing
                 and self._inspect is not None and self.isEnabled())
 
+    @property
+    def can_import(self) -> bool:
+        """Whether an external launch may open the import dialog."""
+        return self._can_import() and not self._selecting
+
     def _get_dropped_file(self, event) -> Path | str | None:
         mime = event.mimeData()
         urls = mime.urls()

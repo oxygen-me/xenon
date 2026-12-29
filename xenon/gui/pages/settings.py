@@ -14,10 +14,11 @@ from xenon.tools.installer import install, managed_status, stage_update
 from xenon.core.event_types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.core.settings import ApplicationSettings
 from xenon.gui.styles.tokens import Spacing
+from xenon.gui.pages.application_update import ApplicationUpdatePanel
 
 
 class SettingsPage(QWidget):
-    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=()):
+    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None):
         super().__init__(parent)
         self._service = service
         self._ffmpeg = ffmpeg
@@ -29,6 +30,7 @@ class SettingsPage(QWidget):
         self._installed = False
         self._install_buttons = []
         self._managed_controls = {}
+        self._application_updates = None
         self._replacement = False
         self._pending_replacement = False
         content = QWidget()
@@ -75,6 +77,11 @@ class SettingsPage(QWidget):
             actions.addWidget(button)
         actions.addStretch()
         layout.addLayout(actions)
+        if update_root is not None and request_update_install is not None and task_manager is not None:
+            self._application_updates = ApplicationUpdatePanel(
+                event_bus, task_manager, update_root, request_update_install, content,
+            )
+            layout.addWidget(self._application_updates)
         layout.addStretch()
         scroll = QScrollArea(self)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -261,5 +268,7 @@ class SettingsPage(QWidget):
 
     def dispose(self):
         self._disposed = True
+        if self._application_updates is not None:
+            self._application_updates.dispose()
         for subscription in self._subscriptions:
             subscription.cancel()

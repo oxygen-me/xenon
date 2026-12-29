@@ -1,10 +1,12 @@
 """Root xenon-122 application window."""
 
+from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QMouseEvent, QShowEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QMainWindow,
     QVBoxLayout,
@@ -12,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.core.errors import XenonError
+from xenon.core.launch_request import LaunchRequest, MAX_PENDING
 from xenon.core.torrent import TorrentRequest
 from xenon.gui.pages.library import LibraryPage
 from xenon.gui.pages.settings import SettingsPage
@@ -75,6 +78,8 @@ class Shell(QMainWindow):
             settings_service: SettingsService | None = None,
             tools_root: Path | None = None,
             dependency_recovery: tuple[str, ...] = (),
+            update_root: Path | None = None,
+            request_update_install=None,
     ) -> None:
         super().__init__()
 
@@ -99,6 +104,14 @@ class Shell(QMainWindow):
         self._extraction_service = extraction_service
         self._download_service = download_service
         self._closing = False
+        self.shutdown_complete = False
+        self._external_launches = deque()
+        self._dispatching_external_launch = False
+        self._external_launch_timer = QTimer(self)
+        self._external_launch_timer.setInterval(100)
+        self._external_launch_timer.timeout.connect(self._dispatch_external_launch)
+        self._update_root = update_root
+        self._request_update_install = request_update_install
         self._tools_root = tools_root
         self._dependency_recovery = dependency_recovery
         self._settings_service = settings_service
@@ -288,10 +301,55 @@ class Shell(QMainWindow):
                 self._ffmpeg_availability_service, self._ytdlp_availability_service,
                 task_manager=self._task_manager, tools_root=self._tools_root,
                 dependency_recovery=self._dependency_recovery,
+                update_root=self._update_root,
+                request_update_install=self._request_update_install,
             )
             self.register_page(PageId.SETTINGS, self._settings_page)
 
         self.navigate(PageId.HOME)
+
+    def accept_external_launch(self, request: LaunchRequest) -> bool:
+        """Queue a validated secondary launch without opening a nested dialog."""
+        if (
+                self._closing or not isinstance(request, LaunchRequest)
+                or len(self._external_launches) >= MAX_PENDING
+                or (request.source is not None and self._torrent_page is None)
+                or (isinstance(request.source, str) and not self._allow_magnets)
+        ):
+            return False
+        self._external_launches.append(request)
+        if not self._external_launch_timer.isActive():
+            self._external_launch_timer.start()
+        return True
+
+    def _dispatch_external_launch(self) -> None:
+        if self._closing or not self._external_launches:
+            self._external_launch_timer.stop()
+            return
+        if self._dispatching_external_launch or QApplication.activeModalWidget() is not None:
+            return
+        request = self._external_launches[0]
+        if request.source is not None and (
+                self._torrent_page is None or not self._torrent_page.can_import
+        ):
+            return
+
+        self._external_launches.popleft()
+        self._dispatching_external_launch = True
+        try:
+            if self.isMinimized():
+                self.showNormal()
+            else:
+                self.show()
+            self.raise_()
+            self.activateWindow()
+            if request.source is not None:
+                self.navigate(PageId.TORRENT)
+                self._torrent_page.open_import(request.source)
+        finally:
+            self._dispatching_external_launch = False
+            if not self._external_launches:
+                self._external_launch_timer.stop()
 
     def _inspect_library_file(self, path: Path) -> None:
         if self._closing or self._library_page is None:
@@ -507,6 +565,8 @@ class Shell(QMainWindow):
         if not self._closing:
             self._closing = True
             self._torrent_timer.stop()
+            self._external_launch_timer.stop()
+            self._external_launches.clear()
 
             self._sidebar.setEnabled(False)
             self._workspace.setEnabled(False)
@@ -580,6 +640,7 @@ class Shell(QMainWindow):
         self._status_bar.dispose()
 
         super().closeEvent(event)
+        self.shutdown_complete = event.isAccepted()
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

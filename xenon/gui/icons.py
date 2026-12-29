@@ -11,7 +11,7 @@ from xenon.gui.styles.tokens import Colors, Dimensions
 
 
 ICON_DIRECTORY = (
-    Path(__file__).resolve().parents[2]
+    Path(__file__).resolve().parents[1]
     / "assets"
     / "icons"
     / "lucide"

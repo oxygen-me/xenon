@@ -5,9 +5,12 @@ import logging
 
 from platformdirs import user_data_dir
 from PySide6.QtCore import QCoreApplication, QLockFile
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
-from xenon.core.errors import ConfigurationError
+from xenon.core.errors import ConfigurationError, OperationError, ValidationError
+from xenon.core.launch_request import parse_launch_arguments
+from xenon.core.local_launch import LocalLaunchServer, forward_launch
+from xenon.services.application_update import StagedUpdate, launch_update
 from xenon.core.settings_persistence import SettingsStore
 from xenon.services.settings import SettingsService
 from xenon.core.library_persistence import LibraryStore
@@ -50,8 +53,16 @@ from xenon.tools.ytdlp_locator import YtDlpLocator
 
 class XenonApplication:
     def __init__(self, argv: list[str]) -> None:
-        self.qt_app = QApplication(argv)
+        # Association input is data, never Qt command-line configuration.
+        self.qt_app = QApplication(argv[:1] or [APPLICATION_NAME])
         self._configure_metadata()
+        self._startup_error = None
+        self._forward_only = False
+        try:
+            self._launch_request = parse_launch_arguments(argv[1:])
+        except ValidationError as error:
+            self._startup_error = str(error)
+            return
 
         apply_styles(self.qt_app)
 
@@ -63,13 +74,21 @@ class XenonApplication:
         )
 
         # Exclude a second instance before changing any managed executables.
-        self.data_directory.mkdir(parents=True, exist_ok=True)
+        try:
+            self.data_directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self._startup_error = "Unable to create the Xenon data directory."
+            return
         self._data_lock = QLockFile(str(self.data_directory / "application.lock"))
         self._data_lock.setStaleLockTime(0)
         if not self._data_lock.tryLock(0):
-            raise ConfigurationError(
-                "Another xenon instance is using this data directory, or it is not writable."
-            )
+            if self._data_lock.error() == QLockFile.LockError.LockFailedError:
+                # No dependency recovery, databases, workers or torrent
+                # session may be opened by the forwarding-only process.
+                self._forward_only = True
+            else:
+                self._startup_error = "Unable to lock the Xenon data directory."
+            return
         self._dependency_recovery = recover_updates(self.data_directory / "tools")
         for message in self._dependency_recovery:
             logging.getLogger(__name__).warning("%s", message)
@@ -161,8 +180,20 @@ class XenonApplication:
         )
         self._torrent_service = TorrentService(engine, persistence)
         self.shell: Shell | None = None
+        self._pending_application_update: StagedUpdate | None = None
 
     def run(self) -> int:
+        if self._startup_error is not None:
+            QMessageBox.critical(None, APPLICATION_NAME, self._startup_error)
+            return 1
+        if self._forward_only:
+            try:
+                forward_launch(self.data_directory, self._launch_request)
+            except (ConfigurationError, ValidationError) as error:
+                QMessageBox.warning(None, APPLICATION_NAME, str(error))
+                return 1
+            return 0
+
         self.shell = Shell(
             event_bus=self.event_bus,
             task_manager=self.task_manager,
@@ -182,16 +213,53 @@ class XenonApplication:
             settings_service=self.settings_service,
             tools_root=self.data_directory / "tools",
             dependency_recovery=self._dependency_recovery,
+            update_root=self.data_directory / "updates",
+            request_update_install=self._request_update_install,
             ytdlp_availability_service=(
                 self._ytdlp_availability_service
             ),
         )
 
+        launch_server = LocalLaunchServer(
+            self.data_directory, self.shell.accept_external_launch, self.qt_app,
+        )
+        try:
+            launch_server.start()
+        except ConfigurationError as error:
+            # The data lock remains held; a second instance still cannot
+            # access any state. Keep the primary GUI usable.
+            logging.getLogger(__name__).warning("%s", error)
+            QMessageBox.warning(None, APPLICATION_NAME, str(error))
+
         self.shell.show()
+        if self._launch_request.source is not None:
+            self.shell.accept_external_launch(self._launch_request)
 
         self._ffmpeg_availability_service.check()
 
-        return self.qt_app.exec()
+        try:
+            exit_code = self.qt_app.exec()
+        finally:
+            launch_server.close()
+        if (
+                exit_code == 0
+                and self._pending_application_update is not None
+                and self.shell.shutdown_complete
+        ):
+            try:
+                launch_update(self.data_directory / "updates", self._pending_application_update)
+            except OperationError as error:
+                logging.getLogger(__name__).error("Update installation failed: %s", error)
+                QMessageBox.critical(None, "Application update", str(error))
+                return 1
+        return exit_code
+
+    def _request_update_install(self, staged: StagedUpdate) -> None:
+        if self.shell is None or self._pending_application_update is not None:
+            return
+        self._pending_application_update = staged
+        self.shell.close()
+
     
     @staticmethod
     def _configure_metadata() -> None:

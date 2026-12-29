@@ -7,7 +7,6 @@ import shutil
 import stat
 import subprocess
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
 from threading import Lock
@@ -16,6 +15,7 @@ from uuid import uuid4
 from xenon.core.errors import OperationError, XenonError
 
 from xenon.tools.ffmpeg_locator import FFmpegInstallation, FFmpegLocator
+from xenon.tools.https import open_https
 from xenon.tools.managed_capture import run_managed
 from xenon.tools.ytdlp_locator import YtDlpLocator
 
@@ -27,7 +27,7 @@ LIMIT = 512 * 1024 * 1024
 def download(context, url, destination, limit):
     digest = hashlib.sha256()
     total = 0
-    with urllib.request.urlopen(url, timeout=15) as response, destination.open('xb') as output:
+    with open_https(url, timeout=15) as response, destination.open('xb') as output:
         if not response.geturl().startswith('https://'):
             raise OperationError('Insecure download redirect.')
         while True:
