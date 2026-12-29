@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentFile,
     TorrentIdentity,
     TorrentMetadata,

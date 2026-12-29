@@ -14,10 +14,10 @@ from xenon.core.settings_persistence import SettingsStore
 from xenon.services.settings import SettingsService
 from xenon.core.library_persistence import LibraryStore
 from xenon.services.library import LibraryService
-from xenon.engines.torrent import TorrentEngine
-from xenon.core.torrent_persistence import TorrentStore
-from xenon.core.torrent_lifecycle import TorrentPersistenceService
-from xenon.services.torrent import TorrentService
+from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
+from xenon.features.torrents.persistence.store import TorrentStore
+from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
+from xenon.features.torrents.application.service import TorrentService
 from xenon.features.downloads.execution.service import DownloadService
 from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
 from xenon.features.downloads.execution.engine import DownloadEngine

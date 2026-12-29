@@ -6,7 +6,7 @@ import libtorrent as lt
 import pytest
 
 from xenon.shared.errors import ValidationError
-from xenon.engines.torrent_metadata import (
+from xenon.features.torrents.adapters.libtorrent.metadata import (
     parse_torrent_metadata,
 )
 

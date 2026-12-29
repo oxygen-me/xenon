@@ -5,12 +5,12 @@ from pathlib import Path
 import libtorrent as lt
 
 from xenon.shared.errors import ValidationError
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentFile,
     TorrentIdentity,
     TorrentMetadata,
 )
-from xenon.core.torrent_metadata_validation import (
+from xenon.features.torrents.validation.metadata import (
     validate_torrent_metadata,
 )
 

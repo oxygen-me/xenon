@@ -10,11 +10,11 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.errors import XenonError, ValidationError
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentMetadata, TorrentRequest, TorrentSource, TorrentSourceType,
 )
-from xenon.core.torrent_validation import validate_torrent_request, validate_magnet_uri
-from xenon.core.torrent_destination import resolve_torrent_destination
+from xenon.features.torrents.validation.request import validate_torrent_request, validate_magnet_uri
+from xenon.features.torrents.validation.destination import resolve_torrent_destination
 from xenon.gui.styles.tokens import Spacing
 
 

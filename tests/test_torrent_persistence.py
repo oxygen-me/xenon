@@ -12,7 +12,7 @@ from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentFile,
     TorrentIdentity,
     TorrentMetadata,
@@ -23,7 +23,7 @@ from xenon.core.torrent import (
     TorrentStatus,
     TorrentTransfer,
 )
-from xenon.core.torrent_persistence import TorrentStore
+from xenon.features.torrents.persistence.store import TorrentStore
 
 
 @pytest.fixture
@@ -198,7 +198,7 @@ def test_failed_save_preserves_registry(
     original = path.read_bytes()
 
     with patch(
-        "xenon.core.torrent_persistence.os.replace",
+        "xenon.features.torrents.persistence.store.os.replace",
         side_effect=PermissionError("replacement failed"),
     ):
         with pytest.raises(FileOperationError):
@@ -233,7 +233,7 @@ def test_storage_does_not_create_payload(
 
 def test_registry_size_limit(store, transfer):
     with patch(
-        "xenon.core.torrent_persistence.MAX_REGISTRY_BYTES",
+        "xenon.features.torrents.persistence.store.MAX_REGISTRY_BYTES",
         16,
     ):
         with pytest.raises(ValidationError):
@@ -244,7 +244,7 @@ def test_read_size_limit(store, transfer):
     store.save((transfer,))
 
     with patch(
-        "xenon.core.torrent_persistence.MAX_REGISTRY_BYTES",
+        "xenon.features.torrents.persistence.store.MAX_REGISTRY_BYTES",
         16,
     ):
         with pytest.raises(ValidationError):
@@ -271,7 +271,7 @@ def test_resume_invalid_id(store):
 
 def test_resume_failed_replacement(store, transfer):
     store.save_resume(transfer.id, b'original')
-    with patch('xenon.core.torrent_persistence.os.replace', side_effect=PermissionError):
+    with patch('xenon.features.torrents.persistence.store.os.replace', side_effect=PermissionError):
         with pytest.raises(FileOperationError):
             store.save_resume(transfer.id, b'new')
     assert store.load_resume(transfer.id) == b'original'

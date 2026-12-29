@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 
 from xenon.shared.errors import ValidationError
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentIdentity,
     TorrentRequest,
     TorrentSource,
     TorrentSourceType,
 )
-from xenon.core.torrent_validation import (
+from xenon.features.torrents.validation.request import (
     validate_magnet_uri,
     validate_torrent_file_selection,
     validate_torrent_identity,

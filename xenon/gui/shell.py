@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (
 
 from xenon.shared.errors import XenonError
 from xenon.application.launch.request import LaunchRequest, MAX_PENDING
-from xenon.core.torrent import TorrentRequest
+from xenon.features.torrents.domain.models import TorrentRequest
 from xenon.gui.pages.library import LibraryPage
 from xenon.gui.pages.settings import SettingsPage
 from xenon.services.settings import SettingsService
 from xenon.services.library import LibraryService
-from xenon.gui.pages.torrent import TorrentPage
-from xenon.services.torrent import TorrentService
+from xenon.features.torrents.presentation.page import TorrentPage
+from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.components.sidebar import Sidebar
@@ -30,7 +30,7 @@ from xenon.gui.components.title_bar import TitleBar
 from xenon.gui.components.workspace import Workspace
 from xenon.gui.navigation import PageId
 from xenon.gui.pages.home import HomePage
-from xenon.gui.pages.inspect import InspectPage
+from xenon.features.inspection.presentation.page import InspectPage
 from xenon.gui.pages.tasks import TasksPage
 from xenon.gui.platform.windows import (
     enable_native_window_styles,

@@ -4,11 +4,11 @@ from pathlib import Path, PureWindowsPath
 
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentFile,
     TorrentMetadata,
 )
-from xenon.core.torrent_validation import (
+from xenon.features.torrents.validation.request import (
     validate_torrent_file_selection,
     validate_torrent_identity,
 )

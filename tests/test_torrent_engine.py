@@ -16,14 +16,14 @@ from xenon.shared.errors import (
     ValidationError,
     TorrentSessionError
 )
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentRequest,
     TorrentSource,
     TorrentSourceType,
     TorrentStatus,
 )
 
-from xenon.engines.torrent import TorrentEngine
+from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
 
 
 @pytest.fixture
@@ -49,7 +49,7 @@ def test_native_initialization(engine):
 
 def test_initialization_is_idempotent(engine):
     with patch(
-        "xenon.engines.torrent.lt.session"
+        "xenon.features.torrents.adapters.libtorrent.engine.lt.session"
     ) as constructor:
         engine.initialize()
         engine.initialize()
@@ -93,7 +93,7 @@ def test_closed_engine_cannot_initialize(engine):
 
 def test_initialization_failure(engine):
     with patch(
-        "xenon.engines.torrent.lt.session",
+        "xenon.features.torrents.adapters.libtorrent.engine.lt.session",
         side_effect=RuntimeError("Native failure"),
     ):
         with pytest.raises(TorrentSessionError):
@@ -105,7 +105,7 @@ def test_initialization_failure(engine):
 
 def test_initialization_retry(engine):
     with patch(
-        "xenon.engines.torrent.lt.session",
+        "xenon.features.torrents.adapters.libtorrent.engine.lt.session",
         side_effect=RuntimeError("Native failure"),
     ):
         with pytest.raises(TorrentSessionError):
@@ -605,7 +605,7 @@ def test_native_removal_acknowledgement(engine, torrent_request, method):
 
 def test_native_add_failure(engine, torrent_request):
     transfer = engine.register(torrent_request)
-    with patch("xenon.engines.torrent.lt.session") as constructor:
+    with patch("xenon.features.torrents.adapters.libtorrent.engine.lt.session") as constructor:
         constructor.return_value.add_torrent.side_effect = RuntimeError("failure")
         with pytest.raises(TorrentTransferError, match="add native"):
             engine.start(transfer.id)
@@ -623,7 +623,7 @@ def test_selected_file_priorities(engine, torrent_request, tmp_path):
     request = replace(torrent_request, source=TorrentSource(TorrentSourceType.FILE, source),
                       selected_file_indices=(1,))
     transfer = engine.register(request)
-    with patch("xenon.engines.torrent.lt.session") as constructor:
+    with patch("xenon.features.torrents.adapters.libtorrent.engine.lt.session") as constructor:
         engine.start(transfer.id)
         params = constructor.return_value.add_torrent.call_args.args[0]
         assert list(params.file_priorities) == [0, 4]
@@ -635,7 +635,7 @@ def test_experimental_magnet_registration(torrent_request):
         TorrentSourceType.MAGNET, "magnet:?xt=urn:btih:" + "a" * 40))
     engine = TorrentEngine(experimental_magnets=True)
     try:
-        with patch("xenon.engines.torrent.lt.session") as constructor:
+        with patch("xenon.features.torrents.adapters.libtorrent.engine.lt.session") as constructor:
             transfer = engine.register(request)
             params = constructor.return_value.add_torrent.call_args.args[0]
             assert transfer.metadata is None
@@ -784,7 +784,7 @@ def test_poll_native_progress(engine, torrent_request, native_state, expected):
     from unittest.mock import Mock
 
     transfer = engine.register(torrent_request)
-    with patch("xenon.engines.torrent.lt.session") as constructor:
+    with patch("xenon.features.torrents.adapters.libtorrent.engine.lt.session") as constructor:
         engine.start(transfer.id)
         handle = constructor.return_value.add_torrent.return_value
         handle.status.return_value = SimpleNamespace(
@@ -815,7 +815,7 @@ def test_poll_native_progress(engine, torrent_request, native_state, expected):
 
 def test_poll_native_status_failure(engine, torrent_request):
     transfer = engine.register(torrent_request)
-    with patch("xenon.engines.torrent.lt.session") as constructor:
+    with patch("xenon.features.torrents.adapters.libtorrent.engine.lt.session") as constructor:
         engine.start(transfer.id)
         handle = constructor.return_value.add_torrent.return_value
         handle.status.side_effect = RuntimeError("status failure")
@@ -901,7 +901,7 @@ def test_native_checkpoint_roundtrip(engine, torrent_request):
 def test_discovery_opt_in():
     instance = TorrentEngine(peer_discovery=True)
     try:
-        with patch("xenon.engines.torrent.lt.session") as constructor:
+        with patch("xenon.features.torrents.adapters.libtorrent.engine.lt.session") as constructor:
             instance.initialize()
             settings = constructor.call_args.args[0]
             assert settings["enable_dht"]
@@ -932,8 +932,8 @@ def test_queued_selection(engine, torrent_request):
 
 
 def test_interrupted_magnet_recovery(torrent_request, tmp_path):
-    from xenon.core.torrent_lifecycle import TorrentPersistenceService
-    from xenon.core.torrent_persistence import TorrentStore
+    from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
+    from xenon.features.torrents.persistence.store import TorrentStore
 
     original = TorrentEngine(experimental_magnets=True)
     recovered = TorrentEngine(experimental_magnets=True)
@@ -959,7 +959,7 @@ def test_interrupted_magnet_recovery(torrent_request, tmp_path):
 def test_start_blocked_on_persistence_failure():
     from unittest.mock import Mock
     from xenon.shared.errors import FileOperationError
-    from xenon.services.torrent import TorrentService
+    from xenon.features.torrents.application.service import TorrentService
 
     engine, persistence = Mock(), Mock()
     service = TorrentService(engine, persistence)
@@ -973,9 +973,9 @@ def test_start_blocked_on_persistence_failure():
 def test_acquired_magnet_registry_roundtrip(torrent_request, tmp_path, resume_state):
     from hashlib import sha1
     from time import monotonic, sleep
-    from xenon.core.torrent_lifecycle import TorrentPersistenceService
-    from xenon.core.torrent_persistence import TorrentStore
-    from xenon.services.torrent import TorrentService
+    from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
+    from xenon.features.torrents.persistence.store import TorrentStore
+    from xenon.features.torrents.application.service import TorrentService
 
     source = tmp_path / "multi.torrent"
     source.write_bytes(lt.bencode({b"info": {
@@ -1044,7 +1044,7 @@ def test_acquired_magnet_registry_roundtrip(torrent_request, tmp_path, resume_st
         if resume_state == "valid":
             assert restored.status is TorrentStatus.QUEUED
             assert persistence.take_errors() == ()
-            with patch("xenon.engines.torrent.lt.session") as constructor:
+            with patch("xenon.features.torrents.adapters.libtorrent.engine.lt.session") as constructor:
                 recovered.start(restored.id)
                 native = constructor.return_value.add_torrent.call_args.args[0]
                 assert list(native.file_priorities) == [0, 4]

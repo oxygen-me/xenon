@@ -15,7 +15,7 @@ from xenon.shared.media.models import MediaInfo
 from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.gui.components.status_bar import StatusBar
-from xenon.gui.pages.inspect import InspectPage
+from xenon.features.inspection.presentation.page import InspectPage
 from xenon.application.services.media_probe import MediaProbeService
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 

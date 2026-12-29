@@ -5,9 +5,9 @@ from time import monotonic
 from math import isfinite
 
 from xenon.shared.errors import XenonError, TorrentTransferError
-from xenon.core.torrent import TorrentStatus
-from xenon.core.torrent_persistence import TorrentStore
-from xenon.engines.torrent import TorrentEngine
+from xenon.features.torrents.domain.models import TorrentStatus
+from xenon.features.torrents.persistence.store import TorrentStore
+from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
 
 
 class TorrentPersistenceService:

@@ -10,8 +10,8 @@ from xenon.shared.errors import (
     ValidationError,
 )
 from xenon.shared.files.validation import validate_local_path
-from xenon.core.torrent import TorrentMetadata
-from xenon.core.torrent_metadata_validation import (
+from xenon.features.torrents.domain.models import TorrentMetadata
+from xenon.features.torrents.validation.metadata import (
     validate_torrent_metadata,
 )
 

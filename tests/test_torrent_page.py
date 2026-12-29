@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentFile, TorrentIdentity, TorrentMetadata, TorrentProgress,
     TorrentRequest, TorrentSource, TorrentSourceType, TorrentStatus,
     TorrentTransfer,
 )
-from xenon.gui.pages.torrent import TorrentPage
+from xenon.features.torrents.presentation.page import TorrentPage
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ def test_import_disabled_without_inspector(page):
 
 
 def test_import_preview(qtbot, transfer):
-    from xenon.gui.pages.torrent_import import TorrentImportDialog
+    from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog
     dialog = TorrentImportDialog(lambda path: transfer.metadata)
     qtbot.addWidget(dialog)
     dialog._source.setText(str(transfer.request.source.value))
@@ -120,7 +120,7 @@ def test_import_preview(qtbot, transfer):
 
 
 def test_import_source_edit_invalidates_preview(qtbot, transfer):
-    from xenon.gui.pages.torrent_import import TorrentImportDialog
+    from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog
     dialog = TorrentImportDialog(lambda path: transfer.metadata)
     qtbot.addWidget(dialog)
     dialog._source.setText(str(transfer.request.source.value))
@@ -133,7 +133,7 @@ def test_import_source_edit_invalidates_preview(qtbot, transfer):
 
 
 def test_import_magnet_disabled(qtbot, transfer):
-    from xenon.gui.pages.torrent_import import TorrentImportDialog
+    from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog
     dialog = TorrentImportDialog(lambda path: transfer.metadata)
     qtbot.addWidget(dialog)
     dialog._source.setText("magnet:?xt=urn:btih:" + "a" * 40)
@@ -210,7 +210,7 @@ def test_disposed_actions(page, transfer):
 
 def test_prefilled_import(qtbot, transfer):
     from unittest.mock import Mock
-    from xenon.gui.pages.torrent_import import TorrentImportDialog
+    from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog
     inspect = Mock(return_value=transfer.metadata)
     source = transfer.request.source.value
     dialog = TorrentImportDialog(inspect, initial_source=source)
@@ -281,7 +281,7 @@ def test_magnet_requires_selection(page, transfer):
 
 
 def test_selection_dialog(qtbot, transfer):
-    from xenon.gui.pages.torrent_import import TorrentSelectionDialog
+    from xenon.features.torrents.presentation.import_dialog import TorrentSelectionDialog
     dialog = TorrentSelectionDialog(transfer)
     qtbot.addWidget(dialog)
     assert dialog._size.text() == "2,048 bytes selected"
@@ -296,7 +296,7 @@ def test_selection_dialog(qtbot, transfer):
 
 
 def test_magnet_import_enabled(qtbot, transfer, tmp_path):
-    from xenon.gui.pages.torrent_import import TorrentImportDialog
+    from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog
     dialog = TorrentImportDialog(lambda path: transfer.metadata, allow_magnets=True)
     qtbot.addWidget(dialog)
     dialog._source.setText("magnet:?xt=urn:btih:" + "b" * 40)

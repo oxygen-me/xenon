@@ -3,10 +3,10 @@
 from pathlib import Path
 
 from xenon.shared.errors import ValidationError, XenonError, TorrentTransferError
-from xenon.core.torrent_lifecycle import TorrentPersistenceService
+from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
 import logging
-from xenon.core.torrent import TorrentMetadata, TorrentRequest, TorrentTransfer
-from xenon.engines.torrent import TorrentEngine
+from xenon.features.torrents.domain.models import TorrentMetadata, TorrentRequest, TorrentTransfer
+from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
 
 
 class TorrentService:

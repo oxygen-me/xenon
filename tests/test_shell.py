@@ -9,7 +9,7 @@ from PySide6.QtGui import QCloseEvent
 from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
 )
-from xenon.services.torrent import TorrentService
+from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.application.dependencies.availability import FFmpegAvailability

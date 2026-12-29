@@ -12,12 +12,12 @@ from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentFile,
     TorrentIdentity,
     TorrentMetadata,
 )
-from xenon.core.torrent_destination import (
+from xenon.features.torrents.validation.destination import (
     resolve_torrent_destination,
     validate_torrent_destination,
 )
@@ -315,7 +315,7 @@ def test_existing_padding_path_rejected(
 
 @pytest.mark.parametrize('size', [0, 50, 100, 101])
 def test_recovery_payload_size(tmp_path, metadata, size):
-    from xenon.core.torrent_destination import validate_torrent_recovery_destination
+    from xenon.features.torrents.validation.destination import validate_torrent_recovery_destination
     output = tmp_path / 'example' / 'first.bin'
     output.parent.mkdir()
     output.write_bytes(b'x' * size)

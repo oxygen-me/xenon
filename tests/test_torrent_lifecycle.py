@@ -1,9 +1,9 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from xenon.core.torrent import TorrentStatus
-from xenon.core.torrent_lifecycle import TorrentPersistenceService
-from xenon.core.torrent_persistence import TorrentStore
+from xenon.features.torrents.domain.models import TorrentStatus
+from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
+from xenon.features.torrents.persistence.store import TorrentStore
 
 
 def test_checkpoint_lifecycle():
@@ -83,7 +83,7 @@ def test_late_checkpoint(monkeypatch):
     engine.get_all_transfers.return_value = (transfer,)
     engine.take_checkpoint.return_value = None
     clock = Mock(return_value=0.0)
-    monkeypatch.setattr("xenon.core.torrent_lifecycle.monotonic", clock)
+    monkeypatch.setattr("xenon.features.torrents.application.lifecycle.monotonic", clock)
     engine.pending_removal_ids.return_value = frozenset()
     service = TorrentPersistenceService(engine, store, timeout=1.0)
     service.poll()
@@ -144,7 +144,7 @@ def test_shutdown_abandons_late_checkpoint(monkeypatch):
     engine.pending_removal_ids.return_value = frozenset()
     engine.take_checkpoint.return_value = None
     clock = Mock(return_value=0.0)
-    monkeypatch.setattr("xenon.core.torrent_lifecycle.monotonic", clock)
+    monkeypatch.setattr("xenon.features.torrents.application.lifecycle.monotonic", clock)
     service = TorrentPersistenceService(engine, store, timeout=1.0)
     assert not service.prepare_shutdown()
     clock.return_value = 2.0

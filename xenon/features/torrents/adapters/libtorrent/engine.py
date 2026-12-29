@@ -17,7 +17,7 @@ from xenon.shared.errors import (
     ValidationError,
     TorrentSessionError,
 )
-from xenon.core.torrent import (
+from xenon.features.torrents.domain.models import (
     TorrentIdentity,
     TorrentMetadata,
     TorrentSource,
@@ -27,21 +27,21 @@ from xenon.core.torrent import (
     TorrentStatus,
     TorrentTransfer,
 )
-from xenon.core.torrent_destination import (
+from xenon.features.torrents.validation.destination import (
     resolve_torrent_destination,
     validate_torrent_destination,
     validate_torrent_recovery_destination,
 )
-from xenon.core.torrent_metadata_validation import (
+from xenon.features.torrents.validation.metadata import (
     resolve_torrent_file_selection,
 )
-from xenon.core.torrent_validation import (
+from xenon.features.torrents.validation.request import (
     validate_torrent_request,
     validate_torrent_identity,
     validate_torrent_source,
 )
-from xenon.core.torrent_persistence import _validate_transfer
-from xenon.engines.torrent_metadata import (
+from xenon.features.torrents.persistence.store import _validate_transfer
+from xenon.features.torrents.adapters.libtorrent.metadata import (
     parse_torrent_metadata,
 )
 
