@@ -27,6 +27,12 @@ class TaskProgressChanged(Event):
 
 
 @dataclass(frozen=True)
+class TaskDetailChanged(Event):
+    task_id: str
+    detail: str
+
+
+@dataclass(frozen=True)
 class TaskStateChanged(Event):
     task_id: str
     previous_status: str

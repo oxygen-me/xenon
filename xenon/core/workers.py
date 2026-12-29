@@ -21,9 +21,11 @@ class TaskContext:
         self,
         cancellation_event: Event,
         progress_callback: Callable[[float], None],
+        detail_callback: Callable[[str], None] | None = None,
     ) -> None:
         self._cancellation_event = cancellation_event
         self._progress_callback = progress_callback
+        self._detail_callback = detail_callback
 
     @property
     def is_cancelled(self) -> bool:
@@ -35,6 +37,10 @@ class TaskContext:
 
         self._progress_callback(percentage)
 
+    def report_detail(self, detail: str) -> None:
+        if self._detail_callback is not None:
+            self._detail_callback(detail)
+
     def raise_if_cancelled(self) -> None:
         if self.is_cancelled:
             raise OperationCancelledError("Task was cancelled.")
@@ -45,6 +51,7 @@ class WorkerSignals(QObject):
     """Signals emitted by a background task worker."""
 
     progress = Signal(str, float)
+    detail = Signal(str, str)
     completed = Signal(str, object)
     failed = Signal(str, str)
     cancelled = Signal(str)
@@ -77,6 +84,9 @@ class TaskWorker(QRunnable):
             cancellation_event=self.cancellation_event,
             progress_callback=lambda percentage: (
                 self.signals.progress.emit(self.task_id, percentage)
+            ),
+            detail_callback=lambda detail: (
+                self.signals.detail.emit(self.task_id, detail)
             ),
         )
 

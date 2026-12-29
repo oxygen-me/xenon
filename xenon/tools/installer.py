@@ -29,26 +29,36 @@ def download(context, url, destination, limit):
 
     digest = hashlib.sha256()
     total = 0
-    started = time.monotonic()
-    last_report = started
+    payload = destination.name == 'payload'
 
-    print("Opening download connection...", flush=True)
+    if payload:
+        context.report_detail('Connecting to download server...')
 
     with open_https(url, timeout=15) as response:
         if not response.geturl().startswith('https://'):
             raise OperationError('Insecure download redirect.')
 
-        print("Connection established.", flush=True)
+        headers = getattr(response, 'headers', None) or {}
+        raw = headers.get('Content-Length')
+        length = (
+            int(raw) if isinstance(raw, str) and re.fullmatch(r'[0-9]{1,12}', raw)
+            else None
+        )
+        if length is not None and length > limit:
+            raise OperationError('Download exceeds size limit.')
 
-        read_chunk = response.read
+        started = time.monotonic()
+        last_report = None
+        if payload:
+            context.report_detail('Connected. Waiting for download data...')
 
         with destination.open('xb') as output:
             while True:
                 context.raise_if_cancelled()
-
                 try:
-                    chunk = read_chunk(65536)
+                    chunk = response.read(65536)
                 except TimeoutError as exc:
+                    context.raise_if_cancelled()
                     raise OperationError(
                         f'Download timed out after receiving {total:,} bytes.'
                     ) from exc
@@ -57,7 +67,6 @@ def download(context, url, destination, limit):
                     break
 
                 total += len(chunk)
-
                 if total > limit:
                     raise OperationError('Download exceeds size limit.')
 
@@ -65,20 +74,31 @@ def download(context, url, destination, limit):
                 output.write(chunk)
 
                 now = time.monotonic()
-
-                if now - last_report >= 1:
-                    elapsed = now - started
-                    speed = total / elapsed / 1048576
-
-                    print(
-                        f'Downloaded {total / 1048576:.2f} MiB '
-                        f'({speed:.2f} MiB/s average)',
-                        flush=True,
+                if payload and (last_report is None or now - last_report >= 0.5):
+                    speed = total / max(now - started, 0.001)
+                    detail = (
+                        f'Downloading: {total / 1048576:.2f} MiB'
+                        f' — {speed / 1048576:.2f} MiB/s'
                     )
-
+                    if length:
+                        fraction = min(1.0, total / length)
+                        seconds = int(max(0, length - total) / speed)
+                        minutes, seconds = divmod(seconds, 60)
+                        detail += (
+                            f' — {length / 1048576:.2f} MiB total'
+                            f' ({fraction:.0%}) — ETA {minutes}:{seconds:02d}'
+                        )
+                        context.report_progress(75 * fraction)
+                    else:
+                        detail += ' — total size unknown'
+                    context.report_detail(detail)
                     last_report = now
 
-    print(f'Download complete: {total:,} bytes.', flush=True)
+    context.raise_if_cancelled()
+    if length is not None and total != length:
+        raise OperationError('Incomplete download.')
+    if payload:
+        context.report_progress(75)
 
     return digest.hexdigest()
 
@@ -313,6 +333,7 @@ def _resolve_ffmpeg_release(context, work):
 def _prepare(context, work, tool):
     payload = work / 'payload'
     expected_size = None
+    context.report_detail(f'Checking latest {tool} release...')
 
     if tool == 'ffmpeg':
         url, expected, expected_size = _resolve_ffmpeg_release(
@@ -337,6 +358,7 @@ def _prepare(context, work, tool):
         raise OperationError('Unknown dependency.')
 
     actual = download(context, url, payload, LIMIT)
+    context.report_detail('Verifying download checksum...')
 
     if expected_size is not None:
         if payload.stat().st_size != expected_size:
@@ -346,6 +368,7 @@ def _prepare(context, work, tool):
         raise OperationError('Download checksum mismatch.')
 
     context.report_progress(80)
+    context.report_detail('Preparing installation...')
 
     staged = work / 'staged'
     staged.mkdir()
@@ -357,11 +380,13 @@ def _prepare(context, work, tool):
 
     context.raise_if_cancelled()
 
+    context.report_detail('Validating staged executables...')
     installation = _validate(staged, tool)
 
     context.raise_if_cancelled()
 
     version = _version(tool, installation)
+    context.report_detail('Recording verified installation...')
     _record(staged, tool, version, context)
 
     context.raise_if_cancelled()

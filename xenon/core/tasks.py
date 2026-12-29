@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QThreadPool, Qt, Slot, QThread
 
 from xenon.core.events import EventBus
 from xenon.core.event_types import (
+    TaskDetailChanged,
     TaskFinished,
     TaskProgressChanged,
     TaskStarted,
@@ -225,6 +226,10 @@ class TaskManager(QObject):
             self._on_worker_progress,
             Qt.ConnectionType.QueuedConnection,
         )
+        worker.signals.detail.connect(
+            self._on_worker_detail,
+            Qt.ConnectionType.QueuedConnection,
+        )
         worker.signals.completed.connect(
             self._on_worker_completed,
             Qt.ConnectionType.QueuedConnection,
@@ -404,6 +409,12 @@ class TaskManager(QObject):
             return
 
         self.set_progress(task_id, percentage)
+
+    @Slot(str, str)
+    def _on_worker_detail(self, task_id: str, detail: str) -> None:
+        task = self.get(task_id)
+        if task is not None and not task.is_finished:
+            self._event_bus.publish(TaskDetailChanged(task_id, detail))
 
     @Slot(str, object)
     def _on_worker_completed(

@@ -89,6 +89,7 @@ class TestHTTPSTransport(unittest.TestCase):
         response = Mock()
         response.geturl.return_value = installer.FFMPEG
         response.read.side_effect = [content, b""]
+        response.headers = {"Content-Length": str(len(content))}
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
         context = Mock()
@@ -99,6 +100,42 @@ class TestHTTPSTransport(unittest.TestCase):
                 open_https.assert_called_once_with(installer.FFMPEG, timeout=15)
             self.assertEqual(destination.read_bytes(), content)
             self.assertEqual(digest, hashlib.sha256(content).hexdigest())
+            context.report_progress.assert_called_with(75)
+            self.assertTrue(any("Downloading:" in call.args[0]
+                                for call in context.report_detail.call_args_list))
+
+    def test_managed_download_without_content_length(self):
+        from xenon.tools import installer
+
+        response = Mock()
+        response.headers = {}
+        response.geturl.return_value = installer.FFMPEG
+        response.read.side_effect = [b"payload", b""]
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        context = Mock()
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "payload"
+            with patch.object(installer, "open_https", return_value=response):
+                installer.download(context, installer.FFMPEG, destination, 1024)
+        context.report_progress.assert_called_once_with(75)
+        self.assertTrue(any("total size unknown" in call.args[0]
+                            for call in context.report_detail.call_args_list))
+
+    def test_managed_download_rejects_incomplete_content(self):
+        from xenon.tools import installer
+
+        response = Mock()
+        response.headers = {"Content-Length": "8"}
+        response.geturl.return_value = installer.FFMPEG
+        response.read.side_effect = [b"short", b""]
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "payload"
+            with patch.object(installer, "open_https", return_value=response):
+                with self.assertRaisesRegex(OperationError, "Incomplete download"):
+                    installer.download(Mock(), installer.FFMPEG, destination, 1024)
 
     def test_managed_certificate_error_creates_no_download(self):
         from xenon.tools import installer
