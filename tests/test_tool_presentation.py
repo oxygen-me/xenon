@@ -6,7 +6,7 @@ from xenon.application.dependencies.availability import (
     FFmpegAvailability,
     ToolAvailabilityStatus,
 )
-from xenon.gui.tool_presentation import (
+from xenon.gui.presentation.dependency_status import (
     format_availability_description,
     format_availability_status,
 )

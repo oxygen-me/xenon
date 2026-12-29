@@ -70,7 +70,7 @@ from xenon.features.conversion.presentation.widgets.stream_options import (
     SubtitleOptionsPanel,
     VideoOptionsPanel,
 )
-from xenon.gui.styles.tokens import Dimensions, Spacing
+from xenon.gui.theme.tokens import Dimensions, Spacing
 
 from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,

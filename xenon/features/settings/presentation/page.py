@@ -15,7 +15,7 @@ from xenon.shared.events.types import (
 from xenon.infrastructure.dependencies.installer import install, managed_status, stage_update
 from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.features.settings.domain.models import ApplicationSettings
-from xenon.gui.styles.tokens import Spacing
+from xenon.gui.theme.tokens import Spacing
 from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 
 

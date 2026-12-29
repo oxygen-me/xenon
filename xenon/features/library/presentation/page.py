@@ -14,7 +14,7 @@ import stat
 from xenon.shared.events.types import TaskFinished, TaskProgressChanged
 from xenon.features.library.domain.models import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort
 from xenon.gui.components.drop_overlay import DropOverlay
-from xenon.gui.styles.tokens import Spacing
+from xenon.gui.theme.tokens import Spacing
 from xenon.features.library.application.service import LibraryIndexResult
 
 

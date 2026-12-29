@@ -4,8 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from xenon.application.launch.request import LaunchRequest, MAX_PENDING
-from xenon.gui.navigation import PageId
-from xenon.gui.shell import Shell
+from xenon.gui.shell.navigation import PageId
+from xenon.gui.shell.window import Shell
 
 
 MAGNET = "magnet:?xt=urn:btih:" + "a" * 40

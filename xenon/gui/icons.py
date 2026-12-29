@@ -7,7 +7,7 @@ from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-from xenon.gui.styles.tokens import Colors, Dimensions
+from xenon.gui.theme.tokens import Colors, Dimensions
 
 
 ICON_DIRECTORY = (

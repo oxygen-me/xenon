@@ -13,12 +13,12 @@ from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.application.dependencies.availability import FFmpegAvailability
-from xenon.gui.navigation import PageId
+from xenon.gui.shell.navigation import PageId
 from xenon.features.downloads.execution.service import DownloadService
 from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
 from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
-from xenon.gui.shell import Shell
+from xenon.gui.shell.window import Shell
 from xenon.features.conversion.execution.service import ConversionService
 from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,

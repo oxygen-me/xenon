@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.gui.icons import get_icon
-from xenon.gui.navigation import PageId
-from xenon.gui.styles.tokens import (
+from xenon.gui.shell.navigation import PageId
+from xenon.gui.theme.tokens import (
     Colors,
     Dimensions,
     Spacing,

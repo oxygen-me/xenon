@@ -24,20 +24,20 @@ from xenon.features.torrents.presentation.page import TorrentPage
 from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
-from xenon.gui.components.sidebar import Sidebar
-from xenon.gui.components.status_bar import StatusBar
-from xenon.gui.components.title_bar import TitleBar
+from xenon.gui.shell.sidebar import Sidebar
+from xenon.gui.shell.status_bar import StatusBar
+from xenon.gui.shell.title_bar import TitleBar
 from xenon.gui.components.workspace import Workspace
-from xenon.gui.navigation import PageId
-from xenon.gui.pages.home import HomePage
+from xenon.gui.shell.navigation import PageId
+from xenon.gui.dashboard.page import HomePage
 from xenon.features.inspection.presentation.page import InspectPage
-from xenon.gui.pages.tasks import TasksPage
+from xenon.features.tasks.presentation.page import TasksPage
 from xenon.gui.platform.windows import (
     enable_native_window_styles,
     get_resize_edges,
     start_window_resize,
 )
-from xenon.gui.styles.tokens import Dimensions
+from xenon.gui.theme.tokens import Dimensions
 from xenon.metadata import APPLICATION_NAME
 from xenon.application.services.media_probe import MediaProbeService
 from xenon.application.dependencies.ffmpeg_availability import (

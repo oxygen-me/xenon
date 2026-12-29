@@ -12,7 +12,7 @@ from xenon.application.dependencies.availability import (
     FFmpegAvailability,
     ToolAvailabilityStatus,
 )
-from xenon.gui.components.ffmpeg_status import (
+from xenon.gui.components.dependency_status import (
     FFmpegStatusPanel,
 )
 from xenon.application.dependencies.ffmpeg_availability import (

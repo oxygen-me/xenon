@@ -58,7 +58,7 @@ from xenon.features.downloads.execution.service import DownloadService
 from xenon.features.downloads.presentation.extraction_controller import (
     RemoteExtractionController,
 )
-from xenon.gui.styles.tokens import Dimensions, Spacing
+from xenon.gui.theme.tokens import Dimensions, Spacing
 from xenon.features.downloads.execution.extraction_service import (
     RemoteExtractionService,
 )

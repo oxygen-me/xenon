@@ -18,7 +18,7 @@ from xenon.shared.media.models import (
     MediaStream,
     VideoStream,
 )
-from xenon.gui.formatting import (
+from xenon.gui.presentation.formatting import (
     format_bit_rate,
     format_duration,
     format_file_size,
@@ -27,7 +27,7 @@ from xenon.gui.formatting import (
     format_sample_rate,
     format_value,
 )
-from xenon.gui.tree_text import (
+from xenon.gui.presentation.tree_text import (
     serialize_item,
     serialize_tree,
 )

@@ -8,7 +8,7 @@ from xenon.infrastructure.tasks.qt_manager import (
     TaskManager,
     TaskStatus,
 )
-from xenon.gui.pages.tasks import TasksPage
+from xenon.features.tasks.presentation.page import TasksPage
 
 
 @pytest.fixture

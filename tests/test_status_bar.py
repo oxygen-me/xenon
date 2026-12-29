@@ -4,7 +4,7 @@ import pytest
 
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
-from xenon.gui.components.status_bar import StatusBar
+from xenon.gui.shell.status_bar import StatusBar
 
 
 @pytest.fixture

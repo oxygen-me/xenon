@@ -11,8 +11,8 @@ from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
-from xenon.gui.navigation import PageId
-from xenon.gui.pages.home import HomePage
+from xenon.gui.shell.navigation import PageId
+from xenon.gui.dashboard.page import HomePage
 
 
 @pytest.fixture

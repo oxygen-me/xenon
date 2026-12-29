@@ -14,7 +14,7 @@ from xenon.gui.platform.windows import (
     start_window_move,
     toggle_maximized,
 )
-from xenon.gui.styles.tokens import Dimensions, Spacing
+from xenon.gui.theme.tokens import Dimensions, Spacing
 from xenon.metadata import APPLICATION_NAME
 
 

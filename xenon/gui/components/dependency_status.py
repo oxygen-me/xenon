@@ -13,8 +13,8 @@ from xenon.shared.events.types import (
     FFmpegAvailabilityChanged,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.gui.styles.tokens import Dimensions, Spacing
-from xenon.gui.tool_presentation import (
+from xenon.gui.theme.tokens import Dimensions, Spacing
+from xenon.gui.presentation.dependency_status import (
     format_availability_description,
     format_availability_status,
 )

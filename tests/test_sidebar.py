@@ -2,9 +2,9 @@
 
 import pytest
 
-from xenon.gui.components.sidebar import Sidebar
-from xenon.gui.navigation import PageId
-from xenon.gui.styles.tokens import Dimensions
+from xenon.gui.shell.sidebar import Sidebar
+from xenon.gui.shell.navigation import PageId
+from xenon.gui.theme.tokens import Dimensions
 
 
 @pytest.fixture

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.gui.icons import get_icon
-from xenon.gui.styles.tokens import (
+from xenon.gui.theme.tokens import (
     Colors,
     Dimensions,
     Spacing,

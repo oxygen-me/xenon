@@ -15,7 +15,7 @@ from xenon.features.torrents.domain.models import (
 )
 from xenon.features.torrents.validation.request import validate_torrent_request, validate_magnet_uri
 from xenon.features.torrents.validation.destination import resolve_torrent_destination
-from xenon.gui.styles.tokens import Spacing
+from xenon.gui.theme.tokens import Spacing
 
 
 class TorrentImportDialog(QDialog):

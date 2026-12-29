@@ -16,7 +16,7 @@ from xenon.shared.events.types import (
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.gui.icons import get_icon
-from xenon.gui.styles.tokens import Dimensions, Spacing
+from xenon.gui.theme.tokens import Dimensions, Spacing
 
 
 class StatusBar(QWidget):

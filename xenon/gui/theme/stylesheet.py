@@ -3,7 +3,7 @@
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
-from xenon.gui.styles.tokens import (
+from xenon.gui.theme.tokens import (
     Colors,
     Dimensions,
     Radius,

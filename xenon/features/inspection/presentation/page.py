@@ -27,8 +27,8 @@ from xenon.shared.media.serialization import (
 from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.components.media_details import MediaDetails
-from xenon.gui.tree_text import serialize_tree
-from xenon.gui.styles.tokens import Dimensions, Spacing
+from xenon.gui.presentation.tree_text import serialize_tree
+from xenon.gui.theme.tokens import Dimensions, Spacing
 from xenon.application.services.media_probe import MediaProbeService
 
 

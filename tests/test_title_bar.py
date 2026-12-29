@@ -7,9 +7,9 @@ import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QWidget
 
-from xenon.gui.components import title_bar
-from xenon.gui.components.title_bar import TitleBar
-from xenon.gui.styles.tokens import Dimensions
+from xenon.gui.shell import title_bar
+from xenon.gui.shell.title_bar import TitleBar
+from xenon.gui.theme.tokens import Dimensions
 from xenon.metadata import APPLICATION_NAME
 
 

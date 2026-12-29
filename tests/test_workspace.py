@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtWidgets import QWidget
 
 from xenon.gui.components.workspace import Workspace
-from xenon.gui.navigation import PageId
+from xenon.gui.shell.navigation import PageId
 
 
 @pytest.fixture

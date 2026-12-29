@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
 )
 
-from xenon.gui.tree_text import (
+from xenon.gui.presentation.tree_text import (
     serialize_item,
     serialize_tree,
 )

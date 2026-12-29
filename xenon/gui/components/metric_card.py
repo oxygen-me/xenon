@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.gui.styles.tokens import Spacing
+from xenon.gui.theme.tokens import Spacing
 
 
 class MetricCard(QWidget):

@@ -27,8 +27,8 @@ from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.features.conversion.execution.service import ConversionService
-from xenon.gui.shell import Shell
-from xenon.gui.styles.stylesheet import apply_styles
+from xenon.gui.shell.window import Shell
+from xenon.gui.theme.stylesheet import apply_styles
 from xenon.metadata import (
     APPLICATION_NAME,
     EXECUTABLE_NAME,

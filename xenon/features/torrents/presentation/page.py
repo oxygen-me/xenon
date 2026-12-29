@@ -15,7 +15,7 @@ from xenon.features.torrents.validation.request import validate_magnet_uri
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.features.torrents.domain.models import TorrentStatus, TorrentTransfer, TorrentSourceType
 from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog, TorrentSelectionDialog
-from xenon.gui.styles.tokens import Spacing
+from xenon.gui.theme.tokens import Spacing
 
 
 def _format_bytes(value: int) -> str:

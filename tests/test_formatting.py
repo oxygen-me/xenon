@@ -2,7 +2,7 @@
 
 import pytest
 
-from xenon.gui.formatting import (
+from xenon.gui.presentation.formatting import (
     format_bit_rate,
     format_duration,
     format_file_size,
