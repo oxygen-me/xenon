@@ -14,9 +14,11 @@ from xenon.shared.errors import (
     FFmpegExecutionError,
     OperationCancelledError,
 )
+from xenon.infrastructure.media.ffmpeg import capability_discovery
 from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
+from xenon.tools import ffmpeg_locator, ytdlp_locator
 from xenon.tools.ffmpeg_locator import FFmpegLocator
 from xenon.infrastructure.processes.capture import run_managed
 from xenon.tools.ytdlp_locator import YtDlpLocator
@@ -65,6 +67,7 @@ def install_capture_adapter(
 
     monkeypatch.setattr(
         target,
+        "run_managed",
         capture,
     )
 
@@ -87,7 +90,7 @@ def test_native_ffmpeg_validation(
 ):
     install_capture_adapter(
         monkeypatch,
-        "xenon.tools.ffmpeg_locator.run_managed",
+        ffmpeg_locator,
         f"print('{name} version 9.1')",
     )
 
@@ -105,7 +108,7 @@ def test_native_ffmpeg_validation_failure(
 ):
     install_capture_adapter(
         monkeypatch,
-        "xenon.tools.ffmpeg_locator.run_managed",
+        ffmpeg_locator,
         "raise SystemExit(7)",
     )
 
@@ -126,7 +129,7 @@ def test_native_ytdlp_validation(
 
     install_capture_adapter(
         monkeypatch,
-        "xenon.tools.ytdlp_locator.run_managed",
+        ytdlp_locator,
         "print('2026.01.15')",
     )
 
@@ -151,7 +154,7 @@ def test_native_ytdlp_validation_failure(
 
     install_capture_adapter(
         monkeypatch,
-        "xenon.tools.ytdlp_locator.run_managed",
+        ytdlp_locator,
         "raise SystemExit(7)",
     )
 
@@ -169,10 +172,7 @@ def test_native_capability_query(
 ):
     install_capture_adapter(
         monkeypatch,
-        (
-            "xenon.engines."
-            "ffmpeg_capability_discovery.run_managed"
-        ),
+        capability_discovery,
         "print('V..... libx264 H.264')",
     )
 
@@ -201,10 +201,7 @@ raise SystemExit(7)
 
     install_capture_adapter(
         monkeypatch,
-        (
-            "xenon.engines."
-            "ffmpeg_capability_discovery.run_managed"
-        ),
+        capability_discovery,
         source,
     )
 
@@ -233,10 +230,7 @@ def test_native_capability_query_timeout(
 
     install_capture_adapter(
         monkeypatch,
-        (
-            "xenon.engines."
-            "ffmpeg_capability_discovery.run_managed"
-        ),
+        capability_discovery,
         "import time; time.sleep(30)",
     )
 
@@ -263,10 +257,7 @@ def test_native_capability_query_cancellation(
 ):
     install_capture_adapter(
         monkeypatch,
-        (
-            "xenon.engines."
-            "ffmpeg_capability_discovery.run_managed"
-        ),
+        capability_discovery,
         "import time; time.sleep(30)",
     )
 
@@ -331,7 +322,7 @@ print({version!r})
 
         install_capture_adapter(
             monkeypatch,
-            "xenon.tools.ytdlp_locator.run_managed",
+            ytdlp_locator,
             source,
         )
 
@@ -347,7 +338,7 @@ print({version!r})
     else:
         install_capture_adapter(
             monkeypatch,
-            "xenon.tools.ffmpeg_locator.run_managed",
+            ffmpeg_locator,
             source,
         )
 
@@ -383,10 +374,7 @@ print("V..... libx264 H.264")
 
     install_capture_adapter(
         monkeypatch,
-        (
-            "xenon.engines."
-            "ffmpeg_capability_discovery.run_managed"
-        ),
+        capability_discovery,
         source,
     )
 
