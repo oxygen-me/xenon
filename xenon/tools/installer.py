@@ -19,27 +19,67 @@ from xenon.tools.https import open_https
 from xenon.tools.managed_capture import run_managed
 from xenon.tools.ytdlp_locator import YtDlpLocator
 
-FFMPEG = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+FFMPEG = 'https://api.github.com/repos/GyanD/codexffmpeg/releases/latest'
 YTDLP = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/'
 LIMIT = 512 * 1024 * 1024
 
 
 def download(context, url, destination, limit):
+    import time
+
     digest = hashlib.sha256()
     total = 0
-    with open_https(url, timeout=15) as response, destination.open('xb') as output:
+    started = time.monotonic()
+    last_report = started
+
+    print("Opening download connection...", flush=True)
+
+    with open_https(url, timeout=15) as response:
         if not response.geturl().startswith('https://'):
             raise OperationError('Insecure download redirect.')
-        while True:
-            context.raise_if_cancelled()
-            chunk = response.read(65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > limit:
-                raise OperationError('Download exceeds size limit.')
-            digest.update(chunk)
-            output.write(chunk)
+
+        print("Connection established.", flush=True)
+
+        read_chunk = response.read
+
+        with destination.open('xb') as output:
+            while True:
+                context.raise_if_cancelled()
+
+                try:
+                    chunk = read_chunk(65536)
+                except TimeoutError as exc:
+                    raise OperationError(
+                        f'Download timed out after receiving {total:,} bytes.'
+                    ) from exc
+
+                if not chunk:
+                    break
+
+                total += len(chunk)
+
+                if total > limit:
+                    raise OperationError('Download exceeds size limit.')
+
+                digest.update(chunk)
+                output.write(chunk)
+
+                now = time.monotonic()
+
+                if now - last_report >= 1:
+                    elapsed = now - started
+                    speed = total / elapsed / 1048576
+
+                    print(
+                        f'Downloaded {total / 1048576:.2f} MiB '
+                        f'({speed:.2f} MiB/s average)',
+                        flush=True,
+                    )
+
+                    last_report = now
+
+    print(f'Download complete: {total:,} bytes.', flush=True)
+
     return digest.hexdigest()
 
 
@@ -198,34 +238,137 @@ def _verify(directory, tool):
     return _validate(directory, tool)
 
 
-def _prepare(context, work, tool):
-    manifest = work / 'checksum'
-    payload = work / 'payload'
-    url = FFMPEG if tool == 'ffmpeg' else YTDLP + 'yt-dlp.exe'
-    manifest_url = FFMPEG + '.sha256' if tool == 'ffmpeg' else YTDLP + 'SHA2-256SUMS'
-    download(context, manifest_url, manifest, 65536)
-    expected = checksum(
-        manifest.read_text(encoding='utf-8'),
-        None if tool == 'ffmpeg' else 'yt-dlp.exe',
+
+def _resolve_ffmpeg_release(context, work):
+    """Resolve the latest stable Gyan FFmpeg release."""
+    metadata = work / 'release.json'
+
+    download(context, FFMPEG, metadata, 1024 * 1024)
+
+    try:
+        release = json.loads(
+            metadata.read_text(encoding='utf-8')
+        )
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise OperationError(
+            'Invalid FFmpeg release metadata.'
+        ) from error
+
+    if not isinstance(release, dict):
+        raise OperationError('Invalid FFmpeg release metadata.')
+
+    if release.get('draft') or release.get('prerelease'):
+        raise OperationError('FFmpeg release is not stable.')
+
+    version = release.get('tag_name')
+
+    if not isinstance(version, str) or not re.fullmatch(
+        r'\d+\.\d+(?:\.\d+)*', version
+    ):
+        raise OperationError('Invalid FFmpeg release version.')
+
+    asset_name = f'ffmpeg-{version}-essentials_build.zip'
+
+    assets = release.get('assets')
+
+    if not isinstance(assets, list):
+        raise OperationError('Missing FFmpeg release assets.')
+
+    matches = [
+        asset for asset in assets
+        if isinstance(asset, dict)
+        and asset.get('name') == asset_name
+    ]
+
+    if len(matches) != 1:
+        raise OperationError(
+            'Missing or ambiguous FFmpeg release archive.'
+        )
+
+    asset = matches[0]
+
+    url = (
+        'https://github.com/GyanD/codexffmpeg/releases/download/'
+        f'{version}/{asset_name}'
     )
+
+    if asset.get('browser_download_url') != url:
+        raise OperationError('Unexpected FFmpeg download URL.')
+
+    digest = asset.get('digest')
+
+    if not isinstance(digest, str) or not re.fullmatch(
+        r'sha256:[a-fA-F0-9]{64}', digest
+    ):
+        raise OperationError('Missing or invalid FFmpeg checksum.')
+
+    size = asset.get('size')
+
+    if type(size) is not int or not 0 < size <= LIMIT:
+        raise OperationError('Invalid FFmpeg archive size.')
+
+    return url, digest[7:].lower(), size
+
+
+def _prepare(context, work, tool):
+    payload = work / 'payload'
+    expected_size = None
+
+    if tool == 'ffmpeg':
+        url, expected, expected_size = _resolve_ffmpeg_release(
+            context, work
+        )
+    elif tool == 'yt-dlp':
+        manifest = work / 'checksum'
+        url = YTDLP + 'yt-dlp.exe'
+
+        download(
+            context,
+            YTDLP + 'SHA2-256SUMS',
+            manifest,
+            65536,
+        )
+
+        expected = checksum(
+            manifest.read_text(encoding='utf-8'),
+            'yt-dlp.exe',
+        )
+    else:
+        raise OperationError('Unknown dependency.')
+
     actual = download(context, url, payload, LIMIT)
+
+    if expected_size is not None:
+        if payload.stat().st_size != expected_size:
+            raise OperationError('Download size mismatch.')
+
     if actual != expected:
         raise OperationError('Download checksum mismatch.')
+
     context.report_progress(80)
+
     staged = work / 'staged'
     staged.mkdir()
+
     if tool == 'ffmpeg':
         extract_pair(context, payload, staged / 'bin')
     else:
         shutil.move(payload, staged / 'yt-dlp.exe')
+
     context.raise_if_cancelled()
+
     installation = _validate(staged, tool)
+
     context.raise_if_cancelled()
+
     version = _version(tool, installation)
     _record(staged, tool, version, context)
+
     context.raise_if_cancelled()
     context.report_progress(95)
+
     return staged
+
 
 
 def _stage(context, root, tool, *, replacement):

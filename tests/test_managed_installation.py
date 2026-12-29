@@ -2,6 +2,7 @@ import hashlib
 from pathlib import Path
 from threading import Event
 from unittest.mock import Mock
+import json
 
 import pytest
 
@@ -29,13 +30,54 @@ def test_staged_installation(
     digest = hashlib.sha256(payload).hexdigest()
 
     def download(context, url, destination, limit):
-        if destination.name == "checksum":
-            text = digest
-            if tool == "yt-dlp":
-                text += "  yt-dlp.exe"
-            data = text.encode("utf-8")
-        else:
+        version = "12.34.56"
+        asset_name = f"ffmpeg-{version}-essentials_build.zip"
+
+        ffmpeg_url = (
+            "https://github.com/GyanD/codexffmpeg/releases/download/"
+            f"{version}/{asset_name}"
+        )
+
+        if destination.name == "release.json":
+            assert tool == "ffmpeg"
+            assert url == installer.FFMPEG
+
+            data = json.dumps({
+                "tag_name": version,
+                "draft": False,
+                "prerelease": False,
+                "assets": [
+                    {
+                        "name": asset_name,
+                        "browser_download_url": ffmpeg_url,
+                        "digest": f"sha256:{digest}",
+                        "size": len(payload),
+                    }
+                ],
+            }).encode("utf-8")
+
+        elif destination.name == "checksum":
+            assert tool == "yt-dlp"
+            assert url == installer.YTDLP + "SHA2-256SUMS"
+
+            data = f"{digest}  yt-dlp.exe".encode("utf-8")
+
+        elif destination.name == "payload":
+            expected_url = (
+                ffmpeg_url if tool == "ffmpeg"
+                else installer.YTDLP + "yt-dlp.exe"
+            )
+
+            assert url == expected_url
+
             data = payload
+
+        else:
+            raise AssertionError(
+                f"Unexpected download destination: {destination}"
+            )
+
+        assert len(data) <= limit
 
         destination.write_bytes(data)
         return hashlib.sha256(data).hexdigest()
