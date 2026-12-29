@@ -9,7 +9,7 @@ from threading import enumerate as enumerate_threads
 
 import pytest
 
-from xenon.core.errors import OperationCancelledError
+from xenon.shared.errors import OperationCancelledError
 from xenon.tools.managed_capture import run_managed
 
 

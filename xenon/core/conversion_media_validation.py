@@ -4,8 +4,8 @@ from xenon.core.conversion import (
     ConversionRequest,
     StreamMode,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.media import MediaInfo
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.models import MediaInfo
 
 
 def validate_conversion_media(

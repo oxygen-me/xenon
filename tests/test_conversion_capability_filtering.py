@@ -1,6 +1,6 @@
 """Tests for conversion capability filtering."""
 
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     CodecCapability,
     CodecType,
     FFmpegCapabilities,

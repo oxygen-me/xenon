@@ -13,7 +13,7 @@ from xenon.core.download_validation import (
     validate_download_request,
     validate_download_url,
 )
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 
 
 @pytest.fixture

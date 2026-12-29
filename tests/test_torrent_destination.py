@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )

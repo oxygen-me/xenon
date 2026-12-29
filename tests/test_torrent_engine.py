@@ -10,7 +10,7 @@ from pathlib import Path
 
 import libtorrent as lt
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     TorrentMetadataError,
     TorrentTransferError,
     ValidationError,
@@ -958,7 +958,7 @@ def test_interrupted_magnet_recovery(torrent_request, tmp_path):
 
 def test_start_blocked_on_persistence_failure():
     from unittest.mock import Mock
-    from xenon.core.errors import FileOperationError
+    from xenon.shared.errors import FileOperationError
     from xenon.services.torrent import TorrentService
 
     engine, persistence = Mock(), Mock()

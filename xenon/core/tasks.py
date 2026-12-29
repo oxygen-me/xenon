@@ -10,8 +10,8 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, QThreadPool, Qt, Slot, QThread
 
-from xenon.core.events import EventBus
-from xenon.core.event_types import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.events.types import (
     TaskDetailChanged,
     TaskFinished,
     TaskProgressChanged,

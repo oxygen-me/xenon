@@ -10,12 +10,12 @@ from xenon.core.conversion import (
 from xenon.core.conversion_validation import (
     validate_conversion_request,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.capabilities import (
     CodecType,
     FFmpegCapabilities,
 )
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.files.validation import validate_local_path
 
 
 def validate_conversion_execution(

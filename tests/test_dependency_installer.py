@@ -1,5 +1,5 @@
 import pytest
-from xenon.core.errors import OperationError
+from xenon.shared.errors import OperationError
 from xenon.tools.installer import checksum, extract_pair
 import zipfile
 from unittest.mock import Mock

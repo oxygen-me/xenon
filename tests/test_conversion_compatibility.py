@@ -25,10 +25,10 @@ from xenon.core.conversion_compatibility import (
     validate_conversion_compatibility,
 )
 
-from xenon.core.errors import ValidationError
-from xenon.core.ffmpeg_capabilities import CodecType
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.capabilities import CodecType
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

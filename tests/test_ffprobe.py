@@ -7,7 +7,7 @@ from threading import Event
 
 import pytest
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     ValidationError,
     OperationCancelledError,
     FFprobeNotFoundError,

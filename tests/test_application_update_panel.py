@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from PySide6.QtWidgets import QMessageBox
 
-from xenon.core.event_types import TaskFinished
+from xenon.shared.events.types import TaskFinished
 from xenon.gui.pages import application_update as ui
 from xenon.services.application_update import Release, StagedUpdate
 

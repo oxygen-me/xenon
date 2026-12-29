@@ -9,7 +9,7 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import TextIO
 
-from xenon.core.errors import OperationCancelledError
+from xenon.shared.errors import OperationCancelledError
 from xenon.tools.managed_process import ManagedProcess
 from xenon.tools.process_cleanup import cleanup_process, join_reader
 from xenon.tools.output_limits import read_reporting_errors

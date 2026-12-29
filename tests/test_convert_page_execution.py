@@ -16,11 +16,11 @@ from xenon.core.conversion import (
     ConversionResult,
     StreamMode,
 )
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,
 )
-from xenon.core.events import EventBus
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )

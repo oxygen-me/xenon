@@ -15,8 +15,8 @@ from xenon.core.conversion import (
 from xenon.core.conversion_media_validation import (
     validate_conversion_media,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.media import (
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

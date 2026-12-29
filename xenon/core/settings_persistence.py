@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
-from xenon.core.errors import ConfigurationError, ValidationError
+from xenon.shared.errors import ConfigurationError, ValidationError
 from xenon.core.settings import ApplicationSettings, validate_settings
 
 SCHEMA_VERSION = 1

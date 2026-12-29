@@ -5,8 +5,8 @@ import math
 from fractions import Fraction
 from typing import Any
 
-from xenon.core.errors import FFprobeParseError
-from xenon.core.media import (
+from xenon.shared.errors import FFprobeParseError
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

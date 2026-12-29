@@ -6,7 +6,7 @@ from queue import Empty, Full, Queue
 from threading import Thread
 from typing import TextIO
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegExecutionError,
     OperationCancelledError,
 )

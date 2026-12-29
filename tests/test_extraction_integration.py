@@ -7,7 +7,7 @@ from threading import enumerate as enumerate_threads
 
 import pytest
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFprobeExecutionError,
     OperationCancelledError,
     YtDlpExecutionError,

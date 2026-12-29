@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     TaskFinished,
     TaskStateChanged,
 )
-from xenon.core.events import EventBus
-from xenon.core.media import MediaInfo
-from xenon.core.media_serialization import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.media.models import MediaInfo
+from xenon.shared.media.serialization import (
     serialize_media_info,
 )
 from xenon.core.tasks import TaskManager, TaskStatus

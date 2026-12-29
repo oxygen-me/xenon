@@ -13,14 +13,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     TaskProgressChanged,
     TaskRegistered,
     TaskRemoved,
     TaskStateChanged,
     TaskWorkerReleased,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import Task, TaskManager
 from xenon.gui.styles.tokens import Dimensions, Spacing
 from xenon.gui.task_presentation import (

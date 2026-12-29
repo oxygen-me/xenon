@@ -9,7 +9,7 @@ from threading import enumerate as enumerate_threads
 
 import pytest
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     OperationCancelledError,
 )
 from xenon.engines.ffmpeg_process import (
@@ -163,7 +163,7 @@ print(
 raise SystemExit(7)
 """
 
-    from xenon.core.errors import (
+    from xenon.shared.errors import (
         FFmpegExecutionError,
         YtDlpExecutionError,
     )

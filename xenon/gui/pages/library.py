@@ -8,10 +8,10 @@ from PySide6.QtWidgets import (
     QFileDialog, QMessageBox,
 )
 
-from xenon.core.errors import XenonError, ValidationError
+from xenon.shared.errors import XenonError, ValidationError
 from xenon.core.library_scanning import inspect_path
 import stat
-from xenon.core.event_types import TaskFinished, TaskProgressChanged
+from xenon.shared.events.types import TaskFinished, TaskProgressChanged
 from xenon.core.library import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.styles.tokens import Spacing

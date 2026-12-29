@@ -9,7 +9,7 @@ from xenon.core.conversion import (
     ConversionRequest,
     ConversionResult,
 )
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegExecutionError,
     FFprobeExecutionError,
     OperationCancelledError,

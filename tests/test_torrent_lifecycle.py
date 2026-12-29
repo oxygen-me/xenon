@@ -44,7 +44,7 @@ def test_prune_resume(tmp_path):
 
 def test_failed_registry_load_blocks_overwrite():
     import pytest
-    from xenon.core.errors import ValidationError, TorrentTransferError
+    from xenon.shared.errors import ValidationError, TorrentTransferError
 
     engine, store = Mock(), Mock()
     engine.get_all_transfers.return_value = ()
@@ -59,7 +59,7 @@ def test_failed_registry_load_blocks_overwrite():
 
 
 def test_resume_write_retried():
-    from xenon.core.errors import FileOperationError
+    from xenon.shared.errors import FileOperationError
 
     engine, store = Mock(), Mock()
     transfer = SimpleNamespace(id="a" * 32, status=TorrentStatus.DOWNLOADING)
@@ -108,7 +108,7 @@ def test_shutdown_idempotent():
 
 
 def test_prune_failure_reported():
-    from xenon.core.errors import FileOperationError
+    from xenon.shared.errors import FileOperationError
 
     engine, store = Mock(), Mock()
     engine.get_all_transfers.return_value = ()
@@ -122,7 +122,7 @@ def test_prune_failure_reported():
 
 def test_registry_write_failure_retried():
     import pytest
-    from xenon.core.errors import FileOperationError
+    from xenon.shared.errors import FileOperationError
 
     engine, store = Mock(), Mock()
     engine.get_all_transfers.return_value = ()

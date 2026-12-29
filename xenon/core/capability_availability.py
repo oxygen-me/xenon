@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
 from xenon.core.tool_availability import (

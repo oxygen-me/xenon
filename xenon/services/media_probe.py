@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from xenon.core.media import MediaInfo
+from xenon.shared.media.models import MediaInfo
 from xenon.core.tasks import Task, TaskManager
 from xenon.core.workers import TaskContext
 from xenon.engines.ffprobe import FFprobeEngine

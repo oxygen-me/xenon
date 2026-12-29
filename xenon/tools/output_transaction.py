@@ -12,7 +12,7 @@ from xenon.core.conversion import ConversionRequest
 from xenon.core.conversion_execution_validation import (
     validate_output_destination,
 )
-from xenon.core.errors import FileOperationError
+from xenon.shared.errors import FileOperationError
 
 
 logger = logging.getLogger(__name__)

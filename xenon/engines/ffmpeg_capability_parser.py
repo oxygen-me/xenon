@@ -2,7 +2,7 @@
 
 import re
 
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     CodecCapability,
     CodecType,
     FormatCapability,

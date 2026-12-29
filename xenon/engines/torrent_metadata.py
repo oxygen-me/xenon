@@ -4,7 +4,7 @@ from pathlib import Path
 
 import libtorrent as lt
 
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.core.torrent import (
     TorrentFile,
     TorrentIdentity,

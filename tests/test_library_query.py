@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.core.library import (
     LibraryAvailability, LibraryEntry, LibraryMediaType, LibraryQuery, LibrarySort,
 )

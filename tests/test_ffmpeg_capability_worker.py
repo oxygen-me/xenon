@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.errors import OperationCancelledError
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.errors import OperationCancelledError
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
 from xenon.engines.ffmpeg_capability_discovery import (

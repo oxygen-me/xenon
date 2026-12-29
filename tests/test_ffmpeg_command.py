@@ -12,7 +12,7 @@ from xenon.core.conversion import (
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.engines.ffmpeg_command import (
     FFmpegCommandBuilder,
 )

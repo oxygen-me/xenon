@@ -8,13 +8,13 @@ from xenon.core.download_output_validation import (
     validate_download_source,
 )
 from xenon.core.download_selection import DownloadPlan
-from xenon.core.errors import (
+from xenon.shared.errors import (
     MediaProbeError,
     OperationCancelledError,
     ValidationError,
     YtDlpVerificationError,
 )
-from xenon.core.media import MediaInfo
+from xenon.shared.media.models import MediaInfo
 from xenon.core.remote_media import RemoteFormat
 from xenon.engines.ffmpeg_process import (
     FFmpegProcessRunner,

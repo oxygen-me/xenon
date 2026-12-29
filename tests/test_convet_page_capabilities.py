@@ -8,12 +8,12 @@ from xenon.core.capability_availability import (
     FFmpegCapabilityAvailability,
 )
 from xenon.core.conversion import StreamMode
-from xenon.core.errors import ValidationError
-from xenon.core.event_types import (
+from xenon.shared.errors import ValidationError
+from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,
 )
-from xenon.core.events import EventBus
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.media.capabilities import (
     CodecCapability,
     CodecType,
     FFmpegCapabilities,

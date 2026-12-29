@@ -7,7 +7,7 @@ import pytest
 from xenon.core.capability_availability import (
     FFmpegCapabilityAvailability,
 )
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
 from xenon.core.tool_availability import (

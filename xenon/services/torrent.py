@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from xenon.core.errors import ValidationError, XenonError, TorrentTransferError
+from xenon.shared.errors import ValidationError, XenonError, TorrentTransferError
 from xenon.core.torrent_lifecycle import TorrentPersistenceService
 import logging
 from xenon.core.torrent import TorrentMetadata, TorrentRequest, TorrentTransfer

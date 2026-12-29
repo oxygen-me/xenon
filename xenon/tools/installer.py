@@ -13,7 +13,7 @@ from threading import Lock
 from time import sleep
 from uuid import uuid4
 
-from xenon.core.errors import OperationError, XenonError
+from xenon.shared.errors import OperationError, XenonError
 
 from xenon.tools.ffmpeg_locator import FFmpegInstallation, FFmpegLocator
 from xenon.tools.https import open_https

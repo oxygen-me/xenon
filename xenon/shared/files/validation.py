@@ -2,7 +2,7 @@
 
 from pathlib import Path, PureWindowsPath
 
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 
 
 _RESERVED_NAMES = frozenset(

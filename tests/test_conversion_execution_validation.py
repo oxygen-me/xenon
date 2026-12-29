@@ -17,8 +17,8 @@ from xenon.core.conversion import (
 from xenon.core.conversion_execution_validation import (
     validate_conversion_execution,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.capabilities import (
     CodecCapability,
     CodecType,
     FFmpegCapabilities,

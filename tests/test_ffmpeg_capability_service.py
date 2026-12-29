@@ -8,11 +8,11 @@ import pytest
 
 from PySide6.QtCore import QEventLoop, QTimer
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,
 )
-from xenon.core.events import EventBus
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
 from xenon.core.tool_availability import (

@@ -9,11 +9,11 @@ import pytest
 
 from PySide6.QtCore import Qt
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     OperationCancelledError,
     YtDlpExtractionError,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.remote_media import (
     RemoteFormat,
     RemoteMediaInfo,

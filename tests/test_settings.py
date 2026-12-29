@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from xenon.core.errors import ConfigurationError, ValidationError
+from xenon.shared.errors import ConfigurationError, ValidationError
 from xenon.core.settings import ApplicationSettings, validate_settings
 from xenon.core.settings_persistence import SettingsStore
 

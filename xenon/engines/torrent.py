@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 from uuid import uuid4
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     TorrentMetadataError,
     TorrentTransferError,
     ValidationError,

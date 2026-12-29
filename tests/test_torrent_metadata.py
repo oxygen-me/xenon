@@ -5,7 +5,7 @@ from pathlib import Path
 import libtorrent as lt
 import pytest
 
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.engines.torrent_metadata import (
     parse_torrent_metadata,
 )

@@ -14,20 +14,20 @@ from xenon.core.conversion import (
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegExecutionError,
     FFprobeExecutionError,
     OperationCancelledError,
     ValidationError,
     FFmpegVerificationError,
 )
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     CodecCapability,
     CodecType,
     FFmpegCapabilities,
     FormatCapability,
 )
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

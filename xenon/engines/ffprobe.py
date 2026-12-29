@@ -5,15 +5,15 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     ValidationError,
     OperationCancelledError,
     FFprobeNotFoundError,
     FFprobeExecutionError,
     FFprobeParseError,
 )
-from xenon.core.local_paths import validate_local_path
-from xenon.core.media import MediaInfo
+from xenon.shared.files.validation import validate_local_path
+from xenon.shared.media.models import MediaInfo
 from xenon.engines.ffprobe_parser import parse_media_info
 from xenon.tools.ffmpeg_locator import FFmpegLocator
 from xenon.tools.managed_capture import run_managed

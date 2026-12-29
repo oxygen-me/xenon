@@ -7,16 +7,16 @@ import pytest
 
 from PySide6.QtCore import QEventLoop, QTimer, QThread
 
-from xenon.core.errors import FFprobeExecutionError
-from xenon.core.events import EventBus
-from xenon.core.event_types import (
+from xenon.shared.errors import FFprobeExecutionError
+from xenon.shared.events.bus import EventBus
+from xenon.shared.events.types import (
     TaskDetailChanged,
     TaskFinished,
     TaskProgressChanged,
     TaskWorkerReleased,
 )
 from xenon.engines.ffprobe import FFprobeEngine
-from xenon.core.media import MediaFormat, MediaInfo
+from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.services.media_probe import MediaProbeService
 from xenon.core.tasks import TaskManager, TaskStatus, Task
 from xenon.core.workers import TaskContext

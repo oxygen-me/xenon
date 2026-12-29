@@ -13,11 +13,11 @@ from PySide6.QtCore import (
 from xenon.core.capability_availability import (
     FFmpegCapabilityAvailability,
 )
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,
 )
-from xenon.core.events import EventBus
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
 from xenon.core.tool_availability import (

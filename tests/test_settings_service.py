@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.errors import ConfigurationError
+from xenon.shared.errors import ConfigurationError
 from xenon.core.settings import ApplicationSettings
 from xenon.core.settings_persistence import SettingsStore
 from xenon.services.settings import SettingsService

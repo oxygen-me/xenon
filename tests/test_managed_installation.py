@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     OperationCancelledError,
     OperationError,
 )

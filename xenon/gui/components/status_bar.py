@@ -8,12 +8,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     TaskRegistered,
     TaskRemoved,
     TaskStateChanged,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import TaskManager, TaskStatus
 from xenon.gui.icons import get_icon
 from xenon.gui.styles.tokens import Dimensions, Spacing

@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from PySide6.QtWidgets import QApplication
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

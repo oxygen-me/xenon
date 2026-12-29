@@ -5,12 +5,12 @@ from pathlib import Path
 
 from xenon.core.conversion import ConversionResult
 
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     CodecType,
     FFmpegCapabilities,
 )
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaInfo,
     MediaStream,

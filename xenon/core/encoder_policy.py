@@ -7,7 +7,7 @@ from xenon.core.conversion import (
     AudioOptions,
     VideoOptions,
 )
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 
 
 @dataclass(frozen=True)

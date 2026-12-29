@@ -8,7 +8,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-from xenon.core.errors import OperationCancelledError
+from xenon.shared.errors import OperationCancelledError
 
 
 logger = logging.getLogger(__name__)

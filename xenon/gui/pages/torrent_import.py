@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
-from xenon.core.errors import XenonError, ValidationError
+from xenon.shared.errors import XenonError, ValidationError
 from xenon.core.torrent import (
     TorrentMetadata, TorrentRequest, TorrentSource, TorrentSourceType,
 )

@@ -13,7 +13,7 @@ from xenon.core.conversion import (
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.errors import (
+from xenon.shared.errors import (
     ValidationError,
     FFprobeExecutionError,
 )

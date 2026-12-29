@@ -11,7 +11,7 @@ from PySide6.QtCore import (
     Slot,
 )
 
-from xenon.core.errors import OperationCancelledError
+from xenon.shared.errors import OperationCancelledError
 from xenon.engines.ffmpeg_capability_discovery import (
     FFmpegCapabilityDiscovery,
 )

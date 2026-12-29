@@ -4,7 +4,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

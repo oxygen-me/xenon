@@ -14,12 +14,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     TaskRegistered,
     TaskRemoved,
     TaskStateChanged,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import TaskManager, TaskStatus
 from xenon.gui.components.ffmpeg_status import FFmpegStatusPanel
 from xenon.gui.components.metric_card import MetricCard

@@ -12,7 +12,7 @@ from xenon.core.download import (
     DownloadRequest,
     DownloadResult,
 )
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegExecutionError,
     FFmpegNotFoundError,
     FileOperationError,
@@ -23,7 +23,7 @@ from xenon.core.errors import (
     YtDlpNotFoundError,
     YtDlpVerificationError,
 )
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )

@@ -15,7 +15,7 @@ from xenon.core.conversion import (
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.gui.conversion_presentation import (
     CONTAINER_OPTIONS,
 )

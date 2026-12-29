@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from xenon.core.event_types import Event
+from xenon.shared.events.types import Event
 
 
 logger = logging.getLogger(__name__)

@@ -309,7 +309,7 @@ def verify_release_publisher(installer, version):
     # executed by path needs the project root on sys.path.
     sys.path.insert(0, str(ROOT))
     try:
-        from xenon.core.errors import OperationError
+        from xenon.shared.errors import OperationError
         from xenon.services.application_update import Release, verify_publisher
         try:
             verify_publisher(installer, Release(version, installer.name, "", 0, ""))

@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.core.launch_request import (
     LaunchRequest, MAX_FRAME, MAX_SOURCE, decode_request, encode_request,
     parse_launch_arguments, server_name,

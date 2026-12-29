@@ -5,16 +5,16 @@ from unittest.mock import Mock
 import pytest
 
 from xenon.core.conversion import StreamMode
-from xenon.core.errors import ValidationError
-from xenon.core.events import EventBus
+from xenon.shared.errors import ValidationError
+from xenon.shared.events.bus import EventBus
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,
 )
 
-from xenon.core.ffmpeg_capabilities import CodecType
+from xenon.shared.media.capabilities import CodecType
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

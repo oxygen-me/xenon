@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.errors import OperationCancelledError
+from xenon.shared.errors import OperationCancelledError
 from xenon.tools.managed_capture import (
     _check_cancellation,
     _check_reader_errors,

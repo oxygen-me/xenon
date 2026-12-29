@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
-from xenon.core.event_types import TaskFinished
+from xenon.shared.events.types import TaskFinished
 from xenon.metadata import RELEASE_URL, VERSION
 from xenon.services.application_update import (
     Release, StagedUpdate, check_for_update, download_update, install_supported,

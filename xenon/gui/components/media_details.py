@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaInfo,
     MediaStream,

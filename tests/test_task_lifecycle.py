@@ -2,11 +2,11 @@
 
 import pytest
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     TaskRegistered,
     TaskRemoved,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import Task, TaskManager
 
 

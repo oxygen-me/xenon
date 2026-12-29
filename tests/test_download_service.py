@@ -9,7 +9,7 @@ from xenon.core.download import (
     DownloadRequest,
     DownloadResult,
 )
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegExecutionError,
     OperationCancelledError,
     ValidationError,
@@ -22,8 +22,8 @@ from xenon.services.download import DownloadService
 
 import time
 
-from xenon.core.events import EventBus
-from xenon.core.event_types import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.events.types import (
     TaskFinished,
     TaskProgressChanged,
     TaskWorkerReleased,

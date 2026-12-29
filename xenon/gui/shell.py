@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.errors import XenonError
+from xenon.shared.errors import XenonError
 from xenon.core.launch_request import LaunchRequest, MAX_PENDING
 from xenon.core.torrent import TorrentRequest
 from xenon.gui.pages.library import LibraryPage
@@ -22,7 +22,7 @@ from xenon.services.settings import SettingsService
 from xenon.services.library import LibraryService
 from xenon.gui.pages.torrent import TorrentPage
 from xenon.services.torrent import TorrentService
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import TaskManager
 from xenon.gui.components.sidebar import Sidebar
 from xenon.gui.components.status_bar import StatusBar

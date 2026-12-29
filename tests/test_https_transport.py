@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.request import Request
 
-from xenon.core.errors import OperationError
+from xenon.shared.errors import OperationError
 from xenon.services import application_update
 from xenon.tools import https
 

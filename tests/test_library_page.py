@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import pytest
 from PySide6.QtWidgets import QMessageBox
 
-from xenon.core.errors import FileOperationError
-from xenon.core.events import EventBus
-from xenon.core.event_types import TaskFinished
+from xenon.shared.errors import FileOperationError
+from xenon.shared.events.bus import EventBus
+from xenon.shared.events.types import TaskFinished
 from xenon.core.library import LibraryEntry, LibraryStatistics, LibraryQuery
 from xenon.core.tasks import Task
 from xenon.gui.pages.library import LibraryPage

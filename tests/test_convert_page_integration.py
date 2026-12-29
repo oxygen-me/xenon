@@ -6,7 +6,7 @@ import pytest
 
 from PySide6.QtCore import QEventLoop, QTimer
 
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.conversion import StreamMode
 from xenon.core.tasks import TaskManager, TaskStatus
 from xenon.engines.ffmpeg import FFmpegEngine

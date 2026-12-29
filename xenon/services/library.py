@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Lock
 
-from xenon.core.errors import FileOperationError, OperationCancelledError, ValidationError, XenonError
+from xenon.shared.errors import FileOperationError, OperationCancelledError, ValidationError, XenonError
 from xenon.core.library import LibraryEntry, LibraryQuery, LibraryStatistics, entry_from_media
 from xenon.core.library_persistence import LibraryStore
 from xenon.core.library_scanning import discover_files, inspect_path

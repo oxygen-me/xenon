@@ -5,8 +5,8 @@ from pathlib import Path
 from xenon.core.download_validation import (
     validate_download_url,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.errors import ValidationError
+from xenon.shared.files.validation import validate_local_path
 from xenon.engines.ytdlp_format_selector import (
     build_format_selector,
 )

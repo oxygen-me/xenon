@@ -8,12 +8,12 @@ from PySide6.QtWidgets import (
     QProgressBar, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from xenon.core.errors import XenonError
-from xenon.core.event_types import (
+from xenon.shared.errors import XenonError
+from xenon.shared.events.types import (
     TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
 from xenon.tools.installer import install, managed_status, stage_update
-from xenon.core.event_types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
+from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.core.settings import ApplicationSettings
 from xenon.gui.styles.tokens import Spacing
 from xenon.gui.pages.application_update import ApplicationUpdatePanel

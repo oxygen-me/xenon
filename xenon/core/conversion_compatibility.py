@@ -7,9 +7,9 @@ from xenon.core.conversion import (
     ConversionRequest,
     StreamMode,
 )
-from xenon.core.ffmpeg_capabilities import CodecType
-from xenon.core.errors import ValidationError
-from xenon.core.media import MediaInfo
+from xenon.shared.media.capabilities import CodecType
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.models import MediaInfo
 
 
 @dataclass(frozen=True)

@@ -3,9 +3,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.errors import FileOperationError, MediaProbeError, OperationCancelledError
+from xenon.shared.errors import FileOperationError, MediaProbeError, OperationCancelledError
 from xenon.core.library_persistence import LibraryStore
-from xenon.core.media import MediaFormat, MediaInfo
+from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.core.workers import TaskContext
 from xenon.services.library import LibraryService
 

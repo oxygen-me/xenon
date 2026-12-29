@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )

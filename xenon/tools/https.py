@@ -5,7 +5,7 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 
 import truststore
 
-from xenon.core.errors import OperationError
+from xenon.shared.errors import OperationError
 
 
 def create_https_context():

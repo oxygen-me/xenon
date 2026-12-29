@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.errors import FFprobeExecutionError
-from xenon.core.media import MediaFormat, MediaInfo
+from xenon.shared.errors import FFprobeExecutionError
+from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.core.tasks import Task, TaskManager
 from xenon.core.workers import TaskContext
 from xenon.engines.ffprobe import FFprobeEngine

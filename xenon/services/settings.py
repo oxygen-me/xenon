@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from xenon.core.errors import ConfigurationError
+from xenon.shared.errors import ConfigurationError
 from xenon.core.settings import ApplicationSettings
 from xenon.core.settings_persistence import SettingsStore
 

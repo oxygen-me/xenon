@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from xenon.core.conversion import ConversionRequest
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.engines.ffmpeg_output_formats import (
     resolve_output_format,
 )

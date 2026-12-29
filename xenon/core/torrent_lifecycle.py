@@ -4,7 +4,7 @@ from dataclasses import replace
 from time import monotonic
 from math import isfinite
 
-from xenon.core.errors import XenonError, TorrentTransferError
+from xenon.shared.errors import XenonError, TorrentTransferError
 from xenon.core.torrent import TorrentStatus
 from xenon.core.torrent_persistence import TorrentStore
 from xenon.engines.torrent import TorrentEngine

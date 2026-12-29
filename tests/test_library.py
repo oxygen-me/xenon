@@ -4,10 +4,10 @@ import sqlite3
 
 import pytest
 
-from xenon.core.errors import FileOperationError, ValidationError
+from xenon.shared.errors import FileOperationError, ValidationError
 from xenon.core.library import LibraryEntry, entry_from_media, validate_library_entry
 from xenon.core.library_persistence import LibraryStore
-from xenon.core.media import MediaInfo, MediaFormat, VideoStream, AudioStream
+from xenon.shared.media.models import MediaInfo, MediaFormat, VideoStream, AudioStream
 
 
 @pytest.fixture

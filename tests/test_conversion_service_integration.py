@@ -17,7 +17,7 @@ from xenon.core.conversion import (
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import TaskManager
 from xenon.core.tasks import TaskStatus
 from xenon.engines.ffmpeg import FFmpegEngine

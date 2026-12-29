@@ -5,9 +5,9 @@ from xenon.core.download_selection import (
     DownloadPlan,
     normalize_remote_codec,
 )
-from xenon.core.errors import YtDlpVerificationError
-from xenon.core.ffmpeg_capabilities import CodecType
-from xenon.core.media import MediaInfo
+from xenon.shared.errors import YtDlpVerificationError
+from xenon.shared.media.capabilities import CodecType
+from xenon.shared.media.models import MediaInfo
 from xenon.core.remote_media import RemoteFormat
 
 

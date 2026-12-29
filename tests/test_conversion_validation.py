@@ -15,7 +15,7 @@ from xenon.core.conversion import (
 from xenon.core.conversion_validation import (
     validate_conversion_request,
 )
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 
 
 @pytest.fixture

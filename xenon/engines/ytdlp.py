@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from xenon.core.download_validation import validate_download_url
-from xenon.core.errors import (
+from xenon.shared.errors import (
     OperationCancelledError,
     YtDlpNotFoundError,
     YtDlpExecutionError,

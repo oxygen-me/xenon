@@ -20,8 +20,8 @@ from xenon.core.download_selection import (
     resolve_download_plan,
     validate_download_capabilities,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.capabilities import (
     CodecType,
     FFmpegCapabilities,
     FormatCapability,
@@ -1455,7 +1455,7 @@ def test_native_download_ignores_missing_muxer(
 
 import pytest
 
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.engines.ytdlp_format_selector import (
     build_format_selector,
 )

@@ -7,13 +7,13 @@ from pathlib import Path
 
 from xenon.tools.managed_capture import run_managed
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegCapabilityError,
     FFmpegExecutionError,
     FFmpegNotFoundError,
     OperationCancelledError,
 )
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
 from xenon.engines.ffmpeg_capability_parser import (

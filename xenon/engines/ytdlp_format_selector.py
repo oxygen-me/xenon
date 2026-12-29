@@ -3,7 +3,7 @@
 from xenon.core.download_validation import (
     is_selectable_format_id,
 )
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 
 
 def build_format_selector(

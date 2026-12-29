@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from xenon.core.errors import ValidationError
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.errors import ValidationError
+from xenon.shared.files.validation import validate_local_path
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,6 @@
 """Tests for conversion source presentation."""
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

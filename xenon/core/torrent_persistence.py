@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )

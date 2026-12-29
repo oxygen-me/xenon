@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     ValidationError,
     YtDlpExtractionError,
     YtDlpParseError,

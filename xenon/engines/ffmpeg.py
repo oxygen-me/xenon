@@ -19,7 +19,7 @@ from xenon.core.conversion_media_validation import (
     validate_conversion_media,
 )
 from xenon.engines.ffprobe import FFprobeEngine
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegNotFoundError,
     OperationCancelledError,
     FFmpegExecutionError,
@@ -50,7 +50,7 @@ from xenon.engines.ffmpeg_progress import (
 from xenon.tools.ffmpeg_locator import FFmpegLocator
 from xenon.tools.output_transaction import OutputTransaction
 
-from xenon.core.media import MediaInfo
+from xenon.shared.media.models import MediaInfo
 
 
 class FFmpegEngine:

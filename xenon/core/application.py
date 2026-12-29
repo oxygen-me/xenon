@@ -6,7 +6,7 @@ from PySide6.QtCore import QCoreApplication, QLockFile
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from xenon.application.paths import user_data_directory
-from xenon.core.errors import ConfigurationError, OperationError, ValidationError
+from xenon.shared.errors import ConfigurationError, OperationError, ValidationError
 from xenon.core.launch_request import parse_launch_arguments
 from xenon.core.local_launch import LocalLaunchServer, forward_launch
 from xenon.services.application_update import StagedUpdate, launch_update
@@ -22,7 +22,7 @@ from xenon.services.download import DownloadService
 from xenon.services.remote_extraction import RemoteExtractionService
 from xenon.engines.download import DownloadEngine
 from xenon.engines.ytdlp import YtDlpEngine
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import TaskManager
 from xenon.engines.ffprobe import FFprobeEngine
 from xenon.engines.ffmpeg import FFmpegEngine

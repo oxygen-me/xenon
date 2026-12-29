@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from xenon.core.errors import OperationCancelledError, OperationError
+from xenon.shared.errors import OperationCancelledError, OperationError
 from xenon.core.workers import TaskContext
 from xenon.tools import installer
 

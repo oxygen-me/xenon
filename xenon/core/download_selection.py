@@ -16,8 +16,8 @@ from xenon.core.download_validation import (
     validate_download_request,
     validate_download_selection,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.errors import ValidationError
+from xenon.shared.media.capabilities import (
     CodecType,
     FFmpegCapabilities,
 )

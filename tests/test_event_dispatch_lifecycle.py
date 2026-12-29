@@ -2,8 +2,8 @@
 
 from unittest.mock import Mock
 
-from xenon.core.event_types import TaskStarted
-from xenon.core.events import EventBus
+from xenon.shared.events.types import TaskStarted
+from xenon.shared.events.bus import EventBus
 
 
 def test_cancelled_subscriber_skipped_during_dispatch():

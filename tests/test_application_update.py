@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from xenon.core.errors import OperationCancelledError, OperationError
+from xenon.shared.errors import OperationCancelledError, OperationError
 from xenon.services import application_update as update
 
 

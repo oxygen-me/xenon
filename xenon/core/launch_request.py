@@ -5,8 +5,8 @@ import json
 import os
 from pathlib import Path
 
-from xenon.core.errors import ValidationError
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.errors import ValidationError
+from xenon.shared.files.validation import validate_local_path
 from xenon.core.torrent_validation import validate_magnet_uri
 from xenon.metadata import EXECUTABLE_NAME, LAUNCH_SERVER_NAMESPACE
 

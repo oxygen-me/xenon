@@ -2,13 +2,13 @@
 
 import json
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,
     VideoStream,
 )
-from xenon.core.media_serialization import (
+from xenon.shared.media.serialization import (
     serialize_media_info,
 )
 

@@ -2,12 +2,12 @@
 
 from PySide6.QtCore import QObject, Signal
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     TaskFinished,
     TaskStateChanged,
     TaskWorkerReleased,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.remote_media import RemoteMediaInfo
 from xenon.core.tasks import TaskManager, TaskStatus
 from xenon.services.remote_extraction import (

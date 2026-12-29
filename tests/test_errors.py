@@ -1,5 +1,5 @@
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     XenonError,
     ValidationError,
     OperationError,

@@ -7,7 +7,7 @@ import pytest
 from xenon.tools.output_limits import bounded_lines, read_reporting_errors
 from xenon.tools import managed_capture
 from xenon.engines.ffmpeg_process import FFmpegProcessRunner
-from xenon.core.errors import FFmpegExecutionError
+from xenon.shared.errors import FFmpegExecutionError
 
 
 @pytest.mark.parametrize("text, expected", [

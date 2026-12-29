@@ -3,8 +3,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.errors import ConfigurationError
-from xenon.core.events import EventBus
+from xenon.shared.errors import ConfigurationError
+from xenon.shared.events.bus import EventBus
 from xenon.core.settings import ApplicationSettings
 from xenon.core.settings_persistence import SettingsStore
 from xenon.core.tool_availability import FFmpegAvailability, YtDlpAvailability
@@ -109,7 +109,7 @@ def test_managed_install_progress_and_terminal_state(
     context, tmp_path, monkeypatch, qtbot, status, error, message
 ):
     from PySide6.QtWidgets import QMessageBox
-    from xenon.core.event_types import TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged
+    from xenon.shared.events.types import TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged
     from xenon.core.tasks import Task
 
     _, service, _ = context

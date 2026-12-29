@@ -5,9 +5,9 @@ from math import isfinite
 from enum import Enum
 from pathlib import Path, PureWindowsPath
 
-from xenon.core.errors import ValidationError
-from xenon.core.local_paths import validate_local_path
-from xenon.core.media import MediaInfo
+from xenon.shared.errors import ValidationError
+from xenon.shared.files.validation import validate_local_path
+from xenon.shared.media.models import MediaInfo
 
 
 @dataclass(frozen=True)

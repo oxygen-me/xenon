@@ -4,8 +4,8 @@ import wave
 
 import pytest
 
-from xenon.core.errors import FFprobeExecutionError
-from xenon.core.media import MediaInfo, AudioStream
+from xenon.shared.errors import FFprobeExecutionError
+from xenon.shared.media.models import MediaInfo, AudioStream
 from xenon.engines.ffprobe import FFprobeEngine
 from xenon.tools.ffmpeg_locator import FFmpegLocator
 

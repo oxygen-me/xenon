@@ -7,19 +7,19 @@ from unittest.mock import Mock
 import pytest
 
 from xenon.core.conversion import ConversionRequest
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FFmpegExecutionError,
     FFmpegNotFoundError,
     OperationCancelledError,
     ValidationError,
 )
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,
 )
 from xenon.engines.ffprobe import FFprobeEngine
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )

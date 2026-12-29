@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.engines.ytdlp_command import (
     DOWNLOAD_PROGRESS_PREFIX,
     DOWNLOAD_PROGRESS_TEMPLATE,

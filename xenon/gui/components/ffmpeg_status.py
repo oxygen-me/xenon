@@ -9,10 +9,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     FFmpegAvailabilityChanged,
 )
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.gui.styles.tokens import Dimensions, Spacing
 from xenon.gui.tool_presentation import (
     format_availability_description,

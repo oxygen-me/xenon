@@ -6,8 +6,8 @@ from base64 import b32decode
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from xenon.core.errors import ValidationError
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.errors import ValidationError
+from xenon.shared.files.validation import validate_local_path
 from xenon.core.torrent import (
     TorrentIdentity,
     TorrentRequest,

@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import contextmanager, closing
 from pathlib import Path, PureWindowsPath
 
-from xenon.core.errors import FileOperationError, ValidationError
+from xenon.shared.errors import FileOperationError, ValidationError
 from xenon.core.library import (
     LibraryAvailability, LibraryEntry, LibraryMediaType, LibraryQuery,
     LibrarySort, LibraryStatistics, library_path_key, validate_library_entry,

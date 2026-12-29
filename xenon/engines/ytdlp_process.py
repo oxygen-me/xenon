@@ -10,7 +10,7 @@ from queue import Empty, Full, Queue
 from threading import Lock, Thread
 from typing import TextIO
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     OperationCancelledError,
     YtDlpExecutionError,
 )

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from xenon.core.download import DownloadRequest
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FileOperationError,
     OperationCancelledError,
     ValidationError,

@@ -6,7 +6,7 @@ from xenon.core.conversion import (
     StreamMode,
     VideoOptions,
 )
-from xenon.core.errors import ValidationError
+from xenon.shared.errors import ValidationError
 from xenon.engines.ffmpeg_encoder_options import (
     build_video_encoder_options,
 )

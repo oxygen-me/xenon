@@ -7,8 +7,8 @@ from xenon.core.conversion_compatibility import (
 )
 from xenon.core.download import DownloadMode
 from xenon.core.download_selection import DownloadPlan
-from xenon.core.errors import ValidationError
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.errors import ValidationError
+from xenon.shared.files.validation import validate_local_path
 from xenon.core.remote_media import RemoteFormatType
 
 

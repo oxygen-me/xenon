@@ -10,7 +10,7 @@ from xenon.core.capability_availability import (
     FFmpegCapabilityAvailability,
 )
 from xenon.services.torrent import TorrentService
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import Task, TaskManager
 from xenon.core.tool_availability import FFmpegAvailability
 from xenon.gui.navigation import PageId
@@ -884,7 +884,7 @@ def test_torrent_poll(shell_context):
 
 
 def test_torrent_registration_error(shell_context):
-    from xenon.core.errors import ValidationError
+    from xenon.shared.errors import ValidationError
     shell, *_ = shell_context
     shell._torrent_service.register.side_effect = ValidationError("invalid torrent")
     shell._register_torrent(object())

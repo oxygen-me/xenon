@@ -30,7 +30,7 @@ from xenon.core.download_execution_validation import (
     resolve_download_destination,
     validate_download_destination,
 )
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.files.validation import validate_local_path
 from xenon.core.download_selection import (
     DownloadSelection,
     resolve_download_selection,
@@ -39,19 +39,19 @@ from xenon.core.download_validation import (
     validate_download_url,
     validate_download_request,
 )
-from xenon.core.errors import FileOperationError, ValidationError
+from xenon.shared.errors import FileOperationError, ValidationError
 from xenon.core.tool_availability import ToolAvailabilityStatus
-from xenon.core.event_types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
+from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.services.ffmpeg_availability import FFmpegAvailabilityService
 from xenon.services.ytdlp_availability import YtDlpAvailabilityService
-from xenon.core.events import EventBus
+from xenon.shared.events.bus import EventBus
 from xenon.core.remote_media import (
     RemoteFormat,
     RemoteFormatType,
     RemoteMediaInfo,
 )
 from xenon.core.tasks import Task, TaskManager, TaskStatus
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
 from xenon.services.download import DownloadService

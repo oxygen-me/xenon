@@ -4,7 +4,7 @@ import json
 
 from dataclasses import asdict
 
-from xenon.core.media import MediaInfo
+from xenon.shared.media.models import MediaInfo
 
 
 def serialize_media_info(media: MediaInfo) -> str:

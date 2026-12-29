@@ -16,7 +16,7 @@ from xenon.core.download_execution_validation import (
 from xenon.core.download_validation import (
     validate_download_request,
 )
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )

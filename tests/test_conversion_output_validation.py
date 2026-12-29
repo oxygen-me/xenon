@@ -15,8 +15,8 @@ from xenon.core.conversion import (
 from xenon.core.conversion_output_validation import (
     validate_conversion_output,
 )
-from xenon.core.errors import FFmpegVerificationError
-from xenon.core.media import (
+from xenon.shared.errors import FFmpegVerificationError
+from xenon.shared.media.models import (
     AudioStream,
     MediaFormat,
     MediaInfo,

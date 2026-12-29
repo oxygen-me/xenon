@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-from xenon.core.errors import (
+from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.files.validation import validate_local_path
 
 
 def resolve_download_destination(

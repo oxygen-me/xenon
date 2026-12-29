@@ -50,8 +50,8 @@ from xenon.core.conversion_compatibility import (
     supports_stream,
     validate_conversion_compatibility,
 )
-from xenon.core.errors import ValidationError
-from xenon.core.local_paths import validate_local_path
+from xenon.shared.errors import ValidationError
+from xenon.shared.files.validation import validate_local_path
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.conversion_presentation import (
     CONTAINER_OPTIONS,
@@ -70,14 +70,14 @@ from xenon.gui.components.stream_options import (
 )
 from xenon.gui.styles.tokens import Dimensions, Spacing
 
-from xenon.core.event_types import (
+from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,
     TaskFinished,
     TaskProgressChanged,
     TaskStateChanged,
 )
-from xenon.core.events import EventBus
-from xenon.core.ffmpeg_capabilities import (
+from xenon.shared.events.bus import EventBus
+from xenon.shared.media.capabilities import (
     CodecType,
     FFmpegCapabilities,
 )
@@ -91,7 +91,7 @@ from xenon.services.ffmpeg_capabilities import (
 from xenon.core.tasks import TaskManager, TaskStatus
 from xenon.services.conversion import ConversionService
 
-from xenon.core.media import MediaInfo
+from xenon.shared.media.models import MediaInfo
 from xenon.core.conversion_media_validation import (
     validate_conversion_media,
 )
