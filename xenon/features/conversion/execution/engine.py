@@ -5,17 +5,17 @@ from dataclasses import replace
 from time import monotonic
 from pathlib import Path
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     ConversionRequest,
     ConversionResult,
 )
-from xenon.core.conversion_execution_validation import (
+from xenon.features.conversion.validation.execution import (
     validate_conversion_execution,
 )
-from xenon.core.conversion_validation import (
+from xenon.features.conversion.validation.request import (
     validate_conversion_request,
 )
-from xenon.core.conversion_media_validation import (
+from xenon.features.conversion.validation.source import (
     validate_conversion_media,
 )
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
@@ -28,17 +28,17 @@ from xenon.shared.errors import (
     ValidationError,
 )
 
-from xenon.core.conversion_output_validation import (
+from xenon.features.conversion.validation.output import (
     validate_conversion_output,
 )
 
 from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
-from xenon.engines.ffmpeg_command import (
+from xenon.features.conversion.execution.ffmpeg_command import (
     FFmpegCommandBuilder,
 )
-from xenon.engines.ffmpeg_output_formats import (
+from xenon.features.conversion.execution.output_format import (
     resolve_output_format,
 )
 from xenon.infrastructure.media.ffmpeg.process import (
@@ -48,7 +48,7 @@ from xenon.infrastructure.media.ffmpeg.progress import (
     FFmpegProgress,
 )
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
-from xenon.tools.output_transaction import OutputTransaction
+from xenon.features.conversion.execution.output_transaction import OutputTransaction
 
 from xenon.shared.media.models import MediaInfo
 

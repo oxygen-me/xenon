@@ -2,9 +2,9 @@
 
 import pytest
 
-from xenon.core.conversion import ConversionResult
+from xenon.features.conversion.domain.models import ConversionResult
 
-from xenon.gui.conversion_presentation import (
+from xenon.features.conversion.presentation.formatting import (
     format_output_size,
     format_elapsed_time,
     format_conversion_result,

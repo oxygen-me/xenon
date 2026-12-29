@@ -2,10 +2,10 @@
 
 import pytest
 
-from xenon.engines.ffmpeg_output_formats import (
+from xenon.features.conversion.execution.output_format import (
     OUTPUT_FORMATS,
 )
-from xenon.gui.conversion_presentation import (
+from xenon.features.conversion.presentation.formatting import (
     CONTAINER_OPTIONS,
     find_container_option,
     suggest_output_path,

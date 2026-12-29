@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
@@ -17,7 +17,7 @@ from xenon.shared.errors import (
     ValidationError,
     FFprobeExecutionError,
 )
-from xenon.engines.ffmpeg import FFmpegEngine
+from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 

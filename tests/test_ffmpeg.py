@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.conversion import ConversionRequest
+from xenon.features.conversion.domain.models import ConversionRequest
 from xenon.shared.errors import (
     FFmpegExecutionError,
     FFmpegNotFoundError,
@@ -23,7 +23,7 @@ from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )
-from xenon.engines.ffmpeg import FFmpegEngine
+from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
 from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,

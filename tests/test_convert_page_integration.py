@@ -7,12 +7,12 @@ import pytest
 from PySide6.QtCore import QEventLoop, QTimer
 
 from xenon.shared.events.bus import EventBus
-from xenon.core.conversion import StreamMode
+from xenon.features.conversion.domain.models import StreamMode
 from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
-from xenon.engines.ffmpeg import FFmpegEngine
+from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
-from xenon.gui.pages.convert import ConvertPage
-from xenon.services.conversion import ConversionService
+from xenon.features.conversion.presentation.page import ConvertPage
+from xenon.features.conversion.execution.service import ConversionService
 from xenon.application.services.media_probe import MediaProbeService
 from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,

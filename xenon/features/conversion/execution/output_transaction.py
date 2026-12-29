@@ -8,8 +8,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-from xenon.core.conversion import ConversionRequest
-from xenon.core.conversion_execution_validation import (
+from xenon.features.conversion.domain.models import ConversionRequest
+from xenon.features.conversion.validation.execution import (
     validate_output_destination,
 )
 from xenon.shared.errors import FileOperationError

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
 )
 
-from xenon.core.conversion_compatibility import CONTAINER_COMPATIBILITY
+from xenon.features.conversion.domain.compatibility import CONTAINER_COMPATIBILITY
 from xenon.core.download import DownloadMode, DownloadRequest, DownloadResult
 from xenon.core.download_execution_validation import (
     resolve_download_destination,

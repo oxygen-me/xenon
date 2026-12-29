@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from xenon.core.conversion_compatibility import (
+from xenon.features.conversion.domain.compatibility import (
     ContainerCompatibility,
     get_container_compatibility,
     supports_codec,

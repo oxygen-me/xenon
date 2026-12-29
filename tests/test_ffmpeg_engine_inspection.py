@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
@@ -32,7 +32,7 @@ from xenon.shared.media.models import (
     MediaFormat,
     MediaInfo,
 )
-from xenon.engines.ffmpeg import FFmpegEngine
+from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
 from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,

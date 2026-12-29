@@ -9,13 +9,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     StreamMode,
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.encoder_policy import (
+from xenon.features.conversion.domain.encoder_policy import (
     SOFTWARE_PRESETS,
     get_audio_encoder_policy,
     get_video_encoder_policy,

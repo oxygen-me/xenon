@@ -1,6 +1,6 @@
 """Validation of generated conversion output."""
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     ConversionRequest,
     StreamMode,
 )

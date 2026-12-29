@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     ConversionRequest,
     ConversionResult,
 )
@@ -17,8 +17,8 @@ from xenon.shared.errors import (
 )
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.infrastructure.tasks.qt_worker import TaskContext
-from xenon.engines.ffmpeg import FFmpegEngine
-from xenon.services.conversion import ConversionService
+from xenon.features.conversion.execution.engine import FFmpegEngine
+from xenon.features.conversion.execution.service import ConversionService
 
 
 @pytest.fixture

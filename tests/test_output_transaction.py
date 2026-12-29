@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.conversion import ConversionRequest
+from xenon.features.conversion.domain.models import ConversionRequest
 from xenon.shared.errors import (
     FileOperationError,
     OperationCancelledError,
     ValidationError,
 )
-from xenon.tools.output_transaction import (
+from xenon.features.conversion.execution.output_transaction import (
     OutputTransaction,
 )
 
@@ -488,7 +488,7 @@ def test_directory_creation_failure(
         )
 
     monkeypatch.setattr(
-        "xenon.tools.output_transaction."
+        "xenon.features.conversion.execution.output_transaction."
         "tempfile.TemporaryDirectory",
         fail_creation,
     )

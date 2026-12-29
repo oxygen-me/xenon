@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.conversion_execution_validation import (
+from xenon.features.conversion.validation.execution import (
     validate_conversion_execution,
 )
 from xenon.shared.errors import ValidationError

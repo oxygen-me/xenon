@@ -2,12 +2,12 @@
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     StreamMode,
     VideoOptions,
 )
 from xenon.shared.errors import ValidationError
-from xenon.engines.ffmpeg_encoder_options import (
+from xenon.features.conversion.execution.encoder_arguments import (
     build_video_encoder_options,
 )
 

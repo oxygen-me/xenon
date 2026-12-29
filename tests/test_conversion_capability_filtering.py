@@ -6,7 +6,7 @@ from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )
-from xenon.gui.conversion_presentation import (
+from xenon.features.conversion.presentation.formatting import (
     get_available_containers,
     get_available_encoders,
 )

@@ -33,15 +33,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     ConversionRequest,
     ConversionResult,
     StreamMode,
 )
-from xenon.core.conversion_validation import (
+from xenon.features.conversion.validation.request import (
     validate_conversion_request,
 )
-from xenon.core.conversion_compatibility import (
+from xenon.features.conversion.domain.compatibility import (
     ContainerCompatibility,
     can_copy_streams,
     filter_compatible_encoders,
@@ -53,7 +53,7 @@ from xenon.core.conversion_compatibility import (
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
 from xenon.gui.components.drop_overlay import DropOverlay
-from xenon.gui.conversion_presentation import (
+from xenon.features.conversion.presentation.formatting import (
     CONTAINER_OPTIONS,
     ContainerOption,
     get_available_containers,
@@ -63,7 +63,7 @@ from xenon.gui.conversion_presentation import (
     format_source_streams,
     format_conversion_result,
 )
-from xenon.gui.components.stream_options import (
+from xenon.features.conversion.presentation.widgets.stream_options import (
     AudioOptionsPanel,
     SubtitleOptionsPanel,
     VideoOptionsPanel,
@@ -89,10 +89,10 @@ from xenon.application.dependencies.ffmpeg_capabilities import (
 )
 
 from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
-from xenon.services.conversion import ConversionService
+from xenon.features.conversion.execution.service import ConversionService
 
 from xenon.shared.media.models import MediaInfo
-from xenon.core.conversion_media_validation import (
+from xenon.features.conversion.validation.source import (
     validate_conversion_media,
 )
 from xenon.application.services.media_probe import MediaProbeService

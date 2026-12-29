@@ -54,8 +54,8 @@ from xenon.application.dependencies.ytdlp_availability import (
 from xenon.services.download import DownloadService
 from xenon.services.remote_extraction import RemoteExtractionService
 from xenon.gui.pages.download import DownloadPage
-from xenon.gui.pages.convert import ConvertPage
-from xenon.services.conversion import ConversionService
+from xenon.features.conversion.presentation.page import ConvertPage
+from xenon.features.conversion.execution.service import ConversionService
 
 
 class Shell(QMainWindow):

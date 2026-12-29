@@ -12,7 +12,7 @@ from PySide6.QtGui import QDesktopServices
 from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
 )
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     ConversionResult,
     StreamMode,
 )
@@ -32,8 +32,8 @@ from xenon.infrastructure.tasks.qt_manager import (
 from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
-from xenon.gui.pages.convert import ConvertPage
-from xenon.services.conversion import ConversionService
+from xenon.features.conversion.presentation.page import ConvertPage
+from xenon.features.conversion.execution.service import ConversionService
 from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )

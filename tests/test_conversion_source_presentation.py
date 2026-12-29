@@ -8,7 +8,7 @@ from xenon.shared.media.models import (
     VideoStream,
 )
 
-from xenon.gui.conversion_presentation import (
+from xenon.features.conversion.presentation.formatting import (
     format_source_media,
     format_source_stream,
     format_source_streams,

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
@@ -13,7 +13,7 @@ from xenon.core.conversion import (
     VideoOptions,
 )
 from xenon.shared.errors import ValidationError
-from xenon.engines.ffmpeg_command import (
+from xenon.features.conversion.execution.ffmpeg_command import (
     FFmpegCommandBuilder,
 )
 

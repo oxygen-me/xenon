@@ -17,9 +17,9 @@ from xenon.gui.navigation import PageId
 from xenon.services.download import DownloadService
 from xenon.services.remote_extraction import RemoteExtractionService
 from xenon.gui.pages.download import DownloadPage
-from xenon.gui.pages.convert import ConvertPage
+from xenon.features.conversion.presentation.page import ConvertPage
 from xenon.gui.shell import Shell
-from xenon.services.conversion import ConversionService
+from xenon.features.conversion.execution.service import ConversionService
 from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )

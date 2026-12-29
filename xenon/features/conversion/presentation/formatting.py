@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from xenon.core.conversion import ConversionResult
+from xenon.features.conversion.domain.models import ConversionResult
 
 from xenon.shared.media.capabilities import (
     CodecType,

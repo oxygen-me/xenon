@@ -1,6 +1,6 @@
 """Validation of conversion requests against input media."""
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     ConversionRequest,
     StreamMode,
 )

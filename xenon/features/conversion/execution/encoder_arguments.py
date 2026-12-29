@@ -1,8 +1,8 @@
 """Encoder-specific FFmpeg argument generation."""
 
-from xenon.core.conversion import VideoOptions
+from xenon.features.conversion.domain.models import VideoOptions
 
-from xenon.core.encoder_policy import (
+from xenon.features.conversion.domain.encoder_policy import (
     validate_video_encoder_options,
 )
 

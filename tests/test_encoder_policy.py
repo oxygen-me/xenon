@@ -4,7 +4,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from xenon.core.encoder_policy import (
+from xenon.features.conversion.domain.encoder_policy import (
     SOFTWARE_PRESETS,
     VIDEO_ENCODER_POLICIES,
     AUDIO_ENCODER_POLICIES,

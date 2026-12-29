@@ -2,7 +2,7 @@
 
 import math
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
@@ -10,7 +10,7 @@ from xenon.core.conversion import (
     VideoOptions,
 )
 from xenon.shared.errors import ValidationError
-from xenon.core.encoder_policy import (
+from xenon.features.conversion.domain.encoder_policy import (
     validate_audio_encoder_options,
     validate_video_encoder_options,
 )

@@ -7,7 +7,7 @@ import pytest
 from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
 )
-from xenon.core.conversion import StreamMode
+from xenon.features.conversion.domain.models import StreamMode
 from xenon.shared.errors import ValidationError
 from xenon.shared.events.types import (
     FFmpegCapabilitiesChanged,
@@ -22,7 +22,7 @@ from xenon.shared.media.capabilities import (
 from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
-from xenon.gui.pages.convert import ConvertPage
+from xenon.features.conversion.presentation.page import ConvertPage
 from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )

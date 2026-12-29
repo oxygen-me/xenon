@@ -4,13 +4,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     StreamMode,
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.gui.components.stream_options import (
+from xenon.features.conversion.presentation.widgets.stream_options import (
     AudioOptionsPanel,
     SubtitleOptionsPanel,
     VideoOptionsPanel,

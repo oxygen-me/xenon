@@ -2,17 +2,17 @@
 
 from pathlib import Path
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
     SubtitleOptions,
     VideoOptions,
 )
-from xenon.core.conversion_validation import (
+from xenon.features.conversion.validation.request import (
     validate_conversion_request,
 )
-from xenon.engines.ffmpeg_encoder_options import (
+from xenon.features.conversion.execution.encoder_arguments import (
     build_video_encoder_options,
 )
 

@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtCore import QMimeData, QUrl
 from PySide6.QtWidgets import QFileDialog
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
@@ -16,10 +16,10 @@ from xenon.core.conversion import (
     VideoOptions,
 )
 from xenon.shared.errors import ValidationError
-from xenon.gui.conversion_presentation import (
+from xenon.features.conversion.presentation.formatting import (
     CONTAINER_OPTIONS,
 )
-from xenon.gui.pages.convert import ConvertPage
+from xenon.features.conversion.presentation.page import ConvertPage
 
 
 @pytest.fixture

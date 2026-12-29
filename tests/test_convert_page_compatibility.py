@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.conversion import StreamMode
+from xenon.features.conversion.domain.models import StreamMode
 from xenon.shared.errors import ValidationError
 from xenon.shared.events.bus import EventBus
 
@@ -27,9 +27,9 @@ from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
 
-from xenon.gui.pages.convert import ConvertPage
+from xenon.features.conversion.presentation.page import ConvertPage
 
-from xenon.services.conversion import ConversionService
+from xenon.features.conversion.execution.service import ConversionService
 
 from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,

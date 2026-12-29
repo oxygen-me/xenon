@@ -1,6 +1,6 @@
 """Supported single-file FFmpeg output formats."""
 
-from xenon.core.conversion import ConversionRequest
+from xenon.features.conversion.domain.models import ConversionRequest
 from xenon.shared.errors import ValidationError
 
 

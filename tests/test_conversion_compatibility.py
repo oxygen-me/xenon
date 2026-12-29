@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.conversion import (
+from xenon.features.conversion.domain.models import (
     AudioOptions,
     ConversionRequest,
     StreamMode,
@@ -12,7 +12,7 @@ from xenon.core.conversion import (
     VideoOptions,
 )
 
-from xenon.core.conversion_compatibility import (
+from xenon.features.conversion.domain.compatibility import (
     CONTAINER_COMPATIBILITY,
     can_copy_streams,
     filter_compatible_encoders,
@@ -35,7 +35,7 @@ from xenon.shared.media.models import (
     VideoStream,
 )
 
-from xenon.gui.conversion_presentation import (
+from xenon.features.conversion.presentation.formatting import (
     CONTAINER_OPTIONS,
 )
 

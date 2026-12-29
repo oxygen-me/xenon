@@ -4,7 +4,7 @@ from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from xenon.core.conversion_compatibility import (
+from xenon.features.conversion.domain.compatibility import (
     get_container_compatibility,
 )
 from xenon.core.download import (

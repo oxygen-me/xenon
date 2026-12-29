@@ -52,7 +52,6 @@ Paths are relative to the repository root. A destination is the first behavior-p
 | `xenon/tools/process_cleanup.py` | `xenon/infrastructure/processes/cleanup.py` | Move | Preserve cleanup and reader joins. |
 | `xenon/tools/output_limits.py` | `xenon/infrastructure/processes/output_limits.py` | Move | Preserve stream limits. |
 | `xenon/tools/windows_job.py` | `xenon/infrastructure/processes/windows_job.py` | Move | Keep Windows Job Object behavior and native declarations. |
-| `xenon/tools/output_transaction.py` | `xenon/infrastructure/files/output_transaction.py` | Move | Generic output transaction; preserve collision and cleanup semantics. |
 | `xenon/engines/ffmpeg_process.py` | `xenon/infrastructure/media/ffmpeg/process.py` | Move | Reusable FFmpeg runner (conversion and download processing). |
 | `xenon/engines/ffmpeg_progress.py` | `xenon/infrastructure/media/ffmpeg/progress.py` | Move | Shared FFmpeg progress data/parser. |
 | `xenon/engines/ffmpeg_capability_discovery.py` | `xenon/infrastructure/media/ffmpeg/capability_discovery.py` | Move | Actual executable probing, independent of feature workflow. |
@@ -83,7 +82,7 @@ Paths are relative to the repository root. A destination is the first behavior-p
 | Current module | Proposed destination | Action | Notes |
 |---|---|---|---|
 | `xenon/core/conversion.py` | `xenon/features/conversion/domain/models.py` | Move | Conversion requests, results and stream option contracts. |
-| `xenon/core/conversion_compatibility.py` | `xenon/features/conversion/domain/compatibility.py` | Split | Initially keep rules intact; identify reusable container/codec rules used by download stream copy before moving those shared rules to shared/media/compatibility.py. |
+| `xenon/core/conversion_compatibility.py` | `xenon/features/conversion/domain/compatibility.py` | Split | Initially keep rules intact. Download selection, stream copy and the download page temporarily depend on this module; extract shared container/codec rules to shared/media/compatibility.py in a separate verified batch before relocating downloads. |
 | `xenon/core/encoder_policy.py` | `xenon/features/conversion/domain/encoder_policy.py` | Move | Encoder options policy and validation. |
 | `xenon/core/conversion_validation.py` | `xenon/features/conversion/validation/request.py` | Move | Request validation. |
 | `xenon/core/conversion_execution_validation.py` | `xenon/features/conversion/validation/execution.py` | Move | Execution/destination validation. |
@@ -94,6 +93,7 @@ Paths are relative to the repository root. A destination is the first behavior-p
 | `xenon/engines/ffmpeg_encoder_options.py` | `xenon/features/conversion/execution/encoder_arguments.py` | Move | Feature-specific FFmpeg encoder argument translation. |
 | `xenon/engines/ffmpeg_output_formats.py` | `xenon/features/conversion/execution/output_format.py` | Move | Conversion request to output format mapping. |
 | `xenon/services/conversion.py` | `xenon/features/conversion/execution/service.py` | Move | Conversion task submission and orchestration. |
+| `xenon/tools/output_transaction.py` | `xenon/features/conversion/execution/output_transaction.py` | Move | Conversion-specific request and destination validation; keep under conversion. Consider shared mechanics only after comparing download transactions. |
 | `xenon/gui/conversion_presentation.py` | `xenon/features/conversion/presentation/formatting.py` | Rewrite | Preserve result meanings and compatibility feedback; redesign formatting and labels. |
 | `xenon/gui/components/stream_options.py` | `xenon/features/conversion/presentation/widgets/stream_options.py` | Rewrite | Split complex stream controls only when there are independently reusable widgets. |
 | `xenon/gui/pages/convert.py` | `xenon/features/conversion/presentation/page.py` | Split / rewrite | Extract controller, state/view model and source, output, stream and result sections; keep behavior covered by existing tests. |
