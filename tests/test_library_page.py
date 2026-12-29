@@ -7,10 +7,10 @@ from PySide6.QtWidgets import QMessageBox
 from xenon.shared.errors import FileOperationError
 from xenon.shared.events.bus import EventBus
 from xenon.shared.events.types import TaskFinished
-from xenon.core.library import LibraryEntry, LibraryStatistics, LibraryQuery
+from xenon.features.library.domain.models import LibraryEntry, LibraryStatistics, LibraryQuery
 from xenon.infrastructure.tasks.qt_manager import Task
-from xenon.gui.pages.library import LibraryPage
-from xenon.services.library import LibraryIndexResult
+from xenon.features.library.presentation.page import LibraryPage
+from xenon.features.library.application.service import LibraryIndexResult
 
 
 @pytest.fixture

@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 
 from xenon.shared.events.types import TaskFinished
 from xenon.metadata import RELEASE_URL, VERSION
-from xenon.services.application_update import (
+from xenon.features.updates.application.service import (
     Release, StagedUpdate, check_for_update, download_update, install_supported,
     signing_configured,
 )

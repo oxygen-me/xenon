@@ -5,8 +5,8 @@ from unittest.mock import patch
 import pytest
 
 from xenon.shared.errors import ConfigurationError, ValidationError
-from xenon.core.settings import ApplicationSettings, validate_settings
-from xenon.core.settings_persistence import SettingsStore
+from xenon.features.settings.domain.models import ApplicationSettings, validate_settings
+from xenon.features.settings.persistence.store import SettingsStore
 
 
 def test_defaults(tmp_path):
@@ -67,7 +67,7 @@ def test_failed_replace(tmp_path):
     store = SettingsStore(path)
     store.save(ApplicationSettings())
     original = path.read_bytes()
-    with patch("xenon.core.settings_persistence.os.replace", side_effect=PermissionError):
+    with patch("xenon.features.settings.persistence.store.os.replace", side_effect=PermissionError):
         with pytest.raises(ConfigurationError):
             store.save(ApplicationSettings(ffmpeg_directory=Path(r"C:\Tools")))
     assert path.read_bytes() == original
@@ -78,7 +78,7 @@ def test_size_limit(tmp_path):
     path = tmp_path / "settings.json"
     store = SettingsStore(path)
     store.save(ApplicationSettings())
-    with patch("xenon.core.settings_persistence.MAX_SETTINGS_BYTES", 8):
+    with patch("xenon.features.settings.persistence.store.MAX_SETTINGS_BYTES", 8):
         with pytest.raises(ConfigurationError):
             store.load()
         with pytest.raises(ValidationError):
@@ -112,7 +112,7 @@ def test_recovery_failed_replace_retains_original_and_backup(tmp_path):
     path = tmp_path / "settings.json"
     path.write_bytes(b"broken")
     store = SettingsStore(path)
-    with patch("xenon.core.settings_persistence.os.replace", side_effect=PermissionError):
+    with patch("xenon.features.settings.persistence.store.os.replace", side_effect=PermissionError):
         with pytest.raises(ConfigurationError):
             store.recover_defaults()
     assert path.read_bytes() == b"broken"

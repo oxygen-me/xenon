@@ -9,11 +9,11 @@ from xenon.application.paths import user_data_directory
 from xenon.shared.errors import ConfigurationError, OperationError, ValidationError
 from xenon.application.launch.request import parse_launch_arguments
 from xenon.application.launch.local_server import LocalLaunchServer, forward_launch
-from xenon.services.application_update import StagedUpdate, launch_update
-from xenon.core.settings_persistence import SettingsStore
-from xenon.services.settings import SettingsService
-from xenon.core.library_persistence import LibraryStore
-from xenon.services.library import LibraryService
+from xenon.features.updates.application.service import StagedUpdate, launch_update
+from xenon.features.settings.persistence.store import SettingsStore
+from xenon.features.settings.application.service import SettingsService
+from xenon.features.library.persistence.store import LibraryStore
+from xenon.features.library.application.service import LibraryService
 from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
 from xenon.features.torrents.persistence.store import TorrentStore
 from xenon.features.torrents.application.lifecycle import TorrentPersistenceService

@@ -5,7 +5,7 @@ from contextlib import contextmanager, closing
 from pathlib import Path, PureWindowsPath
 
 from xenon.shared.errors import FileOperationError, ValidationError
-from xenon.core.library import (
+from xenon.features.library.domain.models import (
     LibraryAvailability, LibraryEntry, LibraryMediaType, LibraryQuery,
     LibrarySort, LibraryStatistics, library_path_key, validate_library_entry,
     validate_library_query,

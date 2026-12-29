@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
 from xenon.shared.errors import XenonError
 from xenon.application.launch.request import LaunchRequest, MAX_PENDING
 from xenon.features.torrents.domain.models import TorrentRequest
-from xenon.gui.pages.library import LibraryPage
-from xenon.gui.pages.settings import SettingsPage
-from xenon.services.settings import SettingsService
-from xenon.services.library import LibraryService
+from xenon.features.library.presentation.page import LibraryPage
+from xenon.features.settings.presentation.page import SettingsPage
+from xenon.features.settings.application.service import SettingsService
+from xenon.features.library.application.service import LibraryService
 from xenon.features.torrents.presentation.page import TorrentPage
 from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus

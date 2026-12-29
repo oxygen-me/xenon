@@ -3,8 +3,8 @@
 from pathlib import Path
 
 from xenon.shared.errors import ConfigurationError
-from xenon.core.settings import ApplicationSettings
-from xenon.core.settings_persistence import SettingsStore
+from xenon.features.settings.domain.models import ApplicationSettings
+from xenon.features.settings.persistence.store import SettingsStore
 
 
 class SettingsService:

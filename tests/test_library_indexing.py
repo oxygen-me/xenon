@@ -4,10 +4,10 @@ from unittest.mock import Mock
 import pytest
 
 from xenon.shared.errors import FileOperationError, MediaProbeError, OperationCancelledError
-from xenon.core.library_persistence import LibraryStore
+from xenon.features.library.persistence.store import LibraryStore
 from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.infrastructure.tasks.qt_worker import TaskContext
-from xenon.services.library import LibraryService
+from xenon.features.library.application.service import LibraryService
 
 
 @pytest.fixture

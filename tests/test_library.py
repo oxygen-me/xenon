@@ -5,8 +5,8 @@ import sqlite3
 import pytest
 
 from xenon.shared.errors import FileOperationError, ValidationError
-from xenon.core.library import LibraryEntry, entry_from_media, validate_library_entry
-from xenon.core.library_persistence import LibraryStore
+from xenon.features.library.domain.models import LibraryEntry, entry_from_media, validate_library_entry
+from xenon.features.library.persistence.store import LibraryStore
 from xenon.shared.media.models import MediaInfo, MediaFormat, VideoStream, AudioStream
 
 

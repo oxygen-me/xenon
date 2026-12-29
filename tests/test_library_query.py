@@ -4,11 +4,11 @@ from unittest.mock import Mock
 import pytest
 
 from xenon.shared.errors import ValidationError
-from xenon.core.library import (
+from xenon.features.library.domain.models import (
     LibraryAvailability, LibraryEntry, LibraryMediaType, LibraryQuery, LibrarySort,
 )
-from xenon.core.library_persistence import LibraryStore
-from xenon.services.library import LibraryService
+from xenon.features.library.persistence.store import LibraryStore
+from xenon.features.library.application.service import LibraryService
 
 
 @pytest.fixture

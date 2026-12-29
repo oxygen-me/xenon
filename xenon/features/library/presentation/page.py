@@ -9,13 +9,13 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.errors import XenonError, ValidationError
-from xenon.core.library_scanning import inspect_path
+from xenon.features.library.application.scanning import inspect_path
 import stat
 from xenon.shared.events.types import TaskFinished, TaskProgressChanged
-from xenon.core.library import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort
+from xenon.features.library.domain.models import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.styles.tokens import Spacing
-from xenon.services.library import LibraryIndexResult
+from xenon.features.library.application.service import LibraryIndexResult
 
 
 class LibraryPage(QWidget):

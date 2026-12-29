@@ -310,7 +310,7 @@ def verify_release_publisher(installer, version):
     sys.path.insert(0, str(ROOT))
     try:
         from xenon.shared.errors import OperationError
-        from xenon.services.application_update import Release, verify_publisher
+        from xenon.features.updates.application.service import Release, verify_publisher
         try:
             verify_publisher(installer, Release(version, installer.name, "", 0, ""))
         except OperationError as error:

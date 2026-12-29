@@ -9,7 +9,7 @@ from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
 from xenon.shared.errors import ConfigurationError, ValidationError
-from xenon.core.settings import ApplicationSettings, validate_settings
+from xenon.features.settings.domain.models import ApplicationSettings, validate_settings
 
 SCHEMA_VERSION = 1
 MAX_SETTINGS_BYTES = 256 * 1024

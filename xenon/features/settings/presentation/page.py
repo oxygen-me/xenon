@@ -14,9 +14,9 @@ from xenon.shared.events.types import (
 )
 from xenon.infrastructure.dependencies.installer import install, managed_status, stage_update
 from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
-from xenon.core.settings import ApplicationSettings
+from xenon.features.settings.domain.models import ApplicationSettings
 from xenon.gui.styles.tokens import Spacing
-from xenon.gui.pages.application_update import ApplicationUpdatePanel
+from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 
 
 class SettingsPage(QWidget):

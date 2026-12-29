@@ -6,9 +6,9 @@ from unittest.mock import Mock
 import pytest
 
 from xenon.shared.errors import ConfigurationError
-from xenon.core.settings import ApplicationSettings
-from xenon.core.settings_persistence import SettingsStore
-from xenon.services.settings import SettingsService
+from xenon.features.settings.domain.models import ApplicationSettings
+from xenon.features.settings.persistence.store import SettingsStore
+from xenon.features.settings.application.service import SettingsService
 
 
 def test_loads_saved_settings():

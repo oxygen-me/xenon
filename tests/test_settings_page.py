@@ -5,11 +5,11 @@ import pytest
 
 from xenon.shared.errors import ConfigurationError
 from xenon.shared.events.bus import EventBus
-from xenon.core.settings import ApplicationSettings
-from xenon.core.settings_persistence import SettingsStore
+from xenon.features.settings.domain.models import ApplicationSettings
+from xenon.features.settings.persistence.store import SettingsStore
 from xenon.application.dependencies.availability import FFmpegAvailability, YtDlpAvailability
-from xenon.gui.pages.settings import SettingsPage
-from xenon.services.settings import SettingsService
+from xenon.features.settings.presentation.page import SettingsPage
+from xenon.features.settings.application.service import SettingsService
 
 
 @pytest.fixture

@@ -4,8 +4,8 @@ from unittest.mock import Mock, patch
 from PySide6.QtWidgets import QMessageBox
 
 from xenon.shared.events.types import TaskFinished
-from xenon.gui.pages import application_update as ui
-from xenon.services.application_update import Release, StagedUpdate
+from xenon.features.updates.presentation import panel as ui
+from xenon.features.updates.application.service import Release, StagedUpdate
 
 
 def make_panel(qtbot, tmp_path):
