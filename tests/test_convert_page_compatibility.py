@@ -975,3 +975,119 @@ def test_advanced_settings_update_plan_when_collapsed(compatibility):
     assert "Source metadata will not be preserved." in page._plan_warning.text()
     assert page.build_request().audio.mode == StreamMode.DISCARD
     assert not page.build_request().preserve_metadata
+
+
+
+def test_restore_recovers_when_all_tracks_excluded_with_advanced_closed(compatibility):
+    page, *_ = compatibility
+    inspect_source(compatibility)
+    recommended = page.build_request()
+    assert page._restore_options_button.isHidden()
+
+    page._advanced_button.click()
+    assert not page._restore_options_button.isHidden()
+    assert page._restore_options_button.isEnabled()
+    page._video_panel.set_mode(StreamMode.DISCARD)
+    page._audio_panel.set_mode(StreamMode.DISCARD)
+    page._preserve_metadata.setChecked(False)
+    page._advanced_button.click()
+
+    assert page._advanced_options.isHidden()
+    assert not page._convert_button.isEnabled()
+    assert "retained" in page._configuration_status.text()
+    assert not page._restore_options_button.isHidden()
+
+    changed = Mock()
+    page.configuration_changed.connect(changed)
+    page._restore_options_button.click()
+
+    assert page.build_request() == recommended
+    assert page._convert_button.isEnabled()
+    assert page._configuration_status.isHidden()
+    assert page._restore_options_button.isHidden()
+    assert page._advanced_options.isHidden()
+    changed.assert_called_once_with()
+
+
+def test_restore_uses_current_format_and_clears_hidden_custom_parameters(
+    compatibility, tmp_path,
+):
+    page, manager, *_ = compatibility
+    inspect_source(compatibility)
+    old_input = page.input_path
+    old_media = page.media_info
+    old_tasks = manager.get_all()
+
+    page._advanced_button.click()
+    page._video_panel.set_mode(StreamMode.ENCODE)
+    page._video_panel.set_encoder("libx265")
+    page._video_panel._quality.setValue(24)
+    page._video_panel._preset_combo.setCurrentText("slow")
+    page._video_panel._width.setValue(1280)
+
+    select_container(page, ".mp3")
+    page.set_output_path(tmp_path / "custom.mp3")
+    output = page.output_path
+    page._audio_panel._bit_rate.setValue(192)
+    page._audio_panel._sample_rate.setValue(48000)
+    page._audio_panel._channels.setValue(1)
+    page._audio_panel.set_mode(StreamMode.DISCARD)
+    page._preserve_metadata.setChecked(False)
+
+    page._restore_options_button.click()
+
+    request = page.build_request()
+    assert request.input_path == old_input
+    assert request.output_path == output
+    assert page.output_is_custom
+    assert page.container.extension == ".mp3"
+    assert request.video.mode == StreamMode.DISCARD
+    assert request.audio.mode == StreamMode.ENCODE
+    assert request.audio.encoder == "libmp3lame"
+    assert request.audio.bit_rate is None
+    assert request.audio.sample_rate is None
+    assert request.audio.channels is None
+    assert request.preserve_metadata
+    assert page.media_info is old_media
+    assert manager.get_all() == old_tasks
+    assert page._video_panel._quality.value() == -1
+    assert page._video_panel._preset_combo.currentText() == "automatic"
+    assert page._video_panel._width.value() == 0
+
+    # Changing back to a video format must not resurrect settings predating reset.
+    select_container(page, ".mp4")
+    assert page._video_panel.mode == StreamMode.COPY
+    assert page._video_panel._width.value() == 0
+
+
+def test_restore_does_not_invent_tracks_for_an_incompatible_format(compatibility):
+    page, *_ = compatibility
+    inspect_source(compatibility, audio_codec=None)
+    select_container(page, ".mp3")
+
+    assert not page._convert_button.isEnabled()
+    assert not page._restore_options_button.isHidden()
+    page._restore_options_button.click()
+
+    assert not page._convert_button.isEnabled()
+    assert page._video_panel.mode == StreamMode.DISCARD
+    assert page._audio_panel.mode == StreamMode.DISCARD
+    assert "Choose another output format or input file" in page._configuration_status.text()
+    with pytest.raises(ValidationError):
+        page.build_request()
+
+
+def test_restore_uses_a_fresh_recommendation_for_incompatible_source(compatibility):
+    page, *_ = compatibility
+    inspect_source(compatibility, video_codec="vp9", audio_codec="opus")
+    recommended = page.build_request()
+    page._advanced_button.click()
+    page._video_panel.set_encoder("libx265")
+    page._video_panel._width.setValue(720)
+    page._audio_panel.set_mode(StreamMode.DISCARD)
+
+    page._restore_options_button.click()
+
+    assert page.build_request() == recommended
+    assert page._video_panel.encoder == "libx264"
+    assert page._audio_panel.encoder == "aac"

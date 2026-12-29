@@ -481,6 +481,17 @@ class ConvertPage(WorkspacePage):
         self._plan_warning.hide()
         layout.addWidget(self._plan_warning)
 
+        self._restore_options_button = QPushButton("Restore recommended settings")
+        self._restore_options_button.setToolTip(
+            "Restore recommended track actions, encoders, automatic encoding "
+            "parameters and metadata preservation for the current file and format."
+        )
+        self._restore_options_button.clicked.connect(self.restore_recommended_settings)
+        layout.addWidget(
+            self._restore_options_button, alignment=Qt.AlignmentFlag.AlignRight,
+        )
+        self._restore_options_button.hide()
+
         self._advanced_button = QPushButton("Show advanced options")
         self._advanced_button.setCheckable(True)
         section.header.addWidget(self._advanced_button)
@@ -874,6 +885,7 @@ class ConvertPage(WorkspacePage):
         self._configuration_status.setVisible(
             error is not None
         )
+        self._update_restore_button()
 
         self._convert_button.setEnabled(
             self._can_start_conversion(error)
@@ -1129,6 +1141,47 @@ class ConvertPage(WorkspacePage):
             "Hide advanced options" if visible else "Show advanced options"
         )
         self._update_capability_visibility()
+        self._update_restore_button()
+
+    def _can_restore_recommended_settings(self) -> bool:
+        return (
+            not self.is_busy
+            and not self.is_inspecting
+            and not self._applying_capabilities
+            and self._input_path is not None
+            and self.media_ready
+            and self.capabilities_ready
+            and self._container_combo.currentIndex() >= 0
+        )
+
+    def _update_restore_button(self) -> None:
+        can_restore = self._can_restore_recommended_settings()
+        self._restore_options_button.setEnabled(can_restore)
+        self._restore_options_button.setVisible(
+            self._advanced_button.isChecked()
+            or (can_restore and not self._configuration_status.isHidden())
+        )
+
+    def restore_recommended_settings(self) -> None:
+        """Restore the current file's recommended conversion settings without changing paths."""
+        if not self._can_restore_recommended_settings():
+            return
+
+        # Reset hidden parameters as well as modes. The source/default logic
+        # then applies the same format-aware recommendations as a new probe,
+        # including exclusions required by the current output format.
+        self._applying_capabilities = True
+        try:
+            self._reset_source_configuration()
+            self._apply_source_defaults()
+            with QSignalBlocker(self._preserve_metadata):
+                self._preserve_metadata.setChecked(True)
+        finally:
+            self._applying_capabilities = False
+
+        if self._conversion_result is None:
+            self._clear_message()
+        self._on_configuration_changed()
 
     def _update_capability_visibility(self) -> None:
         self._capability_section.setVisible(
@@ -2334,6 +2387,15 @@ class ConvertPage(WorkspacePage):
             self.build_request()
 
         except ValidationError as error:
+            profile = self.compatibility_profile
+            if self._media_info is not None and profile is not None and not any(
+                streams and supports_stream(profile, codec_type)
+                for codec_type, _, streams in self._stream_categories()
+            ):
+                return (
+                    "The selected format cannot retain any tracks in this file. "
+                    "Choose another output format or input file."
+                )
             return str(error)
 
         return None

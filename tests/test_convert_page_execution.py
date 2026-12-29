@@ -485,6 +485,7 @@ def test_configuration_locked_during_conversion(
         page._container_combo,
         page._output_browse_button,
         page._reset_output_button,
+        page._restore_options_button,
         page._video_panel,
         page._audio_panel,
         page._subtitle_panel,
@@ -2483,3 +2484,33 @@ def test_disposal_is_marked_complete(execution):
     page.dispose()
 
     assert page._disposed
+
+
+def test_restore_does_not_change_active_conversion(execution, input_path):
+    page, manager, _ = execution
+    page.select_file(input_path)
+    page._video_panel.set_mode(StreamMode.ENCODE)
+    page._video_panel._width.setValue(1280)
+    page._advanced_button.click()
+    page.start_conversion()
+    assert page.is_converting
+    before = page._configuration_snapshot()
+
+    assert not page._restore_options_button.isEnabled()
+    page.restore_recommended_settings()
+
+    assert page._configuration_snapshot() == before
+    assert page.is_converting
+    assert manager.get(page._active_task_id) is not None
+
+
+def test_restore_of_unchanged_effective_settings_preserves_completed_result(execution, input_path):
+    page, manager, _ = execution
+    task = begin_conversion(page, manager, input_path)
+    result = complete_conversion(page, manager, task)
+    page._advanced_button.click()
+
+    page._restore_options_button.click()
+
+    assert page.conversion_result is result
+    assert not page._result_actions.isHidden()
