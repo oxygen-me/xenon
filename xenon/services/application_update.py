@@ -22,7 +22,7 @@ from packaging.version import InvalidVersion, Version
 from xenon.core.errors import OperationError
 from xenon.tools.https import open_https
 from xenon.metadata import (
-    APPLICATION_ID, APPLICATION_NAME, REPOSITORY_URL,
+    APPLICATION_ID, APPLICATION_NAME, RELEASE_ASSET_PREFIX, REPOSITORY_URL,
     UPDATE_RELEASE_PUBLIC_KEY, UPDATE_SIGNER_SHA256, VERSION,
 )
 
@@ -73,7 +73,7 @@ def _stable_version(tag):
 
 
 def _asset_name(version):
-    return f"{APPLICATION_NAME}-{version}-win-x64-setup.exe"
+    return f"{RELEASE_ASSET_PREFIX}-{version}-win-x64-setup.exe"
 
 
 def _asset_url(tag, name):

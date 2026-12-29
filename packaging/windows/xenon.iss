@@ -1,3 +1,6 @@
+#ifndef AppDisplayName
+  #error "AppDisplayName is required; use build_windows.py."
+#endif
 ; Compile with packaging/windows/build_windows.py installer.
 #ifndef AppVersion
   #error "AppVersion is required; use build_windows.py."
@@ -14,7 +17,7 @@
 
 [Setup]
 AppId=me.oxygen.xenon-122
-AppName=xenon-122
+AppName={#AppDisplayName}
 AppVersion={#AppVersion}
 AppPublisher=oxygen-me
 AppPublisherURL=https://github.com/oxygen-me/xenon-122
@@ -49,11 +52,12 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+; Keep existing shortcut paths until the tested executable/shortcut migration.
 Name: "{autoprograms}\xenon-122"; Filename: "{app}\xenon-122.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\xenon-122"; Filename: "{app}\xenon-122.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\xenon-122.exe"; Description: "Launch Xenon"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent unchecked runasoriginaluser
+Filename: "{app}\xenon-122.exe"; Description: "Launch {#AppDisplayName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent unchecked runasoriginaluser
 
 [Registry]
 ; Advertise both handlers to Windows Default Apps without setting the shared
@@ -66,7 +70,7 @@ Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet"; ValueType: str
 Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\xenon-122.exe"",0"
 Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\xenon-122.exe"" --open ""%1"""
-Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "xenon-122"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppDisplayName}"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Xenon media and torrent manager"
 Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities\FileAssociations"; ValueType: string; ValueName: ".torrent"; ValueData: "me.oxygen.Xenon122.Torrent"
 Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities\URLAssociations"; ValueType: string; ValueName: "magnet"; ValueData: "me.oxygen.Xenon122.Magnet"

@@ -34,7 +34,9 @@ def make_metadata(root, version, app_id=build.APP_ID):
     directory = root / "xenon"
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "metadata.py").write_text(
-        f"APPLICATION_NAME = {build.NAME!r}\n"
+        f"APPLICATION_NAME = {build.DISPLAY_NAME!r}\n"
+        f"EXECUTABLE_NAME = {build.NAME!r}\n"
+        f"RELEASE_ASSET_PREFIX = {build.NAME!r}\n"
         f"APPLICATION_ID = {app_id!r}\n"
         f"VERSION = {version!r}\n",
         encoding="utf-8",
@@ -74,6 +76,15 @@ class TestWindowsBuild(unittest.TestCase):
         make_metadata(self.root, "0.1.0", "other-app")
         with self.assertRaises(build.BuildError):
             build.release_info(self.root)
+
+    def test_deployment_identity_cannot_follow_display_name(self):
+        make_metadata(self.root, "0.1.0")
+        metadata = self.root / "xenon" / "metadata.py"
+        original = metadata.read_text()
+        for field in ("EXECUTABLE_NAME", "RELEASE_ASSET_PREFIX"):
+            with self.subTest(field=field), self.assertRaises(build.BuildError):
+                metadata.write_text(original + f"\n{field} = 'Xenon'\n")
+                build.release_info(self.root)
 
     def test_verify_complete_bundle(self):
         bundle = make_bundle(self.root / "bundle")
@@ -117,6 +128,7 @@ class TestWindowsBuild(unittest.TestCase):
         manifest = {
             "version": "0.1.0",
             "app_id": build.APP_ID,
+            "display_name": build.DISPLAY_NAME,
             "architecture": "win-x64",
             "sha256": build.bundle_hashes(bundle),
         }
@@ -128,6 +140,19 @@ class TestWindowsBuild(unittest.TestCase):
     def test_verified_bundle(self):
         bundle = self.create_manifest()
         self.assertEqual(build.verified_bundle(self.output, "0.1.0"), bundle)
+
+    def test_legacy_bundle_without_current_brand_requires_rebuild(self):
+        self.create_manifest()
+        path = self.output / "bundle-manifest.json"
+        record = json.loads(path.read_text())
+        for old in (None, "xenon-122"):
+            with self.subTest(old=old), self.assertRaisesRegex(build.BuildError, "display name"):
+                if old is None:
+                    record.pop("display_name", None)
+                else:
+                    record["display_name"] = old
+                path.write_text(json.dumps(record))
+                build.verified_bundle(self.output, "0.1.0")
 
     def test_version_mismatch(self):
         self.create_manifest()
@@ -216,6 +241,7 @@ class TestWindowsBuild(unittest.TestCase):
 
         def fake_run(command, **kwargs):
             self.assertEqual(command[0], str(compiler))
+            self.assertIn("--define=AppDisplayName=Xenon", command)
             self.assertIn("--define=AppVersion=0.1.0", command)
             self.assertIn("--define=FileVersion=0.1.0.0", command)
             self.assertIn("--define=BundleDir=" + str(bundle), command)

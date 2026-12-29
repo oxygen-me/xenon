@@ -126,6 +126,13 @@ class TestApplicationUpdate(unittest.TestCase):
                 update.download_update(self.context, self.root, self.signed_release())
 
 
+    def test_public_brand_does_not_change_legacy_release_name(self):
+        self.assertEqual(update.APPLICATION_NAME, "Xenon")
+        self.assertEqual(update._asset_name("1.0.0"), "xenon-122-1.0.0-win-x64-setup.exe")
+        self.assertEqual(update.APPLICATION_ID, "me.oxygen.xenon-122")
+        with patch.object(update, "APPLICATION_NAME", "Different display name"):
+            self.assertEqual(update._asset_name("1.0.0"), "xenon-122-1.0.0-win-x64-setup.exe")
+
     def test_newer_version(self):
         self.assertEqual(self.release, update.Release("99.1.2", NAME, URL, len(CONTENT), DIGEST))
 
@@ -339,4 +346,5 @@ class TestApplicationUpdate(unittest.TestCase):
         self.assertIn("PrivilegesRequired=admin", text)
         self.assertIn(r"DefaultDirName={autopf}\xenon-122", text)
         self.assertIn("AppId=me.oxygen.xenon-122", text)
+        self.assertIn("AppName={#AppDisplayName}", text)
         self.assertIn("runasoriginaluser", text)

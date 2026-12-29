@@ -1,4 +1,5 @@
 """Pure protocol/argument validation; no Qt or torrent session required."""
+import hashlib
 import os
 from pathlib import Path
 import tempfile
@@ -77,6 +78,9 @@ class TestLaunchRequest(unittest.TestCase):
             self.assertEqual(server_name(root), server_name(root / "."))
             self.assertNotEqual(server_name(root / "a"), server_name(root / "b"))
             self.assertLess(len(server_name(root)), 80)
+            identity = os.path.normcase(str(root.resolve()))
+            digest = hashlib.sha256(os.fsencode(identity)).hexdigest()[:32]
+            self.assertEqual(server_name(root), f"xenon-122-launch-{digest}")
 
     @unittest.skipUnless(os.name == "nt", "Windows path validation")
     def test_windows_file_normalization_and_unicode_roundtrip(self):

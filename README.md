@@ -1,91 +1,43 @@
-# xenon-122
+# Xenon
 
-**a local-first media utility toolbox.**
+A local-first media utility toolbox for Windows.
 
-xenon-122 is an open-source, windows-only desktop application written in python.
+Xenon brings media inspection, conversion, downloading, torrent management and a local media library into one desktop application.
 
-it brings together media downloading, conversion, analysis, and file manipulation in one place. it includes both a graphical interface and a command-line interface, which share the same underlying engine.
+## Features
 
+- **Inspect:** examine local media and remote media metadata, streams and formats.
+- **Convert:** configure audio, video and subtitle streams and convert supported formats using FFmpeg.
+- **Download:** retrieve authorized media from supported sources using yt-dlp.
+- **Torrents:** import user-provided torrent files and magnet links, choose files, and manage transfers.
+- **Library:** scan, index, search and filter local media.
+- **Tasks:** monitor activity, progress, errors and cancellation.
+- **Settings:** configure paths, install or update managed FFmpeg/FFprobe and yt-dlp, and check for authenticated application updates.
 
+## Installation
 
-### features
+Download the latest Windows x64 installer from [GitHub Releases](https://github.com/oxygen-me/xenon-122/releases/latest).
+The installer is machine-wide and Windows requests administrator approval; the application normally runs without elevation.
 
-* **downloader** — retrieve media from supported online sources using yt-dlp.
-* **torrent support**— handle user-provided torrent files through libtorrent.
-* **converter** — convert between common audio, video, and image formats.
-* **analyzer** — inspect media properties, codecs, streams, metadata, and technical info.
-* **image tools**— resize, crop, compress, and convert images.
-* **audio tools**— inspect, convert, extract, and manipulate audio.
-* **video tools** — inspect, convert, trim, merge, and extract media.
-* **media viewer**— preview images and play audio and video directly within the application.
+Supported release baseline: Windows 10 or newer (x64). Python is required for development, not for the packaged application.
 
-additional lightweight editing functionality is planned.
+The product name is Xenon; the repository, executable, release filenames and legacy data/installer identifiers still use `xenon-122` for compatibility with published releases.
 
+## Development
 
+Xenon uses Python 3.13, PySide6, FFmpeg, FFprobe, yt-dlp and libtorrent. Install dev and release dependencies in a virtual environment:
 
-### interfaces
+```powershell
+python -m pip install -e ".[dev,release]"
+python -m pytest
+python -m xenon
+```
 
-xenon-122 provides two interfaces:
+The application is GUI-first; a complete CLI has not been implemented. See [Windows packaging](packaging/windows/README.md) for build and release instructions.
 
-- **desktop gui** — a modern dark-theme interface built with pyside6
-- **cli** — a command line interface with colored output, progress indicators, and batch operations
+The 1.0 restructuring is tracked on the development branch. See [architecture](docs/architecture-1.0.md) and [module migration inventory](docs/module-migration-1.0.md) on that branch. The published 0.1.x line remains alpha software.
 
-both interfaces use the same python backend.
+## License
 
-
-
-### technology
-
-| component            | technology  |
-| -------------------- | ----------- |
-| language             | python 3.13 |
-| gui                  | pyside6     |
-| media processing     | ffmpeg      |
-| media inspection     | ffprobe     |
-| media downloading    | yt-dlp      |
-| torrent engine       | libtorrent  |
-| image processing     | pillow      |
-| audio metadata       | mutagen     |
-| cli formatting       | rich        |
-| executable packaging | pyinstaller |
-
-
-
-### requirements
-
-- windows 10 or newer
-- 64-bit python 3.13
-- ffmpeg and ffprobe
-- compatible libtorrent distribution
-
-additional dependencies are managed through the project's requirements files.
-
-
-
-### installation
-
-installation instructions will be added once the initial development build is available.
-
-
-
-### development
-
-xenon-122 is developed in python with a modular architecture.
-
-the graphical interface and command-line interface are kept separate from the underlying processing logic. this allows functionality to be shared without duplicating implementation.
-
-
-
-### licensing
-
-xenon-122 is distributed under the gnu general public license v3.0.
-
-third-party dependencies and bundled executables retain their respective licenses and redistribution requirements. see `LICENSE.md` and `third-party-notices.md` for additional information.
-
-
-
-### project status
-
-**currently in initial development.**
-
-everything, yes, *everything* is subject to change.
+Xenon is distributed under the [GNU GPL v3](LICENSE.md).
+Third-party dependencies retain their own licenses; see [third-party notices](licenses/THIRD_PARTY_NOTICES.md).

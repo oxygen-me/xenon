@@ -70,6 +70,12 @@ dist/windows/<version>/installer/xenon-122-<version>-win-x64-setup.exe
 ```
 
 The default install is machine-wide under Program Files\xenon-122.
+The public display name is Xenon, supplied to the installer from
+`xenon/metadata.py`. The existing application ID, executable, install
+directory, shortcut paths, registered application identifiers, data directory
+and release asset names remain unchanged for upgrade compatibility. Do not
+rename these deployment identifiers until the dedicated upgrade migration is
+tested.
 Windows requests administrator approval; Xenon itself runs normally without
 elevation. **Before moving from a development per-user installer to this
 machine-wide version, uninstall the old per-user application using Windows
@@ -80,7 +86,7 @@ Uninstall removes installed application files and shortcuts, not the
 application data, downloads, library, or managed dependencies.
 
 The installer advertises .torrent and magnet handlers in Windows Settings.
-It does not take over existing defaults or edit UserChoice. Select xenon-122
+It does not take over existing defaults or edit UserChoice. Select Xenon
 under Settings > Apps > Default apps (or use Open with for .torrent files).
 Uninstall removes only Xenon's advertised handlers, not other applications'
 associations. A clean-machine test is required to confirm the protocol appears
@@ -111,7 +117,8 @@ python packaging/windows/build_windows.py installer --output dist/windows/retry
 
 Installer compilation rechecks the bundle manifest and file hashes. If the
 bundle changed after building, create a new bundle rather than packaging
-modified or stale output.
+modified or stale output. Bundles produced before the public branding change
+must be rebuilt, because the bundle manifest now records the display name.
 
 Before public distribution, complete the applicable release checklist, including
 third-party notices and source availability, clean-machine installation,

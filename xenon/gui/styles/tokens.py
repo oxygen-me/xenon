@@ -1,4 +1,4 @@
-"""Shared visual design tokens for xenon-122."""
+"""Shared visual design tokens for Xenon."""
 
 from typing import Final
 

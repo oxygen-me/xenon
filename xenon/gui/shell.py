@@ -1,4 +1,4 @@
-"""Root xenon-122 application window."""
+"""Root Xenon application window."""
 
 from collections import deque
 from pathlib import Path

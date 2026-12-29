@@ -8,6 +8,7 @@ from pathlib import Path
 from xenon.core.errors import ValidationError
 from xenon.core.local_paths import validate_local_path
 from xenon.core.torrent_validation import validate_magnet_uri
+from xenon.metadata import EXECUTABLE_NAME, LAUNCH_SERVER_NAMESPACE
 
 
 MAX_FRAME = 32768
@@ -54,7 +55,7 @@ def parse_launch_arguments(arguments):
         return LaunchRequest(_source(arguments[1], allow_relative=True))
     if len(arguments) == 1 and not arguments[0].startswith("-"):
         return LaunchRequest(_source(arguments[0], allow_relative=True))
-    raise ValidationError("Usage: xenon-122 [--open] <.torrent file or magnet URI>.")
+    raise ValidationError(f"Usage: {EXECUTABLE_NAME} [--open] <.torrent file or magnet URI>.")
 
 
 def encode_request(request):
@@ -105,4 +106,4 @@ def server_name(data_directory):
     # A different per-user data directory means a different single instance.
     identity = os.path.normcase(str(Path(data_directory).resolve()))
     digest = hashlib.sha256(os.fsencode(identity)).hexdigest()[:32]
-    return f"xenon-122-launch-{digest}"
+    return f"{LAUNCH_SERVER_NAMESPACE}-{digest}"

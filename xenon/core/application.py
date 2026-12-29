@@ -1,12 +1,11 @@
-"""xenon-122 application composition and lifecycle."""
+"""Xenon application composition and lifecycle."""
 
-from pathlib import Path
 import logging
 
-from platformdirs import user_data_dir
 from PySide6.QtCore import QCoreApplication, QLockFile
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from xenon.application.paths import user_data_directory
 from xenon.core.errors import ConfigurationError, OperationError, ValidationError
 from xenon.core.launch_request import parse_launch_arguments
 from xenon.core.local_launch import LocalLaunchServer, forward_launch
@@ -32,6 +31,7 @@ from xenon.gui.shell import Shell
 from xenon.gui.styles.stylesheet import apply_styles
 from xenon.metadata import (
     APPLICATION_NAME,
+    EXECUTABLE_NAME,
     ORGANIZATION_NAME,
     VERSION,
 )
@@ -54,7 +54,7 @@ from xenon.tools.ytdlp_locator import YtDlpLocator
 class XenonApplication:
     def __init__(self, argv: list[str]) -> None:
         # Association input is data, never Qt command-line configuration.
-        self.qt_app = QApplication(argv[:1] or [APPLICATION_NAME])
+        self.qt_app = QApplication(argv[:1] or [EXECUTABLE_NAME])
         self._configure_metadata()
         self._startup_error = None
         self._forward_only = False
@@ -66,12 +66,7 @@ class XenonApplication:
 
         apply_styles(self.qt_app)
 
-        self.data_directory = Path(
-            user_data_dir(
-                APPLICATION_NAME,
-                ORGANIZATION_NAME,
-            )
-        )
+        self.data_directory = user_data_directory()
 
         # Exclude a second instance before changing any managed executables.
         try:
@@ -263,6 +258,8 @@ class XenonApplication:
     
     @staticmethod
     def _configure_metadata() -> None:
-        QCoreApplication.setApplicationName(APPLICATION_NAME)
+        # Qt's technical application name remains stable for platform paths.
+        QCoreApplication.setApplicationName(EXECUTABLE_NAME)
+        QApplication.setApplicationDisplayName(APPLICATION_NAME)
         QCoreApplication.setApplicationVersion(VERSION)
         QCoreApplication.setOrganizationName(ORGANIZATION_NAME)
