@@ -7,6 +7,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 SCRIPT = Path(__file__).resolve().parents[1] / "packaging" / "windows" / "build_windows.py"
 SPEC = importlib.util.spec_from_file_location("xenon_release_build", SCRIPT)
 build = importlib.util.module_from_spec(SPEC)
@@ -20,10 +23,72 @@ class TestReleaseFinalization(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.output = Path(temporary.name)
+        # The test runner may put its temp directory inside the checkout.
+        # Model a separate repository to exercise the private-key path guard.
+        root_patch = patch.object(build, "ROOT", self.output / "repository")
+        root_patch.start()
+        self.addCleanup(root_patch.stop)
         self.version = "1.0.0"
         self.installer = self.output / "installer" / "xenon-122-1.0.0-win-x64-setup.exe"
         self.installer.parent.mkdir()
         self.installer.write_bytes(b"synthetic installer")
+        self.original_signer_pin = build.update_signer_pin
+        for name in ("update_signer_pin", "update_release_key"):
+            patcher = patch.object(build, name, return_value="")
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_keyed_release_signs_exact_manifest_bytes(self):
+        key = Ed25519PrivateKey.generate()
+        public_key = build._public_key_hex(key)
+        key_path = self.output / "key.pem"
+        key_path.write_bytes(key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.BestAvailableEncryption(b"test passphrase"),
+        ))
+        with patch.object(build, "update_release_key", return_value=public_key), \
+                patch.object(build, "getpass", return_value="test passphrase"), \
+                patch.object(build, "verified_bundle") as bundle, \
+                patch.object(build, "verify_release_publisher") as verifier:
+            build.finalize_release(self.output, self.version, key_file=key_path)
+            bundle.assert_called_once_with(self.output, self.version)
+            verifier.assert_not_called()
+        raw = (self.output / "release-manifest.json").read_bytes()
+        signature = (self.output / "release-manifest.sig").read_bytes()
+        key.public_key().verify(signature, raw)
+        self.assertEqual(len(signature), 64)
+        record = json.loads(raw)
+        self.assertEqual(record["distribution"], "authenticated")
+        self.assertEqual(record["release_public_key"], public_key)
+        self.assertEqual(record["asset"]["sha256"], hashlib.sha256(self.installer.read_bytes()).hexdigest())
+        with patch.object(build, "getpass", return_value="test passphrase"):
+            with self.assertRaisesRegex(build.BuildError, "does not match"):
+                build.load_update_key(key_path, "a" * 64)
+
+    def test_keyed_release_cannot_be_finalized_as_manual(self):
+        with patch.object(build, "update_release_key", return_value="a" * 64):
+            with self.assertRaisesRegex(build.BuildError, "finalize-keyed-release"):
+                build.finalize_release(self.output, self.version, manual=True)
+
+    def test_key_change_requires_new_bundle(self):
+        record = {"version": self.version, "app_id": build.APP_ID,
+                  "architecture": "win-x64", "update_release_public_key": "a" * 64}
+        (self.output / "bundle-manifest.json").write_text(json.dumps(record))
+        with patch.object(build, "update_release_key", return_value="b" * 64):
+            with self.assertRaisesRegex(build.BuildError, "Release public key changed"):
+                build.verified_bundle(self.output, self.version)
+
+    def test_key_generation_and_no_overwrite(self):
+        key_path = self.output / "generated.pem"
+        with patch.object(build, "getpass", return_value="test passphrase"), \
+                patch("builtins.print"):
+            build.generate_update_key(key_path)
+            raw = key_path.read_bytes()
+            self.assertIn(b"ENCRYPTED PRIVATE KEY", raw)
+            with self.assertRaisesRegex(build.BuildError, "already exists"):
+                build.generate_update_key(key_path)
+            self.assertEqual(key_path.read_bytes(), raw)
+
 
     def test_pin_required(self):
         with patch.object(build, "update_signer_pin", return_value=""):
@@ -114,7 +179,7 @@ class TestReleaseFinalization(unittest.TestCase):
         path = root / "xenon" / "metadata.py"
         path.write_text('UPDATE_SIGNER_SHA256 = "not-a-pin"\n', encoding="utf-8")
         with self.assertRaises(build.BuildError):
-            build.update_signer_pin(root)
+            self.original_signer_pin(root)
 
     def test_prerelease_cannot_be_finalized_for_updater(self):
         with self.assertRaisesRegex(build.BuildError, "stable numeric"):

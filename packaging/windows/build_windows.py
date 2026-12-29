@@ -5,6 +5,7 @@ The build does not install external media tools. The compiled installer
 advertises optional Windows file and protocol handlers.
 """
 import argparse
+from getpass import getpass
 import hashlib
 import json
 import os
@@ -18,6 +19,9 @@ import sys
 from importlib.metadata import PackageNotFoundError, version as distribution_version
 from pathlib import Path
 
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging.version import InvalidVersion, Version
 
 
@@ -51,6 +55,63 @@ def update_signer_pin(root=ROOT):
     if not isinstance(pin, str) or (pin and not re.fullmatch(r"[0-9a-f]{64}", pin)):
         raise BuildError("UPDATE_SIGNER_SHA256 must be empty or a lowercase SHA-256 certificate fingerprint.")
     return pin
+
+
+def update_release_key(root=ROOT):
+    metadata = runpy.run_path(str(root / "xenon" / "metadata.py"))
+    key = metadata.get("UPDATE_RELEASE_PUBLIC_KEY", "")
+    if not isinstance(key, str) or (key and not re.fullmatch(r"[0-9a-f]{64}", key)):
+        raise BuildError("UPDATE_RELEASE_PUBLIC_KEY must be empty or a lowercase 32-byte Ed25519 public key in hex.")
+    return key
+
+
+def _private_key_path(path):
+    if path is None:
+        raise BuildError("Specify --key-file with a path outside the repository.")
+    path = path.expanduser().resolve()
+    if path.is_relative_to(ROOT.resolve()):
+        raise BuildError("Keep the private update key outside the repository.")
+    return path
+
+
+def _public_key_hex(key):
+    return key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    ).hex()
+
+
+def generate_update_key(path):
+    path = _private_key_path(path)
+    if path.exists():
+        raise BuildError("Private key already exists; it will not be overwritten.")
+    password = getpass("Encrypt private key with passphrase: ")
+    if not password or password != getpass("Confirm passphrase: "):
+        raise BuildError("Passphrases must be nonempty and match.")
+    key = Ed25519PrivateKey.generate()
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                           serialization.BestAvailableEncryption(password.encode("utf-8")))
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "wb") as stream:
+        stream.write(pem)
+    print(f"Encrypted private key: {path}")
+    print(f'UPDATE_RELEASE_PUBLIC_KEY = "{_public_key_hex(key)}"')
+    print("Put only the public key in xenon/metadata.py. Back up the encrypted key privately.")
+
+
+def load_update_key(path, expected):
+    path = _private_key_path(path)
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(65537)
+        if len(raw) > 65536:
+            raise ValueError("Key file too large.")
+        password = getpass("Private update key passphrase: ").encode("utf-8")
+        key = serialization.load_pem_private_key(raw, password=password)
+    except (OSError, ValueError, TypeError, UnsupportedAlgorithm) as error:
+        raise BuildError("Unable to load encrypted update private key.") from error
+    if not isinstance(key, Ed25519PrivateKey) or _public_key_hex(key) != expected:
+        raise BuildError("Private update key does not match the embedded public key.")
+    return key
 
 
 def require_windows_x64():
@@ -115,6 +176,9 @@ def build_bundle(output, version):
         raise BuildError("Bundle output already exists. Use --output for a new build.")
     tool_version = pyinstaller_version()
     signer_pin = update_signer_pin()
+    release_key = update_release_key()
+    if signer_pin and release_key:
+        raise BuildError("Configure exactly one update trust mode.")
     output.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
@@ -126,8 +190,8 @@ def build_bundle(output, version):
         cwd=ROOT,
         check=True,
     )
-    if update_signer_pin() != signer_pin:
-        raise BuildError("Publisher pin changed during the build.")
+    if update_signer_pin() != signer_pin or update_release_key() != release_key:
+        raise BuildError("Publisher pin or release key changed during the build.")
     finalize_bundle(output, version, tool_version=tool_version)
 
 
@@ -147,6 +211,7 @@ def finalize_bundle(output, version, *, tool_version=None):
         "app_id": APP_ID,
         "architecture": "win-x64",
         "update_signer_sha256": update_signer_pin(),
+        "update_release_public_key": update_release_key(),
         "python": platform.python_version(),
         "pyinstaller": tool_version if tool_version is not None else pyinstaller_version(),
         "sha256": bundle_hashes(bundle),
@@ -172,6 +237,8 @@ def verified_bundle(output, version):
         raise BuildError("Bundle identity/version does not match the current application.")
     if record.get("update_signer_sha256", "") != update_signer_pin():
         raise BuildError("Publisher pin changed after the bundle was built. Create a new bundle.")
+    if record.get("update_release_public_key", "") != update_release_key():
+        raise BuildError("Release public key changed after the bundle was built. Create a new bundle.")
     verify_bundle(bundle)
     if record.get("sha256") != bundle_hashes(bundle):
         raise BuildError("Bundle files changed since the build. Create a new bundle.")
@@ -240,24 +307,29 @@ def verify_release_publisher(installer, version):
         sys.path.pop(0)
 
 
-def finalize_release(output, version, *, manual=False):
-    """Finalize a signed update or an explicitly manual-distribution installer.
-
-    Manual mode records integrity only; it does not authenticate a publisher
-    and cannot enable in-app installation. The signed path is unchanged.
-    """
+def finalize_release(output, version, *, manual=False, key_file=None):
+    """Finalize a release using Authenticode, a signed manifest, or manual distribution."""
     if not re.fullmatch(r"(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*)){1,3}", version):
         raise BuildError("Only stable numeric releases can be finalized for the updater.")
     pin = update_signer_pin()
+    release_key = update_release_key()
+    key = None
+    if key_file is not None:
+        if manual or pin or not release_key:
+            raise BuildError("Manifest signing requires an embedded release public key and an empty certificate pin.")
+        key = load_update_key(key_file, release_key)
+    elif release_key:
+        raise BuildError("This build has a release public key. Use finalize-keyed-release with --key-file.")
     if manual and pin:
         raise BuildError("Manual release requires an empty publisher certificate pin. Use finalize-release for a signed build.")
-    if not manual and not pin:
+    if not manual and not pin and key is None:
         raise BuildError("No trusted publisher certificate is configured. Use finalize-manual-release for manual distribution.")
     verified_bundle(output, version)
     installer = output / "installer" / f"{NAME}-{version}-win-x64-setup.exe"
     manifest = output / "release-manifest.json"
-    if manifest.exists():
-        raise BuildError("Release manifest already exists. It will not be overwritten.")
+    signature_path = output / "release-manifest.sig"
+    if manifest.exists() or signature_path.exists():
+        raise BuildError("Release manifest or signature already exists. It will not be overwritten.")
     if installer.is_symlink() or installer.is_junction() or not installer.is_file():
         raise BuildError("Missing regular installer file.")
     size = installer.stat().st_size
@@ -265,7 +337,7 @@ def finalize_release(output, version, *, manual=False):
         raise BuildError("Installer size is outside the updater limit.")
     with installer.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    if not manual:
+    if not manual and key is None:
         verify_release_publisher(installer, version)
     with installer.open("rb") as stream:
         checked_digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -283,13 +355,35 @@ def finalize_release(output, version, *, manual=False):
     if manual:
         record["distribution"] = "manual"
         record["publisher_signature_verified"] = False
-    with manifest.open("x", encoding="utf-8") as stream:
-        json.dump(record, stream, indent=2)
-        stream.write("\n")
+    if key is not None:
+        record["distribution"] = "authenticated"
+        record["publisher_signature_verified"] = False
+        record["release_public_key"] = release_key
+        raw = (json.dumps(record, indent=2) + "\n").encode("utf-8")
+        signature = key.sign(raw)
+        key.public_key().verify(signature, raw)
+        created = []
+        try:
+            with manifest.open("xb") as stream:
+                created.append(manifest)
+                stream.write(raw)
+            with signature_path.open("xb") as stream:
+                created.append(signature_path)
+                stream.write(signature)
+        except OSError:
+            for path in reversed(created):
+                path.unlink(missing_ok=True)
+            raise
+        print(f"Authenticated unsigned installer: {installer}")
+        print(f"Detached release signature: {signature_path}")
+    else:
+        with manifest.open("x", encoding="utf-8") as stream:
+            json.dump(record, stream, indent=2)
+            stream.write("\n")
     if manual:
         print(f"Manual release asset (checksum only): {installer}")
         print("Publisher signature was not verified. In-app installation remains disabled.")
-    else:
+    elif key is None:
         print(f"Verified release asset: {installer}")
     print(f"Release manifest: {manifest}")
     print("Publish only after completing the Windows release checklist.")
@@ -297,11 +391,19 @@ def finalize_release(output, version, *, manual=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("bundle", "finalize-bundle", "installer", "finalize-release", "finalize-manual-release"))
+    parser.add_argument("stage", choices=("bundle", "finalize-bundle", "installer", "finalize-release", "finalize-manual-release", "generate-update-key", "finalize-keyed-release"))
     parser.add_argument("--output", type=Path, help="Override dist/windows/<version>")
     parser.add_argument("--iscc", type=Path, help="Path to ISCC.exe for the installer stage")
+    parser.add_argument("--key-file", type=Path, help="Encrypted private update key outside the repository")
     args = parser.parse_args(argv)
     try:
+        if args.stage == "generate-update-key":
+            generate_update_key(args.key_file)
+            return 0
+        if args.stage == "finalize-keyed-release" and args.key_file is None:
+            raise BuildError("finalize-keyed-release requires --key-file.")
+        if args.key_file is not None and args.stage != "finalize-keyed-release":
+            raise BuildError("--key-file is only for update key generation and authenticated release finalization.")
         require_windows_x64()
         version, file_version = release_info()
         output = (args.output or ROOT / "dist" / "windows" / version).resolve()
@@ -313,6 +415,8 @@ def main(argv=None):
             build_installer(output, version, file_version, args.iscc)
         elif args.stage == "finalize-manual-release":
             finalize_release(output, version, manual=True)
+        elif args.stage == "finalize-keyed-release":
+            finalize_release(output, version, key_file=args.key_file)
         else:
             finalize_release(output, version)
     except (BuildError, OSError, subprocess.CalledProcessError) as error:

@@ -116,7 +116,7 @@ modified or stale output.
 Before public distribution, complete the applicable release checklist, including
 third-party notices and source availability, clean-machine installation,
 upgrade/uninstall behavior, accessibility, and file associations. Signing is
-optional for manual releases but mandatory for in-app installer execution.
+optional for manual releases; in-app installer execution requires release authentication.
 
 ## Application update releases
 
@@ -128,24 +128,65 @@ test a fresh bundle and installer, and create a matching stable release tag
 digest and size. The application compares versions, so older releases and
 prereleases are not installed.
 
-Unsigned/manual-distribution installers are supported. The in-app download/install buttons
-are intentionally disabled while UPDATE_SIGNER_SHA256 is empty (or while
-running from Python source). Checking and opening the official release page
-still work. A matching download checksum alone is not publisher authentication.
+Windows Authenticode is optional: the application supports either a pinned
+Ed25519 release public key or a pinned Authenticode certificate. Both pins
+must not be configured at once. With neither pin, or when running from Python
+source, in-app installation is disabled; checking and opening the official
+release page still work.
 
-For production updates, sign each installer using an Authenticode signing
-identity trusted by Windows. Before building the initial trusted client,
-set UPDATE_SIGNER_SHA256 in metadata.py to the lowercase 64-hex SHA-256 of
-the signing certificate's DER bytes, obtained from the independently verified
-certificate. Do not copy this pin from a downloaded release. A trusted
-certificate replacement requires a separately trusted client update.
+### Authenticated unsigned releases (recommended for this project)
 
-The updater checks the download size and digest, then Windows Authenticode
-trust, the pinned certificate, and signed Windows file version. Install is
-explicit and uses normal application shutdown before opening the installer
-through the Windows shell. There is no silent installation or elevation
-bypass. Reopening Xenon is offered by Inno Setup or via Start menu; cancelling
-the UAC prompt leaves the old installation intact.
+Use an encrypted Ed25519 key to authenticate a release without purchasing a
+Windows code-signing certificate. This authenticates the installer bytes to
+Xenon, not to Windows or SmartScreen. UAC and any OS warnings still apply.
+
+One-time setup, in the development environment:
+
+```powershell
+python -m pip install -e ".[dev,release]"
+python packaging/windows/build_windows.py generate-update-key --key-file "$HOME\xenon-update-key.pem"
+```
+
+Use a strong passphrase. Keep the encrypted private key outside the repository,
+back it up privately, and never upload or commit it. Copy only the printed
+`UPDATE_RELEASE_PUBLIC_KEY` value into `xenon/metadata.py`; leave
+`UPDATE_SIGNER_SHA256 = ""`. Commit the public key before building.
+Existing v0.1.0 installations must manually upgrade once to this trusted
+client. Preserve the same public key in subsequent releases. Losing the private
+key or replacing it requires a separately trusted client upgrade.
+
+For each subsequent release, set VERSION, build and test the bundle and
+installer as usual, and run:
+
+```powershell
+python packaging/windows/build_windows.py finalize-keyed-release --key-file "$HOME\xenon-update-key.pem"
+```
+
+Attach these three exact files to the matching v-prefixed stable GitHub
+release, along with required notices/source materials:
+
+- `installer/xenon-122-<version>-win-x64-setup.exe`
+- `release-manifest.json`
+- `release-manifest.sig` (raw 64-byte detached signature)
+
+Do not edit the manifest, signature, or installer after finalization. The
+finalizer validates the saved bundle and private/public key match. The client
+verifies the manifest signature using its embedded key, compares the installer
+name, version, size and SHA-256 against official asset metadata, verifies the
+download bytes, and repeats the checks before installation. The installer is
+not Authenticode-signed by this workflow.
+
+### Authenticode-signed releases (optional alternative)
+
+Set UPDATE_SIGNER_SHA256 in metadata.py to the lowercase 64-hex SHA-256 of
+the independently verified signing certificate's DER bytes before building
+the trusted client. Leave UPDATE_RELEASE_PUBLIC_KEY empty. The updater verifies
+Windows Authenticode trust, the pinned certificate, and signed file version.
+A certificate replacement requires a separately trusted client update.
+
+Both methods use explicit installation and normal application shutdown before
+opening the installer via the Windows shell. There is no silent installation
+or elevation bypass.
 
 Staging uses unique directories under the current user's Xenon data
 directory / updates. Failed/incomplete downloads are removed. Completed
@@ -153,14 +194,15 @@ installers remain available for troubleshooting and may be removed after
 closing Xenon and the installer. There is no automatic fallback/rollback of
 a partially failed Windows installation.
 
-Test with a separate signed release and clean Windows account before enabling
+Test with a separate authenticated release and clean Windows account before enabling
 production update delivery. Verify a rejected signature, cancelled update,
 successful version upgrade, normal privileges after relaunch, and preservation
 of settings, library, torrent state, and managed dependencies.
 
 ## Finalize an unsigned manual release
 
-For the initial public alpha, leave `UPDATE_SIGNER_SHA256 = ""` in
+For manual-only distribution, leave both `UPDATE_SIGNER_SHA256 = ""` and
+`UPDATE_RELEASE_PUBLIC_KEY = ""` in
 `xenon/metadata.py`. Build and test the installer normally. Run:
 
 ```powershell
@@ -171,7 +213,7 @@ Use the same `--output` as the bundle and installer stages. The finalizer
 rechecks the bundle and hashes the nonempty installer, then writes
 `release-manifest.json`. It explicitly records manual distribution and that
 publisher signing was not verified. The signed finalizer still refuses a
-missing certificate pin. The manual finalizer refuses any configured pin.
+missing certificate pin. The manual finalizer refuses either configured pin.
 Neither command modifies the installer. A checksum detects differences in
 bytes; it is not a replacement for publisher authentication.
 
@@ -244,5 +286,5 @@ downloaded asset matches the manifest. The updater uses the official release
 asset metadata; it does not trust an unsigned release manifest as a signature.
 
 See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the remaining real-device
-validation and distribution review. Unsigned manual releases are never
+validation and distribution review. Manual-only releases without independent authentication are never
 automatically executable updates; this restriction is intentional.

@@ -1,5 +1,5 @@
-"""Stable Windows application updates; never execute an unsigned release."""
-from dataclasses import dataclass
+"""Stable Windows updates authenticated by a pinned release key or certificate."""
+from dataclasses import dataclass, replace
 import ctypes
 import hashlib
 import json
@@ -15,16 +15,25 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from packaging.version import InvalidVersion, Version
 
 from xenon.core.errors import OperationError
 from xenon.tools.https import open_https
-from xenon.metadata import APPLICATION_NAME, REPOSITORY_URL, UPDATE_SIGNER_SHA256, VERSION
+from xenon.metadata import (
+    APPLICATION_ID, APPLICATION_NAME, REPOSITORY_URL,
+    UPDATE_RELEASE_PUBLIC_KEY, UPDATE_SIGNER_SHA256, VERSION,
+)
 
 
 API_URL = "https://api.github.com/repos/oxygen-me/xenon-122/releases/latest"
 MAX_METADATA = 2 * 1024 * 1024
 MAX_INSTALLER = 1024 * 1024 * 1024
+MAX_RELEASE_MANIFEST = 64 * 1024
+MANIFEST_NAME = "release-manifest.json"
+SIGNATURE_NAME = "release-manifest.sig"
+SIGNATURE_SIZE = 64
 ASSET_HOSTS = frozenset({
     "github.com", "release-assets.githubusercontent.com",
     "objects.githubusercontent.com", "github-releases.githubusercontent.com",
@@ -41,6 +50,8 @@ class Release:
     url: str
     size: int
     digest: str
+    manifest: bytes = b""
+    signature: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -135,6 +146,66 @@ def parse_release(payload, installed=VERSION):
     return Release(str(version), name, url, size, digest[7:])
 
 
+def _key_configured():
+    return isinstance(UPDATE_RELEASE_PUBLIC_KEY, str) and bool(SHA256.fullmatch(UPDATE_RELEASE_PUBLIC_KEY))
+
+
+def _verify_release_manifest(release):
+    """Authenticate the exact manifest bytes using only the embedded public key."""
+    if not _key_configured():
+        raise OperationError("No trusted release key is configured.")
+    if (type(release.manifest) is not bytes or not 0 < len(release.manifest) <= MAX_RELEASE_MANIFEST
+            or type(release.signature) is not bytes or len(release.signature) != SIGNATURE_SIZE):
+        raise OperationError("Missing or invalid signed release manifest.")
+    try:
+        key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(UPDATE_RELEASE_PUBLIC_KEY))
+        key.verify(release.signature, release.manifest)
+    except (InvalidSignature, ValueError) as error:
+        raise OperationError("The release manifest signature is not trusted.") from error
+    try:
+        record = json.loads(release.manifest)
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise OperationError("Invalid signed release manifest.") from error
+    tag = "v" + release.version
+    expected_asset = {"name": release.name, "size": release.size, "sha256": release.digest}
+    if (not isinstance(record, dict) or type(record.get("schema")) is not int
+            or record["schema"] != 1 or record.get("app_id") != APPLICATION_ID
+            or record.get("architecture") != "win-x64" or record.get("version") != release.version
+            or record.get("tag") != tag or record.get("distribution") != "authenticated"
+            or record.get("release_public_key") != UPDATE_RELEASE_PUBLIC_KEY
+            or release.url != _asset_url(tag, release.name)
+            or not isinstance(record.get("asset"), dict)
+            or type(record["asset"].get("size")) is not int
+            or record["asset"] != expected_asset):
+        raise OperationError("Signed release manifest does not match the installer metadata.")
+
+
+def _read_release_asset(context, tag, name, limit):
+    context.raise_if_cancelled()
+    try:
+        with _open(_asset_url(tag, name), ASSET_HOSTS, accept="application/octet-stream") as response:
+            data = response.read(limit + 1)
+    except HTTPError as error:
+        raise OperationError(f"Unable to obtain signed release asset {name} (HTTP {error.code}).") from error
+    if not data or len(data) > limit:
+        raise OperationError(f"Invalid signed release asset: {name}.")
+    context.raise_if_cancelled()
+    return data
+
+
+def _authenticated_release(context, release):
+    if release.url != _asset_url("v" + release.version, release.name):
+        raise OperationError("Authenticated releases require a v-prefixed stable tag.")
+    tag = "v" + release.version
+    release = replace(
+        release,
+        manifest=_read_release_asset(context, tag, MANIFEST_NAME, MAX_RELEASE_MANIFEST),
+        signature=_read_release_asset(context, tag, SIGNATURE_NAME, SIGNATURE_SIZE),
+    )
+    _verify_release_manifest(release)
+    return release
+
+
 def check_for_update(context):
     context.raise_if_cancelled()
     try:
@@ -144,6 +215,8 @@ def check_for_update(context):
             raise OperationError("Release metadata exceeds the size limit.")
         context.raise_if_cancelled()
         result = parse_release(json.loads(raw))
+        if result is not None and _key_configured():
+            result = _authenticated_release(context, result)
     except HTTPError as error:
         if error.code == 404:
             raise OperationError("No published release found, or the repository is inaccessible.") from error
@@ -155,7 +228,10 @@ def check_for_update(context):
 
 
 def signing_configured():
-    return isinstance(UPDATE_SIGNER_SHA256, str) and bool(SHA256.fullmatch(UPDATE_SIGNER_SHA256))
+    certificate = isinstance(UPDATE_SIGNER_SHA256, str) and bool(SHA256.fullmatch(UPDATE_SIGNER_SHA256))
+    # A malformed or ambiguous configuration is never a fallback to weaker trust.
+    return ((_key_configured() and UPDATE_SIGNER_SHA256 == "")
+            or (certificate and UPDATE_RELEASE_PUBLIC_KEY == ""))
 
 
 def install_supported():
@@ -222,9 +298,12 @@ $v = (Get-Item -LiteralPath $p).VersionInfo
 
 
 def verify_publisher(path, release):
-    """Require Windows trust, exact pinned certificate and signed file version."""
+    """Require the selected independent release authentication method."""
     if sys.platform != "win32" or not signing_configured():
         raise OperationError("No trusted application update publisher is configured.")
+    if _key_configured():
+        _verify_release_manifest(release)
+        return
     version = _stable_version(release.version)
     expected = ".".join(map(str, version.release + (0,) * (4 - len(version.release))))
     try:
@@ -247,7 +326,9 @@ def download_update(context, root, release):
     """Download into a unique local staging directory; delete failed downloads."""
     _validate_release(release)
     if not install_supported():
-        raise OperationError("In-app installation requires a signed Windows application build.")
+        raise OperationError("In-app installation requires a trusted packaged Windows build.")
+    if _key_configured():
+        _verify_release_manifest(release)
     root = Path(root).absolute()
     directory = None
     path = None

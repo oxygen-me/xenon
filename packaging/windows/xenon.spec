@@ -19,11 +19,30 @@ torrent_binaries = [
     and not record.is_absolute()
 ]
 
+# Preserve the original license files from the exact installed wheels.
+crypto_license_datas = []
+for package in ("cryptography", "cffi", "pycparser"):
+    dist = distribution(package)
+    records = []
+    for record in dist.files or ():
+        if record.is_absolute() or ".." in record.parts or len(record.parts) < 2:
+            continue
+        if not record.parts[0].endswith(".dist-info"):
+            continue
+        relative = Path(*record.parts[1:])
+        if relative.parts[0] == "licenses" or relative.name.upper().startswith(("LICENSE", "COPYING", "NOTICE")):
+            source = dist.locate_file(record)
+            if source.is_file():
+                records.append((str(source), str(Path("xenon/assets/licenses") / package / relative.parent)))
+    if not records:
+        raise SystemExit(f"Missing installed license files for {package}")
+    crypto_license_datas.extend(records)
+
 a = Analysis(
     [str(ROOT / "xenon" / "__main__.py")],
     pathex=[str(ROOT)],
     binaries=torrent_binaries,
-    datas=[(str(ASSETS), "xenon/assets")],
+    datas=[(str(ASSETS), "xenon/assets")] + crypto_license_datas,
     hiddenimports=["libtorrent", "truststore._windows"],
     hookspath=[],
     hooksconfig={},
