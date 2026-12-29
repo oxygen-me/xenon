@@ -264,3 +264,12 @@ def test_copy_empty_tree_preserves_clipboard(
     details.copy_all()
 
     clipboard.setText.assert_not_called()
+
+
+def test_metadata_tooltip_treats_markup_as_text(details):
+    details.set_media(make_media(tags={"title": "<example>"}))
+    container = details.topLevelItem(0)
+    metadata = container.child(container.childCount() - 1)
+    item = metadata.child(0)
+    assert item.text(1) == "<example>"
+    assert "&lt;example&gt;" in item.toolTip(1)

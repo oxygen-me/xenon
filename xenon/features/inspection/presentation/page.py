@@ -1,17 +1,17 @@
 """Media inspection page."""
 
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QDragLeaveEvent
 from PySide6.QtWidgets import (
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QProgressBar,
     QPushButton,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -28,12 +28,16 @@ from xenon.shared.tasks.models import TaskStatus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.components.media_details import MediaDetails
+from xenon.gui.components.feedback import FeedbackLabel
+from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
+from xenon.gui.presentation.feedback import FeedbackTone
+from xenon.features.inspection.presentation.overview import summarize_media
 from xenon.gui.presentation.tree_text import serialize_tree
 from xenon.gui.theme.tokens import Dimensions, Spacing
 from xenon.application.services.media_probe import MediaProbeService
 
 
-class InspectPage(QWidget):
+class InspectPage(WorkspacePage):
     """Inspect local media files asynchronously."""
 
     def __init__(
@@ -43,7 +47,7 @@ class InspectPage(QWidget):
         media_probe_service: MediaProbeService,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__("Inspect a file", parent)
 
         self._task_manager = task_manager
         self._media_probe_service = media_probe_service
@@ -79,137 +83,182 @@ class InspectPage(QWidget):
         return self._active_task_id is not None
 
     def _build_ui(self) -> None:
-        self._heading = QLabel("inspect")
-        self._heading.setProperty("textRole", "title")
-
-        self._description = QLabel(
-            "View container, stream and metadata information "
-            "for a local media file."
-        )
-
-        self._description.setProperty(
-            "textRole", "secondary"
-        )
-
-        self._description.setWordWrap(True)
-
+        source = WorkspaceSection("Media file", framed=True)
         self._path_field = QLineEdit()
         self._path_field.setReadOnly(True)
-        self._path_field.setPlaceholderText(
-            "select a media file"
-        )
+        self._path_field.setPlaceholderText("No file selected")
+        self._path_field.setAccessibleName("Selected media file")
         self._path_field.setAcceptDrops(False)
 
-        self._browse_button = QPushButton("browse")
-        self._inspect_button = QPushButton("inspect")
-        self._cancel_button = QPushButton("cancel")
-
-        self._browse_button.clicked.connect(
-            self._browse
-        )
-
-        self._inspect_button.clicked.connect(
-            self.start_inspection
-        )
-
-        self._cancel_button.clicked.connect(
-            self.cancel_inspection
-        )
+        self._browse_button = QPushButton("Choose file…")
+        self._browse_button.clicked.connect(self._browse)
+        self._inspect_button = QPushButton("Inspect file")
+        self._inspect_button.setProperty("primaryAction", True)
+        self._inspect_button.clicked.connect(self.start_inspection)
+        self._cancel_button = QPushButton("Cancel inspection")
+        self._cancel_button.clicked.connect(self.cancel_inspection)
 
         for control in (
-                self._path_field,
-                self._browse_button,
-                self._inspect_button,
-                self._cancel_button,
+            self._path_field, self._browse_button, self._inspect_button, self._cancel_button,
         ):
-            control.setFixedHeight(
-                Dimensions.CONTROL_HEIGHT
-            )
+            control.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
 
         file_layout = QHBoxLayout()
         file_layout.setSpacing(Spacing.SM)
-
         file_layout.addWidget(self._path_field, 1)
         file_layout.addWidget(self._browse_button)
-        file_layout.addWidget(self._inspect_button)
-        file_layout.addWidget(self._cancel_button)
+        source.body.addLayout(file_layout)
 
-        self._message_label = QLabel(
-            "select or drop a media file to begin"
+        self._message_label = FeedbackLabel(
+            "Choose or drop a local file to get started.", FeedbackTone.NEUTRAL,
         )
-
-        self._message_label.setObjectName(
-            "inspectionMessage"
-        )
-
         self._message_label.setWordWrap(True)
-
-        self._message_label.setTextFormat(
-            Qt.TextFormat.PlainText
-        )
-
-        self._message_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
+        self._message_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        controls = QHBoxLayout()
+        controls.setSpacing(Spacing.SM)
+        controls.addWidget(self._message_label, 1)
+        controls.addWidget(self._inspect_button)
+        controls.addWidget(self._cancel_button)
+        source.body.addLayout(controls)
 
         self._progress_bar = QProgressBar()
         self._progress_bar.setRange(0, 0)
         self._progress_bar.setTextVisible(False)
         self._progress_bar.setFixedHeight(4)
         self._progress_bar.hide()
+        source.body.addWidget(self._progress_bar)
+        self.body.addWidget(source)
 
-        self._details = MediaDetails()
-        self._details.setAcceptDrops(False)
-        self._details.viewport().setAcceptDrops(False)
+        self._build_results()
+        self.body.addStretch()
 
-        self._export_button = QPushButton("export")
-
-        self._export_button.setFixedHeight(
-            Dimensions.CONTROL_HEIGHT
-        )
-
-        self._export_button.clicked.connect(
-            self._export
-        )
-
-        results_layout = QHBoxLayout()
-        results_layout.setSpacing(Spacing.SM)
-
-        results_layout.addWidget(
-            self._message_label,
-            1,
-        )
-
-        results_layout.addWidget(
-            self._export_button
-        )
-
-        layout = QVBoxLayout(self)
-
-        layout.setContentsMargins(
-            Spacing.XL,
-            Spacing.XL,
-            Spacing.XL,
-            Spacing.XL,
-        )
-
-        layout.setSpacing(Spacing.MD)
-
-        layout.addWidget(self._heading)
-        layout.addWidget(self._description)
-        layout.addSpacing(Spacing.SM)
-        layout.addLayout(file_layout)
-        layout.addLayout(results_layout)
-        layout.addWidget(self._progress_bar)
-        layout.addWidget(self._details, 1)
-
+        # Allow the page-level file drop target to work throughout the scrollable
+        # workspace, not just the area around the file picker.
+        self.scroll.setAcceptDrops(False)
+        self.scroll.viewport().setAcceptDrops(False)
+        self.content.setAcceptDrops(False)
         self._drop_overlay = DropOverlay(
             self,
-            title="drop media file",
-            description="release to select a file for inspection",
-            hint="one local file at a time",
+            title="Drop media file",
+            description="Release to select a file for inspection.",
+            hint="One local file at a time",
             icon_name="inspect",
         )
+
+    def _build_results(self) -> None:
+        self._results = WorkspaceSection("File details", framed=True)
+        self._copy_button = QPushButton("Copy report")
+        self._export_button = QPushButton("Export…")
+        self._export_button.clicked.connect(self._export)
+        for button in (self._copy_button, self._export_button):
+            button.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
+            self._results.header.addWidget(button)
+        self._report_feedback = FeedbackLabel()
+        self._report_feedback.setWordWrap(True)
+        self._results.body.addWidget(self._report_feedback)
+        self._report_feedback.hide()
+
+        # Three core facts, followed by a short list of media tracks.
+        facts = QGridLayout()
+        facts.setHorizontalSpacing(Spacing.LG)
+        facts.setVerticalSpacing(Spacing.XS)
+        self._fact_labels = {}
+        for column, name in enumerate(("Format", "Duration", "File size")):
+            facts.setColumnStretch(column, 1)
+            facts.addWidget(workspace_label(name, "secondary"), 0, column)
+            value = workspace_label("", "subheading")
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            facts.addWidget(value, 1, column)
+            self._fact_labels[name] = value
+        self._results.body.addLayout(facts)
+        self._results.body.addWidget(workspace_label("Tracks", "subheading"))
+        self._tracks = QGridLayout()
+        self._tracks.setHorizontalSpacing(Spacing.LG)
+        self._tracks.setVerticalSpacing(Spacing.SM)
+        self._tracks.setColumnStretch(1, 1)
+        self._results.body.addLayout(self._tracks)
+        self._tracks_note = workspace_label("", "secondary")
+        self._results.body.addWidget(self._tracks_note)
+
+        self._details_button = QPushButton("Show technical details")
+        self._details_button.setCheckable(True)
+        self._results.body.addWidget(
+            self._details_button, alignment=Qt.AlignmentFlag.AlignLeft,
+        )
+        self._details = MediaDetails()
+        self._details.setAccessibleName("Technical media details")
+        self._details.setAcceptDrops(False)
+        self._details.viewport().setAcceptDrops(False)
+        self._details.setMinimumHeight(320)
+        self._details_button.toggled.connect(self._set_details_visible)
+        self._copy_button.clicked.connect(self._copy_report)
+        self._results.body.addWidget(self._details)
+        self.body.addWidget(self._results)
+        self._details.hide()
+        self._results.hide()
+
+    def _set_details_visible(self, visible: bool) -> None:
+        self._details.setVisible(visible)
+        self._details_button.setText(
+            "Hide technical details" if visible else "Show technical details"
+        )
+
+    def _clear_results(self) -> None:
+        self._media_info = None
+        self._details.clear()
+        self._details_button.setChecked(False)
+        self._details.hide()
+        for label in self._fact_labels.values():
+            label.clear()
+        self._clear_tracks()
+        self._tracks_note.clear()
+        self._tracks_note.hide()
+        self._report_feedback.set_feedback("")
+        self._report_feedback.hide()
+        self._results.hide()
+
+    def _clear_tracks(self) -> None:
+        while self._tracks.count():
+            item = self._tracks.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
+
+    def _show_results(self, media: MediaInfo) -> None:
+        overview = summarize_media(media)
+        self._details.set_media(media)
+        self._fact_labels["Format"].setText(overview.format_name)
+        self._fact_labels["Duration"].setText(overview.duration)
+        self._fact_labels["File size"].setText(overview.file_size)
+
+        self._clear_tracks()
+        for row, track in enumerate(overview.tracks):
+            title = workspace_label(track.title, "primary")
+            description = workspace_label(track.description, "secondary")
+            description.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self._tracks.addWidget(title, row, 0)
+            self._tracks.addWidget(description, row, 1)
+
+        if overview.additional_tracks:
+            count = overview.additional_tracks
+            noun = "track" if count == 1 else "tracks"
+            self._tracks_note.setText(f"{count} more {noun} in technical details.")
+        elif not overview.tracks:
+            self._tracks_note.setText("No tracks were reported.")
+        else:
+            self._tracks_note.clear()
+        self._tracks_note.setVisible(bool(self._tracks_note.text()))
+        self._results.show()
+
+    def _copy_report(self) -> None:
+        if self._media_info is not None and not self.is_inspecting:
+            self._details.copy_all()
+            self._set_report_feedback("Report copied.", FeedbackTone.SUCCESS)
+
+    def _set_report_feedback(self, message: str, tone: FeedbackTone) -> None:
+        self._report_feedback.set_feedback(message, tone)
+        self._report_feedback.show()
 
     def _browse(self) -> None:
         if self.is_inspecting:
@@ -223,7 +272,7 @@ class InspectPage(QWidget):
 
         filename, _ = QFileDialog.getOpenFileName(
             self,
-            "select media file",
+            "Choose a media file",
             directory,
             "All files (*)",
         )
@@ -238,12 +287,10 @@ class InspectPage(QWidget):
         self._selected_path = path
 
         self._path_field.setText(str(path))
-        self._path_field.setToolTip(str(path))
+        self._path_field.setToolTip(f"<qt>{escape(str(path))}</qt>")
 
-        self._media_info = None
-        self._details.clear()
-
-        self._set_message("ready to inspect")
+        self._clear_results()
+        self._set_message("Ready to inspect.")
 
         self._update_controls()
 
@@ -254,8 +301,8 @@ class InspectPage(QWidget):
         if self._selected_path is None:
             return
 
-        self._media_info = None
-        self._details.clear()
+        self._clear_results()
+        self._update_controls()
 
         try:
             task = self._media_probe_service.submit(
@@ -264,15 +311,15 @@ class InspectPage(QWidget):
 
         except Exception as error:
             self._set_message(
-                f"could not start inspection: {error}",
-                error=True,
+                f"Could not start inspection: {error}",
+                tone=FeedbackTone.ERROR,
             )
 
             return
 
         self._active_task_id = task.id
 
-        self._set_message("inspecting media...")
+        self._set_message("Inspecting media…", tone=FeedbackTone.INFO)
 
         self._update_controls()
 
@@ -307,39 +354,36 @@ class InspectPage(QWidget):
 
         if task is None:
             self._set_message(
-                "inspection result is unavailable",
-                error=True,
+                "Inspection result is unavailable.",
+                tone=FeedbackTone.ERROR,
             )
 
         elif task.status == TaskStatus.COMPLETED:
             if isinstance(task.result, MediaInfo):
                 self._media_info = task.result
 
-                self._details.set_media(task.result)
-
-                self._set_message(
-                    "inspection complete"
-                )
+                self._show_results(task.result)
+                self._set_message("Inspection complete.", tone=FeedbackTone.SUCCESS)
 
             else:
                 self._set_message(
-                    "inspection returned an invalid result",
-                    error=True,
+                    "Inspection returned an invalid result.",
+                    tone=FeedbackTone.ERROR,
                 )
 
         elif task.status == TaskStatus.CANCELLED:
-            self._set_message("inspection cancelled")
+            self._set_message("Inspection cancelled.")
 
         elif task.status == TaskStatus.FAILED:
             self._set_message(
-                task.error or "inspection failed",
-                error=True,
+                task.error or "Inspection failed.",
+                tone=FeedbackTone.ERROR,
             )
 
         else:
             self._set_message(
-                "unexpected inspection state",
-                error=True,
+                "Unexpected inspection state.",
+                tone=FeedbackTone.ERROR,
             )
 
         self._update_controls()
@@ -370,26 +414,15 @@ class InspectPage(QWidget):
             not busy and self._media_info is not None
         )
 
+        self._copy_button.setEnabled(not busy and self._media_info is not None)
+        self._inspect_button.setVisible(not busy)
+        self._cancel_button.setVisible(busy)
         self._progress_bar.setVisible(busy)
 
     def _set_message(
-        self,
-        message: str,
-        *,
-        error: bool = False,
+        self, message: str, *, tone: FeedbackTone = FeedbackTone.NEUTRAL,
     ) -> None:
-        self._message_label.setText(message)
-
-        self._message_label.setProperty(
-            "error", error
-        )
-
-        style = self._message_label.style()
-
-        style.unpolish(self._message_label)
-        style.polish(self._message_label)
-
-        self._message_label.update()
+        self._message_label.set_feedback(message, tone)
 
     def dispose(self) -> None:
         """Release external event subscriptions."""
@@ -519,7 +552,7 @@ class InspectPage(QWidget):
 
         filename, selected_filter = QFileDialog.getSaveFileName(
             self,
-            "export inspection results",
+            "Export inspection results",
             str(suggested_path),
             "JSON (*.json);;Text (*.txt)",
         )
@@ -547,15 +580,10 @@ class InspectPage(QWidget):
             self.export_results(path)
 
         except (OSError, ValueError, RuntimeError) as error:
-            self._set_message(
-                f"export failed: {error}",
-                error=True,
-            )
+            self._set_report_feedback(f"Export failed: {error}", FeedbackTone.ERROR)
             return
 
-        self._set_message(
-            f"results exported to {path.name}"
-        )
+        self._set_report_feedback(f"Results exported to {path.name}.", FeedbackTone.SUCCESS)
 
     def _on_task_state_changed(
             self,
@@ -571,7 +599,7 @@ class InspectPage(QWidget):
 
         if task.status == TaskStatus.CANCELLING:
             self._set_message(
-                "cancelling inspection..."
+                "Cancelling inspection…", tone=FeedbackTone.INFO
             )
 
         self._update_controls()

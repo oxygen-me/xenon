@@ -79,6 +79,9 @@ def test_initial_state(inspection):
     assert page._browse_button.isEnabled()
     assert not page._inspect_button.isEnabled()
     assert not page._cancel_button.isEnabled()
+    assert page._cancel_button.isHidden()
+    assert page._results.isHidden()
+    assert page._details.isHidden()
 
 
 def test_select_file(inspection):
@@ -116,6 +119,9 @@ def test_start_inspection(inspection):
     assert not page._inspect_button.isEnabled()
     assert page._cancel_button.isEnabled()
     assert not page._progress_bar.isHidden()
+    assert page._inspect_button.isHidden()
+    assert not page._cancel_button.isHidden()
+    assert page._results.isHidden()
 
 
 def test_duplicate_inspection_is_prevented(inspection):
@@ -149,9 +155,13 @@ def test_successful_inspection(inspection):
 
     assert not page.is_inspecting
     assert page._details.topLevelItemCount() == 1
+    assert not page._results.isHidden()
+    assert page._details.isHidden()
+    assert page._fact_labels["Format"].text() == "Matroska"
+    assert page._tracks_note.text() == "No tracks were reported."
 
     assert page._message_label.text() == (
-        "inspection complete"
+        "Inspection complete."
     )
 
     assert page._browse_button.isEnabled()
@@ -169,8 +179,9 @@ def test_failed_inspection(inspection):
 
     assert not page.is_inspecting
     assert page._message_label.text() == "invalid media"
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
     assert page._details.topLevelItemCount() == 0
+    assert page._results.isHidden()
 
 
 def test_cancel_inspection(inspection):
@@ -184,7 +195,7 @@ def test_cancel_inspection(inspection):
     assert not page._cancel_button.isEnabled()
 
     assert page._message_label.text() == (
-        "cancelling inspection..."
+        "Cancelling inspection…"
     )
 
     manager.mark_cancelled(task.id)
@@ -192,7 +203,7 @@ def test_cancel_inspection(inspection):
     assert not page.is_inspecting
 
     assert page._message_label.text() == (
-        "inspection cancelled"
+        "Inspection cancelled."
     )
 
 
@@ -221,7 +232,7 @@ def test_invalid_result(inspection):
     manager.complete(task.id)
 
     assert not page.is_inspecting
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
     assert page._details.topLevelItemCount() == 0
 
 
@@ -238,6 +249,8 @@ def test_selecting_new_file_clears_results(inspection):
 
     assert page._details.topLevelItemCount() == 0
     assert page.selected_path == Path("another.mkv")
+    assert page._results.isHidden()
+    assert all(not value.text() for value in page._fact_labels.values())
 
 
 def test_submission_failure(inspection):
@@ -252,7 +265,7 @@ def test_submission_failure(inspection):
 
     assert not page.is_inspecting
     assert page._inspect_button.isEnabled()
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
 
     assert "submission failed" in (
         page._message_label.text()
@@ -596,7 +609,7 @@ def test_external_cancellation_updates_inspector(
     assert not page._cancel_button.isEnabled()
 
     assert page._message_label.text() == (
-        "cancelling inspection..."
+        "Cancelling inspection…"
     )
 
 
@@ -616,5 +629,120 @@ def test_unrelated_cancellation_is_ignored(
     assert page._cancel_button.isEnabled()
 
     assert page._message_label.text() == (
-        "inspecting media..."
+        "Inspecting media…"
     )
+
+
+def test_technical_details_are_optional_and_reset(inspection):
+    page, manager, _ = inspection
+    task = begin_inspection(page, manager)
+    task.result = make_media()
+    manager.complete(task.id)
+
+    assert page._details.isHidden()
+    page._details_button.click()
+    assert not page._details.isHidden()
+    assert page._details_button.text() == "Hide technical details"
+    page._details_button.click()
+    assert page._details.isHidden()
+    assert page._details.topLevelItemCount() == 1
+
+    page._details_button.click()
+    page.select_file(Path("another.mkv"))
+    assert page._details.isHidden()
+    assert not page._details_button.isChecked()
+    assert page._details_button.text() == "Show technical details"
+
+
+def test_new_inspection_clears_previous_overview(inspection):
+    page, manager, _ = inspection
+    task = begin_inspection(page, manager)
+    task.result = make_media()
+    manager.complete(task.id)
+    assert page._export_button.isEnabled()
+
+    page.start_inspection()
+
+    assert page._results.isHidden()
+    assert page._details.topLevelItemCount() == 0
+    assert not page._export_button.isEnabled()
+    assert not page._copy_button.isEnabled()
+
+
+def test_copy_report_does_not_require_expanding_details(inspection, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    page, manager, _ = inspection
+    task = begin_inspection(page, manager)
+    task.result = make_media()
+    manager.complete(task.id)
+    clipboard = Mock()
+    monkeypatch.setattr(QApplication, "clipboard", staticmethod(lambda: clipboard))
+
+    page._copy_button.click()
+
+    clipboard.setText.assert_called_once()
+    assert "file: example.mkv" in clipboard.setText.call_args.args[0]
+    assert page._details.isHidden()
+    assert page._report_feedback.text() == "Report copied."
+    assert not page._report_feedback.isHidden()
+
+
+def test_tracks_summary_limits_display_but_keeps_report(inspection):
+    from xenon.shared.media.models import AudioStream, VideoStream
+
+    page, manager, _ = inspection
+    task = begin_inspection(page, manager)
+    task.result = MediaInfo(
+        format=make_media().format,
+        streams=(
+            VideoStream(index=0, codec_type="video", codec_name="h264", width=1920, height=1080),
+            *(AudioStream(index=index, codec_type="audio", codec_name="aac", channels=2)
+              for index in range(1, 6)),
+        ),
+    )
+    manager.complete(task.id)
+
+    assert page._tracks.count() == 8
+    assert page._tracks.itemAtPosition(0, 0).widget().text() == "Video"
+    assert page._tracks.itemAtPosition(0, 1).widget().text() == "H.264 · 1920 × 1080"
+    assert page._tracks_note.text() == "2 more tracks in technical details."
+    assert page._details.topLevelItemCount() == 7
+    page.select_file(Path("another.mkv"))
+    assert page._tracks.count() == 0
+    assert page._tracks_note.isHidden()
+
+
+def test_report_export_feedback(inspection, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFileDialog
+
+    page, manager, _ = inspection
+    task = begin_inspection(page, manager)
+    task.result = make_media()
+    manager.complete(task.id)
+    destination = tmp_path / "report"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName",
+        staticmethod(lambda *args: (str(destination), "Text (*.txt)")),
+    )
+
+    page._export_button.click()
+
+    assert destination.with_suffix(".txt").is_file()
+    assert page._report_feedback.text() == "Results exported to report.txt."
+    assert page._report_feedback.property("textRole") == "success"
+
+
+def test_submission_failure_after_success_does_not_leave_stale_report(inspection):
+    page, manager, service = inspection
+    task = begin_inspection(page, manager)
+    task.result = make_media()
+    manager.complete(task.id)
+    service.submit.side_effect = RuntimeError("unavailable")
+
+    page.start_inspection()
+
+    assert page._results.isHidden()
+    assert not page._copy_button.isEnabled()
+    assert not page._export_button.isEnabled()
+    assert page._message_label.property("textRole") == "error"

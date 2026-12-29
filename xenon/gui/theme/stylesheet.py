@@ -154,6 +154,32 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             color: {colors.TEXT_DISABLED};
         }}
 
+        /* Emphasize the next action in a workflow, not every button. */
+
+        QPushButton[primaryAction="true"] {{
+            background-color: {colors.SELECTED};
+            border-color: {colors.ACCENT};
+            font-weight: 600;
+        }}
+
+        QPushButton[primaryAction="true"]:hover {{
+            background-color: {colors.HOVER};
+        }}
+
+        QPushButton[primaryAction="true"]:pressed {{
+            background-color: {colors.PRESSED};
+        }}
+
+        QPushButton[primaryAction="true"]:focus {{
+            border-color: {colors.TEXT_PRIMARY};
+        }}
+
+        QPushButton[primaryAction="true"]:disabled {{
+            background-color: {colors.SURFACE};
+            color: {colors.TEXT_DISABLED};
+            border-color: {colors.BORDER};
+        }}
+
         /* Text inputs */
 
         QLineEdit, QPlainTextEdit, QTextEdit,
@@ -454,14 +480,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
         
         /* Media inspection */
-
-        QLabel#inspectionMessage {{
-            color: {colors.TEXT_SECONDARY};
-        }}
-
-        QLabel#inspectionMessage[error="true"] {{
-            color: {colors.ERROR};
-        }}
 
         QTreeWidget#mediaDetails {{
             background-color: {colors.BACKGROUND};

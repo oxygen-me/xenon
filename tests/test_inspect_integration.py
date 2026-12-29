@@ -132,10 +132,15 @@ def test_real_inspection_completes(
     assert not page.is_inspecting
 
     assert page._message_label.text() == (
-        "inspection complete"
+        "Inspection complete."
     )
 
     assert page._export_button.isEnabled()
+    assert not page._results.isHidden()
+    assert page._details.isHidden()
+    assert page._fact_labels["Format"].text() == "WAV"
+    assert page._fact_labels["Duration"].text() == "0:01"
+    assert "2 channels" in page._tracks.itemAtPosition(0, 1).widget().text()
 
 
 def test_real_inspection_media_properties(
@@ -218,7 +223,7 @@ def test_real_inspection_invalid_media(
     assert task.error
 
     assert not page.is_inspecting
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
 
     assert page._details.topLevelItemCount() == 0
     assert not page._export_button.isEnabled()
@@ -241,7 +246,7 @@ def test_real_inspection_missing_file(
     assert task.error
 
     assert not page.is_inspecting
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
 
     assert not page._export_button.isEnabled()
 
@@ -347,7 +352,7 @@ def test_real_inspection_recovers_after_failure(
         TaskStatus.COMPLETED
     )
 
-    assert page._message_label.property("error") is False
+    assert page._message_label.property("textRole") == "success"
 
     assert page._details.topLevelItemCount() == 2
     assert page._export_button.isEnabled()
