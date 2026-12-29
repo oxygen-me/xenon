@@ -256,7 +256,7 @@ def test_real_audio_conversion(
     assert not page._result_label.isHidden()
 
     assert page._message_label.text() == (
-        "conversion complete"
+        "Conversion complete."
     )
 
     assert not page._result_actions.isHidden()

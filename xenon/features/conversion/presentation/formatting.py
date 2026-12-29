@@ -182,21 +182,27 @@ def format_source_media(media: MediaInfo) -> str:
     parts = [
         media.format.format_long_name
         or media.format.format_name
-        or "unknown format"
+        or "Unknown format"
     ]
 
     if media.format.duration is not None:
         parts.append(
-            f"{media.format.duration:.2f} seconds"
+            f"{media.format.duration:.2f}".rstrip("0").rstrip(".") + " s"
         )
 
-    parts.extend(
-        (
-            f"video: {len(media.video_streams)}",
-            f"audio: {len(media.audio_streams)}",
-            f"subtitles: {len(media.subtitle_streams)}",
+    tracks = [
+        f"{count} {kind} {'track' if count == 1 else 'tracks'}"
+        for kind, count in (
+            ("video", len(media.video_streams)),
+            ("audio", len(media.audio_streams)),
+            ("subtitle", len(media.subtitle_streams)),
         )
-    )
+        if count
+    ]
+    if tracks:
+        parts.append(", ".join(tracks))
+    else:
+        parts.append("No video, audio or subtitle tracks reported")
 
     return " · ".join(parts)
 
@@ -262,8 +268,8 @@ def format_conversion_result(
     """Format a completed conversion summary."""
 
     return (
-        f"output: {result.output_path}\n"
-        f"size: {format_output_size(result.output_size)}\n"
-        f"elapsed: "
+        f"Output: {result.output_path}\n"
+        f"Size: {format_output_size(result.output_size)}\n"
+        f"Elapsed: "
         f"{format_elapsed_time(result.elapsed_time)}"
     )

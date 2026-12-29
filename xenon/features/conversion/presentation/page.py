@@ -1,5 +1,6 @@
 """Media conversion workspace."""
 
+from html import escape
 from pathlib import Path
 from dataclasses import replace
 
@@ -28,7 +29,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
-    QScrollArea,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -55,6 +56,10 @@ from xenon.shared.media.compatibility import (
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
 from xenon.gui.components.drop_overlay import DropOverlay
+from xenon.gui.components.feedback import FeedbackLabel
+from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
+from xenon.gui.presentation.feedback import FeedbackTone
+from xenon.features.conversion.presentation.plan import summarize_conversion
 from xenon.features.conversion.presentation.formatting import (
     CONTAINER_OPTIONS,
     ContainerOption,
@@ -101,7 +106,7 @@ from xenon.features.conversion.validation.source import (
 from xenon.application.services.media_probe import MediaProbeService
 
 
-class ConvertPage(QWidget):
+class ConvertPage(WorkspacePage):
     """Configure media conversion requests."""
 
     input_changed = Signal(object)
@@ -119,7 +124,7 @@ class ConvertPage(QWidget):
             conversion_service: ConversionService | None = None,
             media_probe_service: MediaProbeService | None = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__("Convert media", parent)
 
         if media_probe_service is not None and (
             task_manager is None or event_bus is None
@@ -188,7 +193,7 @@ class ConvertPage(QWidget):
 
         self._drop_overlay = DropOverlay(
             self,
-            title="drop media file",
+            title="Drop media file",
             description=(
                 "Drop a media file to configure its conversion."
             ),
@@ -305,125 +310,37 @@ class ConvertPage(QWidget):
         )
 
     def _build_ui(self) -> None:
-        outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(0, 0, 0, 0)
-        outer_layout.setSpacing(0)
+        self.scroll.setAcceptDrops(False)
+        self.scroll.viewport().setAcceptDrops(False)
+        self.content.setAcceptDrops(False)
 
-        self._scroll_area = QScrollArea(self)
-        self._scroll_area.setObjectName(
-            "convertScrollArea"
-        )
-
-        self._scroll_area.setWidgetResizable(True)
-
-        self._scroll_area.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
-
-        content = QWidget()
-
-        layout = QVBoxLayout(content)
-
-        layout.setContentsMargins(
-            Spacing.XL,
-            Spacing.XL,
-            Spacing.XL,
-            Spacing.XL,
-        )
-
-        layout.setSpacing(Spacing.LG)
-
-        heading = QLabel("convert")
-        heading.setProperty("textRole", "heading")
-
-        description = QLabel(
-            "Convert media between formats and "
-            "configure output streams."
-        )
-
-        description.setProperty(
-            "textRole",
-            "secondary",
-        )
-
-        description.setWordWrap(True)
-
-        layout.addWidget(heading)
-        layout.addWidget(description)
-        layout.addWidget(self._build_capability_section())
-        layout.addWidget(self._build_input_section())
-        layout.addWidget(self._build_output_section())
-        layout.addWidget(self._build_video_section())
-        layout.addWidget(self._build_audio_section())
-        layout.addWidget(self._build_subtitle_section())
-        layout.addWidget(self._build_metadata_section())
-        layout.addWidget(self._build_execution_section())
-
-        self._message_label = QLabel()
-
-        self._message_label.setProperty(
-            "textRole",
-            "secondary",
-        )
-
-        self._message_label.setTextFormat(
-            Qt.TextFormat.PlainText
-        )
-
+        self.body.addWidget(self._build_input_section())
+        self.body.addWidget(self._build_output_section())
+        self._message_label = FeedbackLabel()
         self._message_label.setWordWrap(True)
-
-        self._message_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-
+        self._message_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._message_label.hide()
+        if self._conversion_service is None:
+            self.body.addWidget(self._message_label)
+        execution = self._build_execution_section()
+        self.body.addWidget(execution)
+        execution.setVisible(self._conversion_service is not None)
+        self.body.addStretch()
 
-        layout.addWidget(self._message_label)
-        layout.addStretch()
-
-        self._scroll_area.setWidget(content)
-
-        outer_layout.addWidget(self._scroll_area)
-
-    def _create_section(
-        self,
-        title: str,
-    ) -> tuple[QWidget, QVBoxLayout]:
-        section = QWidget()
-
-        section.setObjectName("conversionSection")
-
-        section.setAttribute(
-            Qt.WidgetAttribute.WA_StyledBackground,
-            True,
-        )
-
-        layout = QVBoxLayout(section)
-
-        layout.setContentsMargins(
-            Spacing.LG,
-            Spacing.LG,
-            Spacing.LG,
-            Spacing.LG,
-        )
-
-        layout.setSpacing(Spacing.MD)
-
-        heading = QLabel(title)
-        heading.setProperty("textRole", "subheading")
-
-        layout.addWidget(heading)
-
-        return section, layout
+    @staticmethod
+    def _create_section(title: str) -> tuple[WorkspaceSection, QVBoxLayout]:
+        section = WorkspaceSection(title, framed=True)
+        return section, section.body
 
     def _build_input_section(self) -> QWidget:
-        section, layout = self._create_section("input")
+        section, layout = self._create_section("Input file")
 
         row = QHBoxLayout()
         row.setSpacing(Spacing.SM)
 
         self._input_field = QLineEdit()
         self._input_field.setReadOnly(True)
+        self._input_field.setAcceptDrops(False)
 
         self._input_field.setPlaceholderText(
             "Select a media file..."
@@ -433,7 +350,7 @@ class ConvertPage(QWidget):
             "Input media file"
         )
 
-        self._input_browse_button = QPushButton("browse")
+        self._input_browse_button = QPushButton("Choose file…")
 
         self._input_browse_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
@@ -448,38 +365,16 @@ class ConvertPage(QWidget):
 
         layout.addLayout(row)
 
-        hint = QLabel(
-            "Drag and drop a media file anywhere on this page."
+        self._probe_status = FeedbackLabel(
+            "Choose or drop a media file to get started."
         )
-
-        hint.setProperty("textRole", "muted")
-        hint.setWordWrap(True)
-
-        layout.addWidget(hint)
-
-        self._probe_status = QLabel(
-            "Select a file to inspect its media streams."
-        )
-
-        self._probe_status.setProperty(
-            "textRole", "secondary"
-        )
-
-        self._probe_status.setTextFormat(
-            Qt.TextFormat.PlainText
-        )
-
         self._probe_status.setWordWrap(True)
-
-        self._probe_status.setVisible(
-            self._media_probe_service is not None
-        )
-
         layout.addWidget(self._probe_status)
 
         self._probe_progress = QProgressBar()
         self._probe_progress.setRange(0, 0)
         self._probe_progress.setTextVisible(False)
+        self._probe_progress.setFixedHeight(4)
 
         self._probe_progress.setAccessibleName(
             "Input inspection progress"
@@ -490,7 +385,7 @@ class ConvertPage(QWidget):
         layout.addWidget(self._probe_progress)
 
         self._retry_probe_button = QPushButton(
-            "retry inspection"
+            "Retry inspection"
         )
 
         self._retry_probe_button.setFixedHeight(
@@ -511,20 +406,13 @@ class ConvertPage(QWidget):
         return section
 
     def _build_output_section(self) -> QWidget:
-        section, layout = self._create_section("output")
+        section, layout = self._create_section("Output")
 
-        container_label = QLabel("container")
-
-        container_label.setProperty(
-            "textRole",
-            "secondary",
-        )
+        container_label = workspace_label("Output format", "secondary")
 
         self._container_combo = QComboBox()
 
-        self._container_combo.setAccessibleName(
-            "Output container"
-        )
+        self._container_combo.setAccessibleName("Output format")
 
         for option in CONTAINER_OPTIONS:
             self._container_combo.addItem(
@@ -536,19 +424,17 @@ class ConvertPage(QWidget):
 
         layout.addWidget(container_label)
         layout.addWidget(self._container_combo)
+        self._capability_section = self._build_capability_section()
+        layout.addWidget(self._capability_section)
 
-        destination_label = QLabel("destination")
-
-        destination_label.setProperty(
-            "textRole",
-            "secondary",
-        )
+        destination_label = workspace_label("Save as", "secondary")
 
         row = QHBoxLayout()
         row.setSpacing(Spacing.SM)
 
         self._output_field = QLineEdit()
         self._output_field.setReadOnly(True)
+        self._output_field.setAcceptDrops(False)
 
         self._output_field.setPlaceholderText(
             "Select an output destination..."
@@ -560,7 +446,7 @@ class ConvertPage(QWidget):
 
         destination_label.setBuddy(self._output_field)
 
-        self._output_browse_button = QPushButton("browse")
+        self._output_browse_button = QPushButton("Change…")
 
         self._output_browse_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
@@ -577,19 +463,31 @@ class ConvertPage(QWidget):
         layout.addLayout(row)
 
         self._reset_output_button = QPushButton(
-            "use suggested destination"
+            "Use suggested path"
         )
 
         self._reset_output_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
         )
 
-        reset_row = QHBoxLayout()
+        layout.addWidget(self._reset_output_button, alignment=Qt.AlignmentFlag.AlignRight)
 
-        reset_row.addStretch()
-        reset_row.addWidget(self._reset_output_button)
+        self._plan_label = workspace_label("", "primary")
+        self._plan_label.setAccessibleName("Conversion plan")
+        self._plan_label.hide()
+        layout.addWidget(self._plan_label)
+        self._plan_warning = FeedbackLabel()
+        self._plan_warning.setWordWrap(True)
+        self._plan_warning.hide()
+        layout.addWidget(self._plan_warning)
 
-        layout.addLayout(reset_row)
+        self._advanced_button = QPushButton("Show advanced options")
+        self._advanced_button.setCheckable(True)
+        section.header.addWidget(self._advanced_button)
+        self._advanced_options = self._build_advanced_options()
+        layout.addWidget(self._advanced_options)
+        self._advanced_options.hide()
+        self._advanced_button.toggled.connect(self._set_advanced_visible)
 
         return section
 
@@ -685,7 +583,9 @@ class ConvertPage(QWidget):
         self._reset_source_configuration()
 
         self._input_field.setText(str(path))
-        self._input_field.setToolTip(str(path))
+        self._input_field.setToolTip(f"<qt>{escape(str(path))}</qt>")
+        if self._media_probe_service is None:
+            self._probe_status.hide()
 
         self._clear_result()
         self._refresh_output_field()
@@ -862,7 +762,7 @@ class ConvertPage(QWidget):
         )
 
         self._output_field.setText(value)
-        self._output_field.setToolTip(value)
+        self._output_field.setToolTip(f"<qt>{escape(value)}</qt>" if value else "")
 
     def _update_controls(self) -> None:
         busy = self.is_busy
@@ -914,6 +814,9 @@ class ConvertPage(QWidget):
             and self._output_is_custom
         )
 
+        self._reset_output_button.setVisible(self._output_is_custom)
+        self._update_capability_visibility()
+
         profile = self.compatibility_profile
 
         for codec_type, panel, streams in (
@@ -963,9 +866,10 @@ class ConvertPage(QWidget):
 
         error = self._configuration_error()
 
-        self._configuration_status.setText(
-            error or ""
+        self._configuration_status.set_feedback(
+            error or "", FeedbackTone.WARNING
         )
+        self._refresh_plan()
 
         self._configuration_status.setVisible(
             error is not None
@@ -991,6 +895,8 @@ class ConvertPage(QWidget):
             and task.status == TaskStatus.RUNNING
         )
 
+        self._convert_button.setVisible(not busy)
+        self._cancel_button.setVisible(busy)
         self._update_progress()
         self._refresh_result_actions()
 
@@ -1006,7 +912,7 @@ class ConvertPage(QWidget):
 
         filename, _ = QFileDialog.getOpenFileName(
             self,
-            "select input media",
+            "Choose a media file",
             directory,
             "All files (*)",
         )
@@ -1042,7 +948,7 @@ class ConvertPage(QWidget):
 
         filename, _ = QFileDialog.getSaveFileName(
             self,
-            "select output destination",
+            "Choose output destination",
             suggested,
             f"{option.name} (*{option.extension})",
             options=(
@@ -1063,34 +969,14 @@ class ConvertPage(QWidget):
             )
 
     def _set_message(
-            self,
-            message: str,
-            *,
-            error: bool = False,
+        self, message: str, *, error: bool = False,
+        tone: FeedbackTone = FeedbackTone.NEUTRAL,
     ) -> None:
-        self._message_label.setText(message)
-
-        self._message_label.setProperty(
-            "error",
-            error,
-        )
-
-        style = self._message_label.style()
-
-        style.unpolish(self._message_label)
-        style.polish(self._message_label)
-
-        self._message_label.update()
+        self._message_label.set_feedback(message, FeedbackTone.ERROR if error else tone)
         self._message_label.show()
 
     def _clear_message(self) -> None:
-        self._message_label.clear()
-
-        self._message_label.setProperty(
-            "error",
-            False,
-        )
-
+        self._message_label.set_feedback("")
         self._message_label.hide()
 
     @staticmethod
@@ -1193,80 +1079,90 @@ class ConvertPage(QWidget):
 
         event.acceptProposedAction()
 
-    def _build_video_section(self) -> QWidget:
-        section, layout = self._create_section("video")
+    def _build_advanced_options(self) -> QWidget:
+        options = QWidget()
+        layout = QVBoxLayout(options)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Spacing.MD)
 
-        self._video_source_label = (
-            self._create_source_label()
-        )
+        self._track_tabs = QTabWidget()
+        self._track_tabs.setObjectName("conversionTrackTabs")
+        self._track_tabs.tabBar().setObjectName("conversionTrackTabBar")
+        self._track_tabs.setAccessibleName("Stream encoding options")
 
-        self._video_panel = VideoOptionsPanel(section)
+        self._video_panel = VideoOptionsPanel()
+        self._audio_panel = AudioOptionsPanel()
+        self._subtitle_panel = SubtitleOptionsPanel()
+        self._video_source_label = self._create_source_label()
+        self._audio_source_label = self._create_source_label()
+        self._subtitle_source_label = self._create_source_label()
+        for title, label, panel in (
+            ("Video", self._video_source_label, self._video_panel),
+            ("Audio", self._audio_source_label, self._audio_panel),
+            ("Subtitles", self._subtitle_source_label, self._subtitle_panel),
+        ):
+            tab = QWidget()
+            tab_layout = QVBoxLayout(tab)
+            tab_layout.setContentsMargins(*([Spacing.MD] * 4))
+            tab_layout.setSpacing(Spacing.MD)
+            tab_layout.addWidget(label)
+            tab_layout.addWidget(panel)
+            tab_layout.addStretch()
+            self._track_tabs.addTab(tab, title)
 
-        layout.addWidget(self._video_source_label)
-        layout.addWidget(self._video_panel)
-
-        return section
-
-    def _build_audio_section(self) -> QWidget:
-        section, layout = self._create_section("audio")
-
-        self._audio_source_label = (
-            self._create_source_label()
-        )
-
-        self._audio_panel = AudioOptionsPanel(section)
-
-        layout.addWidget(self._audio_source_label)
-        layout.addWidget(self._audio_panel)
-
-        return section
-
-    def _build_subtitle_section(self) -> QWidget:
-        section, layout = self._create_section(
-            "subtitles"
-        )
-
-        self._subtitle_source_label = (
-            self._create_source_label()
-        )
-
-        self._subtitle_panel = SubtitleOptionsPanel(
-            section
-        )
-
-        layout.addWidget(self._subtitle_source_label)
-        layout.addWidget(self._subtitle_panel)
-
-        return section
-
-    def _build_metadata_section(self) -> QWidget:
-        section, layout = self._create_section(
-            "metadata"
-        )
-
-        self._preserve_metadata = QCheckBox(
-            "preserve source metadata"
-        )
-
+        layout.addWidget(self._track_tabs)
+        self._preserve_metadata = QCheckBox("Keep source metadata where supported")
         self._preserve_metadata.setChecked(True)
-
         layout.addWidget(self._preserve_metadata)
+        return options
 
-        description = QLabel(
-            "Retain source metadata where supported "
-            "by the output format."
+    def _set_advanced_visible(self, visible: bool) -> None:
+        self._advanced_options.setVisible(visible)
+        if visible:
+            panels = (self._video_panel, self._audio_panel, self._subtitle_panel)
+            if not panels[self._track_tabs.currentIndex()].isEnabled():
+                for index, panel in enumerate(panels):
+                    if panel.isEnabled():
+                        self._track_tabs.setCurrentIndex(index)
+                        break
+        self._advanced_button.setText(
+            "Hide advanced options" if visible else "Show advanced options"
+        )
+        self._update_capability_visibility()
+
+    def _update_capability_visibility(self) -> None:
+        self._capability_section.setVisible(
+            self._capability_service is not None
+            and (
+                not self.capabilities_ready
+                or self._container_combo.count() == 0
+                or self._advanced_button.isChecked()
+            )
         )
 
-        description.setProperty(
-            "textRole",
-            "muted",
+    def _refresh_plan(self) -> None:
+        if (
+            self._media_info is None
+            or not self.capabilities_ready
+            or self._container_combo.currentIndex() < 0
+        ):
+            self._plan_label.clear()
+            self._plan_warning.set_feedback("")
+            self._plan_label.hide()
+            self._plan_warning.hide()
+            return
+
+        plan = summarize_conversion(
+            self._media_info,
+            self._video_panel.options(),
+            self._audio_panel.options(),
+            self._subtitle_panel.options(),
+            self._preserve_metadata.isChecked(),
         )
-
-        description.setWordWrap(True)
-
-        layout.addWidget(description)
-
-        return section
+        self._plan_label.setText("\n".join(plan.operations))
+        self._plan_label.setVisible(bool(plan.operations))
+        self._plan_warning.set_feedback("\n".join(plan.warnings), FeedbackTone.WARNING)
+        self._plan_warning.setVisible(bool(plan.warnings))
 
     def _on_configuration_changed(
             self,
@@ -1363,43 +1259,16 @@ class ConvertPage(QWidget):
         return request
 
     def _build_capability_section(self) -> QWidget:
-        section, layout = self._create_section(
-            "conversion capabilities"
-        )
-
-        row = QHBoxLayout()
+        section = QWidget()
+        row = QHBoxLayout(section)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(Spacing.SM)
-
-        self._capability_status = QLabel()
-
-        self._capability_status.setProperty(
-            "textRole",
-            "secondary",
-        )
-
-        self._capability_status.setTextFormat(
-            Qt.TextFormat.PlainText
-        )
-
+        self._capability_status = FeedbackLabel()
         self._capability_status.setWordWrap(True)
-
-        self._capability_refresh_button = QPushButton(
-            "refresh"
-        )
-
-        self._capability_refresh_button.setFixedHeight(
-            Dimensions.CONTROL_HEIGHT
-        )
-
+        self._capability_refresh_button = QPushButton("Check tools")
+        self._capability_refresh_button.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
         row.addWidget(self._capability_status, 1)
         row.addWidget(self._capability_refresh_button)
-
-        layout.addLayout(row)
-
-        section.setVisible(
-            self._capability_service is not None
-        )
-
         return section
 
     @property
@@ -1444,28 +1313,28 @@ class ConvertPage(QWidget):
         )
 
         status = availability.status
+        tone = FeedbackTone.NEUTRAL
 
         if status == ToolAvailabilityStatus.UNCHECKED:
-            message = (
-                "FFmpeg capabilities have not been checked."
-            )
+            message = "Check tools to find available output formats."
 
         elif status == ToolAvailabilityStatus.CHECKING:
-            message = (
-                "Discovering installed FFmpeg capabilities..."
-            )
+            message = "Checking available output formats…"
+            tone = FeedbackTone.INFO
 
         elif status == ToolAvailabilityStatus.UNAVAILABLE:
             message = (
-                "FFmpeg is unavailable. Install or configure "
-                "FFmpeg, then refresh."
+                "Conversion is unavailable. Install or configure "
+                "FFmpeg in Settings, then check tools."
             )
+            tone = FeedbackTone.WARNING
 
         elif status == ToolAvailabilityStatus.ERROR:
             message = (
                     availability.error
-                    or "Unable to discover FFmpeg capabilities."
+                    or "Unable to check available output formats."
             )
+            tone = FeedbackTone.ERROR
 
         elif availability.capabilities is not None:
             capabilities = availability.capabilities
@@ -1478,19 +1347,19 @@ class ConvertPage(QWidget):
                 capabilities.encoders
             )
 
-            message = (
-                f"{container_count} supported containers, "
-                f"{encoder_count} installed encoders."
-            )
-
+            if container_count:
+                message = f"{container_count} output formats · {encoder_count} installed encoders"
+                tone = FeedbackTone.SUCCESS
+            else:
+                message = "No supported output formats were found."
+                tone = FeedbackTone.WARNING
             self._apply_capabilities(capabilities)
 
         else:
-            message = (
-                "FFmpeg capabilities are unavailable."
-            )
+            message = "Conversion tools are unavailable."
+            tone = FeedbackTone.WARNING
 
-        self._capability_status.setText(message)
+        self._capability_status.set_feedback(message, tone)
 
         current = self._configuration_snapshot()
 
@@ -1617,19 +1486,10 @@ class ConvertPage(QWidget):
 
     def _build_execution_section(self) -> QWidget:
         section, layout = self._create_section(
-            "conversion"
+            "Conversion"
         )
 
-        self._configuration_status = QLabel()
-
-        self._configuration_status.setProperty(
-            "textRole", "secondary"
-        )
-
-        self._configuration_status.setTextFormat(
-            Qt.TextFormat.PlainText
-        )
-
+        self._configuration_status = FeedbackLabel()
         self._configuration_status.setWordWrap(True)
 
         self._configuration_status.setAccessibleName(
@@ -1639,9 +1499,12 @@ class ConvertPage(QWidget):
         self._configuration_status.hide()
 
         layout.addWidget(self._configuration_status)
+        if self._conversion_service is not None:
+            layout.addWidget(self._message_label)
 
-        self._convert_button = QPushButton("convert")
-        self._cancel_button = QPushButton("cancel")
+        self._convert_button = QPushButton("Convert file")
+        self._convert_button.setProperty("primaryAction", True)
+        self._cancel_button = QPushButton("Cancel conversion")
 
         for button in (
             self._convert_button,
@@ -1659,14 +1522,8 @@ class ConvertPage(QWidget):
             "Cancel conversion"
         )
 
-        actions = QHBoxLayout()
-        actions.setSpacing(Spacing.SM)
-
-        actions.addStretch()
-        actions.addWidget(self._convert_button)
-        actions.addWidget(self._cancel_button)
-
-        layout.addLayout(actions)
+        section.header.addWidget(self._convert_button)
+        section.header.addWidget(self._cancel_button)
 
         self._progress_bar = QProgressBar()
 
@@ -1711,15 +1568,15 @@ class ConvertPage(QWidget):
         result_layout.setSpacing(Spacing.SM)
 
         self._open_output_button = QPushButton(
-            "open file"
+            "Open file"
         )
 
         self._reveal_output_button = QPushButton(
-            "show in explorer"
+            "Show in Explorer"
         )
 
         self._copy_output_button = QPushButton(
-            "copy path"
+            "Copy path"
         )
 
         for button, accessible_name, callback in (
@@ -1757,10 +1614,6 @@ class ConvertPage(QWidget):
         self._result_actions.hide()
 
         layout.addWidget(self._result_actions)
-
-        section.setVisible(
-            self._conversion_service is not None
-        )
 
         return section
 
@@ -1881,15 +1734,13 @@ class ConvertPage(QWidget):
 
             self._active_task_id = task.id
 
-            self._set_message(
-                "converting media..."
-            )
+            self._set_message("Converting media…", tone=FeedbackTone.INFO)
 
             self._update_progress()
 
         except Exception as error:
             self._set_message(
-                f"could not start conversion: {error}",
+                f"Could not start conversion: {error}",
                 error=True,
             )
 
@@ -1990,9 +1841,7 @@ class ConvertPage(QWidget):
             return
 
         if task.status == TaskStatus.CANCELLING:
-            self._set_message(
-                "cancelling conversion..."
-            )
+            self._set_message("Cancelling conversion…", tone=FeedbackTone.INFO)
 
         self._update_controls()
 
@@ -2020,7 +1869,7 @@ class ConvertPage(QWidget):
 
         if task is None:
             self._set_message(
-                "conversion result is unavailable",
+                "Conversion result is unavailable.",
                 error=True,
             )
 
@@ -2031,30 +1880,28 @@ class ConvertPage(QWidget):
             ):
                 self._show_result(task.result)
 
-                self._set_message(
-                    "conversion complete"
-                )
+                self._set_message("Conversion complete.", tone=FeedbackTone.SUCCESS)
 
             else:
                 self._set_message(
-                    "conversion returned an invalid result",
+                    "Conversion returned an invalid result.",
                     error=True,
                 )
 
         elif task.status == TaskStatus.CANCELLED:
             self._set_message(
-                "conversion cancelled"
+                "Conversion cancelled."
             )
 
         elif task.status == TaskStatus.FAILED:
             self._set_message(
-                task.error or "conversion failed",
+                task.error or "Conversion failed.",
                 error=True,
             )
 
         else:
             self._set_message(
-                "unexpected conversion state",
+                "Unexpected conversion state.",
                 error=True,
             )
 
@@ -2109,9 +1956,8 @@ class ConvertPage(QWidget):
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
 
-        label.setVisible(
-            self._media_probe_service is not None
-        )
+        if self._media_probe_service is None:
+            label.hide()
 
         return label
 
@@ -2278,21 +2124,19 @@ class ConvertPage(QWidget):
                 else "Source not inspected."
             )
 
+        tone = FeedbackTone.NEUTRAL
         if self.is_inspecting:
-            message = "Inspecting input media..."
-
+            message = "Inspecting input media…"
+            tone = FeedbackTone.INFO
         elif self._probe_error is not None:
             message = self._probe_error
-
+            tone = FeedbackTone.ERROR
         elif media is not None:
             message = format_source_media(media)
-
         else:
-            message = (
-                "Select a file to inspect its media streams."
-            )
+            message = "Choose or drop a media file to get started."
 
-        self._probe_status.setText(message)
+        self._probe_status.set_feedback(message, tone)
 
         self._probe_progress.setVisible(
             self.is_inspecting
@@ -2591,7 +2435,7 @@ class ConvertPage(QWidget):
             return
 
         self._set_message(
-            "output file open requested"
+            "Requested opening the output file."
         )
 
     def _reveal_output(self) -> None:
@@ -2623,7 +2467,7 @@ class ConvertPage(QWidget):
             return
 
         self._set_message(
-            "output location open requested"
+            "Requested opening the output location."
         )
 
     def _copy_output_path(self) -> None:
@@ -2640,7 +2484,7 @@ class ConvertPage(QWidget):
         )
 
         self._set_message(
-            "output path copied"
+            "Output path copied."
         )
 
     def _configuration_snapshot(self) -> tuple:

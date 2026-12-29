@@ -616,16 +616,41 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             color: {colors.TEXT_DISABLED};
         }}
 
-        /* Conversion and download workspaces */
+        /* Conversion settings */
 
-        QWidget#conversionSection,
+        QTabWidget#conversionTrackTabs::pane {{
+            border: 1px solid {colors.BORDER};
+            border-radius: {Radius.CONTROL}px;
+            background-color: {colors.SURFACE};
+        }}
+
+        QTabBar#conversionTrackTabBar::tab {{
+            background-color: {colors.CONTROL};
+            border: 1px solid {colors.BORDER};
+            padding: {Spacing.SM}px {Spacing.LG}px;
+        }}
+
+        QTabBar#conversionTrackTabBar::tab:selected {{
+            background-color: {colors.SELECTED};
+            border-bottom-color: {colors.ACCENT};
+        }}
+
+        QTabBar#conversionTrackTabBar::tab:hover:!selected {{
+            background-color: {colors.HOVER};
+        }}
+
+        QTabBar#conversionTrackTabBar::tab:focus {{
+            border-color: {colors.FOCUS};
+        }}
+
+        /* Download workspace */
+
         QWidget#downloadSection {{
             background-color: {colors.SURFACE};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
         }}
 
-        QScrollArea#convertScrollArea,
         QScrollArea#downloadScrollArea {{
             border: none;
             background-color: transparent;

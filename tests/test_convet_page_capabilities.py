@@ -182,6 +182,8 @@ def test_unavailable_status(context):
     )
 
     assert not page.capabilities_ready
+    assert not page._capability_section.isHidden()
+    assert page._capability_status.property("textRole") == "warning"
 
     assert "unavailable" in (
         page._capability_status.text()

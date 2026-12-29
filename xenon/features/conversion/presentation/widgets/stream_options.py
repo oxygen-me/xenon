@@ -42,22 +42,22 @@ class StreamOptionsPanel(QWidget):
         self._mode_combo = QComboBox()
 
         self._mode_combo.addItem(
-            "copy",
+            "Keep without re-encoding",
             StreamMode.COPY,
         )
 
         self._mode_combo.addItem(
-            "encode",
+            "Re-encode",
             StreamMode.ENCODE,
         )
 
         self._mode_combo.addItem(
-            "discard",
+            "Exclude from output",
             StreamMode.DISCARD,
         )
 
         self._layout.addRow(
-            "mode",
+            "Action",
             self._mode_combo,
         )
 
@@ -65,7 +65,7 @@ class StreamOptionsPanel(QWidget):
         self._encoder_combo.addItems(encoders)
 
         self._add_encoding_control(
-            "encoder",
+            "Encoder",
             self._encoder_combo,
         )
 
@@ -133,7 +133,7 @@ class StreamOptionsPanel(QWidget):
         control = QSpinBox()
 
         control.setRange(0, maximum)
-        control.setSpecialValueText("automatic")
+        control.setSpecialValueText("Automatic")
         control.setSuffix(suffix)
 
         self._add_encoding_control(label, control)
@@ -156,7 +156,7 @@ class StreamOptionsPanel(QWidget):
 
         control.setDecimals(decimals)
         control.setRange(0, maximum)
-        control.setSpecialValueText("automatic")
+        control.setSpecialValueText("Automatic")
         control.setSuffix(suffix)
 
         self._add_encoding_control(label, control)
@@ -188,8 +188,9 @@ class StreamOptionsPanel(QWidget):
         )
 
         for control in self._encoding_controls:
-            control.setEnabled(
-                encoding and has_selection
+            control.setEnabled(encoding and has_selection)
+            self._layout.setRowVisible(
+                control, encoding and (control is self._encoder_combo or has_selection)
             )
 
         self._encoder_combo.setEnabled(
@@ -278,7 +279,7 @@ class VideoOptionsPanel(StreamOptionsPanel):
         )
 
         self._bit_rate = self._create_integer_control(
-            "bitrate",
+            "Bit rate",
             1_000_000,
             suffix=" kb/s",
         )
@@ -292,11 +293,11 @@ class VideoOptionsPanel(StreamOptionsPanel):
         self._quality.setDecimals(1)
         self._quality.setRange(-1, 51)
         self._quality.setSingleStep(1)
-        self._quality.setSpecialValueText("automatic")
+        self._quality.setSpecialValueText("Automatic")
         self._quality.setValue(-1)
 
         self._add_encoding_control(
-            "quality (CRF)",
+            "Quality (CRF)",
             self._quality,
         )
 
@@ -312,7 +313,7 @@ class VideoOptionsPanel(StreamOptionsPanel):
         self._preset_combo.addItems(VIDEO_PRESETS)
 
         self._add_encoding_control(
-            "preset",
+            "Preset",
             self._preset_combo,
         )
 
@@ -321,19 +322,19 @@ class VideoOptionsPanel(StreamOptionsPanel):
         )
 
         self._width = self._create_integer_control(
-            "width",
+            "Width",
             16_384,
             suffix=" px",
         )
 
         self._height = self._create_integer_control(
-            "height",
+            "Height",
             16_384,
             suffix=" px",
         )
 
         self._frame_rate = self._create_decimal_control(
-            "frame rate",
+            "Frame rate",
             1_000,
             decimals=3,
             suffix=" fps",
@@ -400,6 +401,10 @@ class VideoOptionsPanel(StreamOptionsPanel):
         ):
             with QSignalBlocker(self._quality):
                 self._quality.setValue(-1)
+
+        self._layout.setRowVisible(self._quality, supports_quality)
+        self._layout.setRowVisible(self._preset_combo, supports_preset)
+        self._layout.setRowVisible(self._bit_rate, supports_bitrate)
 
         self._quality.setEnabled(
             supports_quality
@@ -507,19 +512,19 @@ class AudioOptionsPanel(StreamOptionsPanel):
         )
 
         self._bit_rate = self._create_integer_control(
-            "bitrate",
+            "Bit rate",
             10_000,
             suffix=" kb/s",
         )
 
         self._sample_rate = self._create_integer_control(
-            "sample rate",
+            "Sample rate",
             384_000,
             suffix=" Hz",
         )
 
         self._channels = self._create_integer_control(
-            "channels",
+            "Channels",
             32,
         )
 
@@ -566,6 +571,7 @@ class AudioOptionsPanel(StreamOptionsPanel):
             self.encoder
         )
 
+        self._layout.setRowVisible(self._bit_rate, encoding and policy.supports_bitrate)
         self._bit_rate.setEnabled(
             encoding and policy.supports_bitrate
         )

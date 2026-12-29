@@ -922,3 +922,56 @@ def test_forced_discard_restores_compatible_replacement(
 
     assert panel.mode == StreamMode.ENCODE
     assert panel.encoder == "libvpx-vp9"
+
+
+def test_default_plan_and_advanced_disclosure(compatibility):
+    page, *_ = compatibility
+    inspect_source(compatibility)
+
+    request = page.build_request()
+    assert page._advanced_options.isHidden()
+    assert page._capability_section.isHidden()
+    assert "Keep 1 video track without re-encoding." in page._plan_label.text()
+    assert "Keep 1 audio track without re-encoding." in page._plan_label.text()
+    assert page._plan_warning.isHidden()
+
+    page._advanced_button.click()
+    assert not page._advanced_options.isHidden()
+    assert not page._capability_section.isHidden()
+    assert page.build_request() == request
+
+    page._advanced_button.click()
+    assert page._advanced_options.isHidden()
+    assert page._capability_section.isHidden()
+    assert page.build_request() == request
+
+
+def test_audio_only_output_explains_omitted_video(compatibility):
+    page, *_ = compatibility
+    inspect_source(compatibility)
+    select_container(page, ".mp3")
+
+    assert page._advanced_options.isHidden()
+    assert "1 video track" in page._plan_warning.text()
+    assert not page._plan_warning.isHidden()
+    assert "MP3" in page._plan_label.text()
+    request = page.build_request()
+
+    page._advanced_button.click()
+    assert page._track_tabs.currentIndex() == 1
+    assert page.build_request() == request
+
+
+def test_advanced_settings_update_plan_when_collapsed(compatibility):
+    page, *_ = compatibility
+    inspect_source(compatibility)
+    page._advanced_button.click()
+    page._audio_panel.set_mode(StreamMode.DISCARD)
+    page._preserve_metadata.setChecked(False)
+    page._advanced_button.click()
+
+    assert page._advanced_options.isHidden()
+    assert "1 audio track" in page._plan_warning.text()
+    assert "Source metadata will not be preserved." in page._plan_warning.text()
+    assert page.build_request().audio.mode == StreamMode.DISCARD
+    assert not page.build_request().preserve_metadata

@@ -257,7 +257,7 @@ def test_submission_failure(
     assert not page.is_busy
     assert page._convert_button.isEnabled()
 
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
 
     assert "submission failed" in (
         page._message_label.text()
@@ -463,7 +463,7 @@ def test_destination_becomes_directory(
 
     service.submit.assert_not_called()
 
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
 
     assert not page.is_busy
 
@@ -741,7 +741,7 @@ def test_cancel_conversion(
     assert not page._cancel_button.isEnabled()
 
     assert page._message_label.text() == (
-        "cancelling conversion..."
+        "Cancelling conversion…"
     )
 
 
@@ -771,7 +771,7 @@ def test_cancelled_conversion_unlocks_configuration(
     assert page.conversion_result is None
 
     assert page._message_label.text() == (
-        "conversion cancelled"
+        "Conversion cancelled."
     )
 
 
@@ -792,7 +792,7 @@ def test_external_cancellation_updates_page(
     assert not page._cancel_button.isEnabled()
 
     assert page._message_label.text() == (
-        "cancelling conversion..."
+        "Cancelling conversion…"
     )
 
 
@@ -848,7 +848,7 @@ def test_successful_conversion(
     assert page.conversion_result == result
 
     assert page._message_label.text() == (
-        "conversion complete"
+        "Conversion complete."
     )
 
     assert page._convert_button.isEnabled()
@@ -904,7 +904,7 @@ def test_failed_conversion(
     assert page._result_label.isHidden()
     assert page._progress_bar.isHidden()
 
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
 
     assert page._message_label.text() == (
         "conversion failed"
@@ -930,7 +930,7 @@ def test_invalid_conversion_result(
     assert not page.is_busy
     assert page.conversion_result is None
 
-    assert page._message_label.property("error") is True
+    assert page._message_label.property("textRole") == "error"
 
 
 def test_new_input_clears_result(
@@ -1045,7 +1045,7 @@ def test_completion_after_cancellation_request(
     assert page.conversion_result == result
 
     assert page._message_label.text() == (
-        "conversion complete"
+        "Conversion complete."
     )
 
 
@@ -1426,7 +1426,7 @@ def test_open_completed_output(
     )
 
     assert page._message_label.text() == (
-        "output file open requested"
+        "Requested opening the output file."
     )
 
 
@@ -1444,9 +1444,7 @@ def test_open_output_failure(
 
     page._open_output()
 
-    assert page._message_label.property(
-        "error"
-    ) is True
+    assert page._message_label.property("textRole") == "error"
 
     assert "Unable to open" in (
         page._message_label.text()
@@ -1473,9 +1471,7 @@ def test_open_removed_output(
 
     open_url.assert_not_called()
 
-    assert page._message_label.property(
-        "error"
-    ) is True
+    assert page._message_label.property("textRole") == "error"
 
     assert not page._open_output_button.isEnabled()
 
@@ -1526,7 +1522,7 @@ def test_reveal_completed_output(
     )
 
     assert page._message_label.text() == (
-        "output location open requested"
+        "Requested opening the output location."
     )
 
 
@@ -1544,9 +1540,7 @@ def test_reveal_output_failure(
 
     page._reveal_output()
 
-    assert page._message_label.property(
-        "error"
-    ) is True
+    assert page._message_label.property("textRole") == "error"
 
     assert "Unable to launch" in (
         page._message_label.text()
@@ -1573,9 +1567,7 @@ def test_reveal_removed_output(
 
     launch.assert_not_called()
 
-    assert page._message_label.property(
-        "error"
-    ) is True
+    assert page._message_label.property("textRole") == "error"
 
     assert not page._reveal_output_button.isEnabled()
 
@@ -1620,7 +1612,7 @@ def test_copy_completed_output_path(
     )
 
     assert page._message_label.text() == (
-        "output path copied"
+        "Output path copied."
     )
 
 

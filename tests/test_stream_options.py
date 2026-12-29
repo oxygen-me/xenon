@@ -787,3 +787,24 @@ def test_video_policy_encoder_change_emits_once(video):
     video.set_encoder("ffv1")
 
     callback.assert_called_once_with()
+
+
+def test_only_relevant_encoding_rows_are_visible(video):
+    assert video._encoder_combo.isHidden()
+    assert video._width.isHidden()
+    assert video._layout.labelForField(video._width).isHidden()
+    video.set_mode(StreamMode.ENCODE)
+    assert not video._encoder_combo.isHidden()
+    assert not video._width.isHidden()
+    assert not video._layout.labelForField(video._width).isHidden()
+    assert not video._quality.isHidden()
+    video._width.setValue(1920)
+    video.set_mode(StreamMode.COPY)
+    assert video._width.isHidden()
+    video.set_mode(StreamMode.ENCODE)
+    assert video._width.value() == 1920
+
+    video.set_encoder("libvpx-vp9")
+    assert video._quality.isHidden()
+    assert video._preset_combo.isHidden()
+    assert not video._width.isHidden()

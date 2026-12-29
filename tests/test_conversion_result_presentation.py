@@ -77,7 +77,7 @@ def test_format_conversion_result(tmp_path):
     )
 
     assert format_conversion_result(result) == (
-        f"output: {result.output_path}\n"
-        "size: 4.00 KiB\n"
-        "elapsed: 2.50 s"
+        f"Output: {result.output_path}\n"
+        "Size: 4.00 KiB\n"
+        "Elapsed: 2.50 s"
     )

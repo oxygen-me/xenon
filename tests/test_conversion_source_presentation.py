@@ -138,8 +138,7 @@ def test_media_summary():
     )
 
     assert format_source_media(media) == (
-        "Matroska · 12.50 seconds · "
-        "video: 1 · audio: 1 · subtitles: 0"
+        "Matroska · 12.5 s · 1 video track, 1 audio track"
     )
 
 
@@ -152,6 +151,5 @@ def test_unknown_media_format():
     )
 
     assert format_source_media(media) == (
-        "unknown format · "
-        "video: 0 · audio: 0 · subtitles: 0"
+        "Unknown format · No video, audio or subtitle tracks reported"
     )
