@@ -30,6 +30,84 @@ class TestReleaseFinalization(unittest.TestCase):
             with self.assertRaisesRegex(build.BuildError, "publisher certificate"):
                 build.finalize_release(self.output, self.version)
 
+    def test_manual_manifest_records_integrity_not_authenticity(self):
+        with patch.object(build, "update_signer_pin", return_value=""), \
+                patch.object(build, "verified_bundle") as bundle, \
+                patch.object(build, "verify_release_publisher") as verifier:
+            build.finalize_release(self.output, self.version, manual=True)
+            bundle.assert_called_once_with(self.output, self.version)
+            verifier.assert_not_called()
+        record = json.loads((self.output / "release-manifest.json").read_text())
+        self.assertEqual(record["tag"], "v1.0.0")
+        self.assertEqual(record["distribution"], "manual")
+        self.assertIs(record["publisher_signature_verified"], False)
+        self.assertEqual(record["update_signer_sha256"], "")
+        self.assertEqual(record["asset"]["name"], self.installer.name)
+        self.assertEqual(record["asset"]["size"], self.installer.stat().st_size)
+        self.assertEqual(record["asset"]["sha256"],
+                         hashlib.sha256(self.installer.read_bytes()).hexdigest())
+
+    def test_manual_cannot_bypass_configured_signer(self):
+        with patch.object(build, "update_signer_pin", return_value=PIN), \
+                patch.object(build, "verify_release_publisher") as verify:
+            with self.assertRaisesRegex(build.BuildError, "empty publisher"):
+                build.finalize_release(self.output, self.version, manual=True)
+            verify.assert_not_called()
+        self.assertFalse((self.output / "release-manifest.json").exists())
+
+    def test_manual_requires_verified_bundle(self):
+        with patch.object(build, "update_signer_pin", return_value=""), \
+                patch.object(build, "verified_bundle", side_effect=build.BuildError("changed bundle")):
+            with self.assertRaisesRegex(build.BuildError, "changed bundle"):
+                build.finalize_release(self.output, self.version, manual=True)
+        self.assertFalse((self.output / "release-manifest.json").exists())
+
+    def test_manual_missing_or_empty_installer_rejected(self):
+        with patch.object(build, "update_signer_pin", return_value=""), \
+                patch.object(build, "verified_bundle"):
+            self.installer.unlink()
+            with self.assertRaisesRegex(build.BuildError, "Missing regular"):
+                build.finalize_release(self.output, self.version, manual=True)
+            self.installer.touch()
+            with self.assertRaisesRegex(build.BuildError, "size"):
+                build.finalize_release(self.output, self.version, manual=True)
+        self.assertFalse((self.output / "release-manifest.json").exists())
+
+    def test_manual_refuses_existing_release_manifest(self):
+        manifest = self.output / "release-manifest.json"
+        manifest.write_text("existing", encoding="utf-8")
+        with patch.object(build, "update_signer_pin", return_value=""), \
+                patch.object(build, "verified_bundle"):
+            with self.assertRaisesRegex(build.BuildError, "already exists"):
+                build.finalize_release(self.output, self.version, manual=True)
+        self.assertEqual(manifest.read_text(encoding="utf-8"), "existing")
+
+    def test_manual_rejects_installer_changed_while_hashing(self):
+        original_digest = hashlib.file_digest
+        calls = 0
+
+        def change(stream, algorithm):
+            nonlocal calls
+            digest = original_digest(stream, algorithm)
+            calls += 1
+            if calls == 1:
+                self.installer.write_bytes(b"changed installer")
+            return digest
+
+        with patch.object(build, "update_signer_pin", return_value=""), \
+                patch.object(build, "verified_bundle"), \
+                patch.object(build.hashlib, "file_digest", side_effect=change):
+            with self.assertRaisesRegex(build.BuildError, "changed during"):
+                build.finalize_release(self.output, self.version, manual=True)
+        self.assertFalse((self.output / "release-manifest.json").exists())
+
+    def test_manual_cli_dispatch(self):
+        with patch.object(build, "require_windows_x64"), \
+                patch.object(build, "release_info", return_value=(self.version, "1.0.0.0")), \
+                patch.object(build, "finalize_release") as finalize:
+            self.assertEqual(build.main(["finalize-manual-release", "--output", str(self.output)]), 0)
+            finalize.assert_called_once_with(self.output.resolve(), self.version, manual=True)
+
     def test_invalid_pin(self):
         root = self.output
         (root / "xenon").mkdir()

@@ -11,7 +11,10 @@ A successful unit test run or build alone is not a release sign-off.
       PyInstaller, assets, and tools distributed or downloaded separately.
       Include applicable notices and satisfy the relevant distribution
       obligations before publishing. Review the actual build; the build
-      script does not certify license compliance.
+      script does not certify license compliance. See [third-party review](THIRD_PARTY_REVIEW.md).
+- [ ] Confirm the GPLv3 license and corresponding source, including necessary
+      build scripts, are available for the exact tagged release and any bundled
+      dependencies that require source availability. Preserve notices.
 - [ ] Use a fresh build output; confirm the version in the UI and installer.
 - [ ] Smoke-test the standalone bundle before compiling the installer.
 - [ ] If moving from the older per-user development installer, uninstall it
@@ -47,7 +50,26 @@ A successful unit test run or build alone is not a release sign-off.
       removed, other applications' handlers remain, and Xenon data remains.
 - [ ] Repeat on each Windows version actually advertised as supported.
 
-## Signed production release
+## Unsigned manual release (initial public alpha)
+
+- [ ] Confirm UPDATE_SIGNER_SHA256 is empty in the built client and check
+      for updates and the official release-page action work. In-app installer
+      download and execution must remain unavailable.
+- [ ] Run build_windows.py finalize-manual-release on the exact tested installer.
+- [ ] Review the manifest: manual distribution, publisher signature not
+      verified, correct asset name, exact size, SHA-256 checksum and version.
+- [ ] Test a manual upgrade from an earlier installer with preserved settings,
+      library, torrent state and managed dependencies. For a first release
+      with no public predecessor, use the existing development installer.
+- [ ] Tag the exact build source and prepare the GitHub draft. Include the
+      installer, manifest, reviewed notices, required source materials and
+      release notes that disclose the unsigned status.
+- [ ] Verify the uploaded asset's size and SHA-256 before publishing.
+- [ ] Publish as a normal release if the stable-channel checker should discover
+      it. Label its maturity as alpha in the notes. Verify discovery from an
+      older client. Do not overwrite a published asset with a different build.
+
+## Signed production release (future, only if enabling in-app installation)
 
 - [ ] Use an authorized trusted Authenticode signing identity, with its
       SHA-256 public certificate fingerprint embedded in the client before
@@ -70,4 +92,7 @@ A successful unit test run or build alone is not a release sign-off.
       public update check sees it. Do not overwrite a published asset with a
       different build of the same version.
 
-Until signing and these tests pass, label installers as development builds.
+Complete the common checklist and the applicable distribution path before
+publishing. The signed path is not a prerequisite for an unsigned manual
+release. Do not advertise automatic installer execution until signing and
+end-to-end signed-update acceptance tests pass.

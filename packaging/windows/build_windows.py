@@ -240,13 +240,19 @@ def verify_release_publisher(installer, version):
         sys.path.pop(0)
 
 
-def finalize_release(output, version):
-    """Verify a separately signed installer and produce final upload metadata."""
+def finalize_release(output, version, *, manual=False):
+    """Finalize a signed update or an explicitly manual-distribution installer.
+
+    Manual mode records integrity only; it does not authenticate a publisher
+    and cannot enable in-app installation. The signed path is unchanged.
+    """
     if not re.fullmatch(r"(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*)){1,3}", version):
         raise BuildError("Only stable numeric releases can be finalized for the updater.")
     pin = update_signer_pin()
-    if not pin:
-        raise BuildError("No trusted publisher certificate is configured. Unsigned installers are development builds.")
+    if manual and pin:
+        raise BuildError("Manual release requires an empty publisher certificate pin. Use finalize-release for a signed build.")
+    if not manual and not pin:
+        raise BuildError("No trusted publisher certificate is configured. Use finalize-manual-release for manual distribution.")
     verified_bundle(output, version)
     installer = output / "installer" / f"{NAME}-{version}-win-x64-setup.exe"
     manifest = output / "release-manifest.json"
@@ -259,7 +265,8 @@ def finalize_release(output, version):
         raise BuildError("Installer size is outside the updater limit.")
     with installer.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    verify_release_publisher(installer, version)
+    if not manual:
+        verify_release_publisher(installer, version)
     with installer.open("rb") as stream:
         checked_digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if installer.stat().st_size != size or digest != checked_digest:
@@ -273,17 +280,24 @@ def finalize_release(output, version):
         "update_signer_sha256": pin,
         "asset": {"name": installer.name, "size": size, "sha256": digest},
     }
+    if manual:
+        record["distribution"] = "manual"
+        record["publisher_signature_verified"] = False
     with manifest.open("x", encoding="utf-8") as stream:
         json.dump(record, stream, indent=2)
         stream.write("\n")
-    print(f"Verified release asset: {installer}")
+    if manual:
+        print(f"Manual release asset (checksum only): {installer}")
+        print("Publisher signature was not verified. In-app installation remains disabled.")
+    else:
+        print(f"Verified release asset: {installer}")
     print(f"Release manifest: {manifest}")
     print("Publish only after completing the Windows release checklist.")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("bundle", "finalize-bundle", "installer", "finalize-release"))
+    parser.add_argument("stage", choices=("bundle", "finalize-bundle", "installer", "finalize-release", "finalize-manual-release"))
     parser.add_argument("--output", type=Path, help="Override dist/windows/<version>")
     parser.add_argument("--iscc", type=Path, help="Path to ISCC.exe for the installer stage")
     args = parser.parse_args(argv)
@@ -297,6 +311,8 @@ def main(argv=None):
             finalize_bundle(output, version)
         elif args.stage == "installer":
             build_installer(output, version, file_version, args.iscc)
+        elif args.stage == "finalize-manual-release":
+            finalize_release(output, version, manual=True)
         else:
             finalize_release(output, version)
     except (BuildError, OSError, subprocess.CalledProcessError) as error:

@@ -1,7 +1,8 @@
 # Windows installer build
 
 Build on x64 Windows using the project's Python 3.13 virtual environment.
-This is an unsigned development installer, not yet a public release.
+The initial public alpha is distributed unsigned for manual installation.
+The signed application-update workflow remains available for a future release.
 
 ## Build and test the standalone application
 
@@ -112,9 +113,10 @@ Installer compilation rechecks the bundle manifest and file hashes. If the
 bundle changed after building, create a new bundle rather than packaging
 modified or stale output.
 
-Before public distribution, verify third-party notices and redistribution
-terms, code signing, clean-machine installation and upgrade/uninstall behavior,
-accessibility, and any intended file associations.
+Before public distribution, complete the applicable release checklist, including
+third-party notices and source availability, clean-machine installation,
+upgrade/uninstall behavior, accessibility, and file associations. Signing is
+optional for manual releases but mandatory for in-app installer execution.
 
 ## Application update releases
 
@@ -126,7 +128,7 @@ test a fresh bundle and installer, and create a matching stable release tag
 digest and size. The application compares versions, so older releases and
 prereleases are not installed.
 
-Development installers remain unsigned. The in-app download/install buttons
+Unsigned/manual-distribution installers are supported. The in-app download/install buttons
 are intentionally disabled while UPDATE_SIGNER_SHA256 is empty (or while
 running from Python source). Checking and opening the official release page
 still work. A matching download checksum alone is not publisher authentication.
@@ -156,7 +158,55 @@ production update delivery. Verify a rejected signature, cancelled update,
 successful version upgrade, normal privileges after relaunch, and preservation
 of settings, library, torrent state, and managed dependencies.
 
-## Finalize a signed release
+## Finalize an unsigned manual release
+
+For the initial public alpha, leave `UPDATE_SIGNER_SHA256 = ""` in
+`xenon/metadata.py`. Build and test the installer normally. Run:
+
+```powershell
+python packaging/windows/build_windows.py finalize-manual-release
+```
+
+Use the same `--output` as the bundle and installer stages. The finalizer
+rechecks the bundle and hashes the nonempty installer, then writes
+`release-manifest.json`. It explicitly records manual distribution and that
+publisher signing was not verified. The signed finalizer still refuses a
+missing certificate pin. The manual finalizer refuses any configured pin.
+Neither command modifies the installer. A checksum detects differences in
+bytes; it is not a replacement for publisher authentication.
+
+From the repository root, for the default v0.1.0 output (adjust for a custom
+output directory):
+
+```powershell
+$out = "dist/windows/0.1.0"
+$release = Get-Content "$out/release-manifest.json" -Raw | ConvertFrom-Json
+$installer = Join-Path "$out/installer" $release.asset.name
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
+if ($hash -ne $release.asset.sha256 -or (Get-Item -LiteralPath $installer).Length -ne $release.asset.size) {
+    throw "Installer differs from release manifest."
+}
+```
+
+The manifest contains the SHA-256 checksum to publish alongside the installer.
+Complete the [release checklist](RELEASE_CHECKLIST.md), including
+[third-party review](THIRD_PARTY_REVIEW.md) and corresponding source availability.
+Use [the v0.1.0 release notes](RELEASE_NOTES_v0.1.0.md) as a starting point for
+the GitHub release description, and [the public README draft](PUBLIC_README.md)
+if the top-level README needs updating. Tag the exact source used to build the
+installer. Publish a **normal release** tagged `v0.1.0` (not GitHub's
+"pre-release" flag), if it should be discoverable by the current stable-channel
+checker. Clearly describe the software as alpha in the release title and notes.
+
+Create a draft first and attach the installer, manifest, and reviewed license
+notices/source materials as applicable. Verify the downloaded draft asset
+against its local size and checksum, then publish. Users download the official
+installer manually; no in-app installer execution is enabled. Never republish
+a different installer under an already released version. A later trusted
+updater requires recipients to manually install a client with a trusted
+publisher identity configured.
+
+## Finalize a signed release (future workflow)
 
 The bundle manifest records the publisher certificate pin in effect when
 the bundle was built. Changing the pin requires a new bundle. The development
@@ -194,5 +244,5 @@ downloaded asset matches the manifest. The updater uses the official release
 asset metadata; it does not trust an unsigned release manifest as a signature.
 
 See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the remaining real-device
-validation and distribution review. Unsigned development builds are not
+validation and distribution review. Unsigned manual releases are never
 automatically executable updates; this restriction is intentional.
