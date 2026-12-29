@@ -42,13 +42,15 @@ from xenon.features.conversion.validation.request import (
     validate_conversion_request,
 )
 from xenon.features.conversion.domain.compatibility import (
+    recommend_stream_configuration,
+    validate_conversion_compatibility,
+)
+from xenon.shared.media.compatibility import (
     ContainerCompatibility,
     can_copy_streams,
     filter_compatible_encoders,
     get_container_compatibility,
-    recommend_stream_configuration,
     supports_stream,
-    validate_conversion_compatibility,
 )
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path

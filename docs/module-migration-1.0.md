@@ -82,7 +82,7 @@ Paths are relative to the repository root. A destination is the first behavior-p
 | Current module | Proposed destination | Action | Notes |
 |---|---|---|---|
 | `xenon/core/conversion.py` | `xenon/features/conversion/domain/models.py` | Move | Conversion requests, results and stream option contracts. |
-| `xenon/core/conversion_compatibility.py` | `xenon/features/conversion/domain/compatibility.py` | Split | Initially keep rules intact. Download selection, stream copy and the download page temporarily depend on this module; extract shared container/codec rules to shared/media/compatibility.py in a separate verified batch before relocating downloads. |
+| `xenon/core/conversion_compatibility.py` | `xenon/features/conversion/domain/compatibility.py` / `xenon/shared/media/compatibility.py` | Split | Shared container profiles and codec/encoder queries are consumed by conversion and downloads. Conversion-specific stream recommendations and request validation remain in the feature. |
 | `xenon/core/encoder_policy.py` | `xenon/features/conversion/domain/encoder_policy.py` | Move | Encoder options policy and validation. |
 | `xenon/core/conversion_validation.py` | `xenon/features/conversion/validation/request.py` | Move | Request validation. |
 | `xenon/core/conversion_execution_validation.py` | `xenon/features/conversion/validation/execution.py` | Move | Execution/destination validation. |
@@ -110,7 +110,7 @@ Paths are relative to the repository root. A destination is the first behavior-p
 | `xenon/core/download_output_validation.py` | `xenon/features/downloads/validation/output.py` | Move | Download output media verification. |
 | `xenon/engines/download.py` | `xenon/features/downloads/execution/engine.py` | Move | Native download pipeline and orchestration. |
 | `xenon/engines/download_media_processor.py` | `xenon/features/downloads/execution/media_processor.py` | Move | Download-specific postprocessing. |
-| `xenon/engines/ffmpeg_stream_copy.py` | `xenon/features/downloads/execution/stream_copy.py` | Move | Download-specific FFmpeg stream copy command builder; preserve dependency on conversion compatibility until shared rules are extracted. |
+| `xenon/engines/ffmpeg_stream_copy.py` | `xenon/features/downloads/execution/stream_copy.py` | Move | Download-specific FFmpeg stream copy command builder; use the shared media compatibility profiles. |
 | `xenon/tools/download_output_transaction.py` | `xenon/features/downloads/execution/output_transaction.py` | Move | Download-specific staging and output transaction. |
 | `xenon/engines/ytdlp.py` | `xenon/features/downloads/adapters/ytdlp/engine.py` | Move | Remote extraction/download adapter; currently imports feature URL validation. |
 | `xenon/engines/ytdlp_command.py` | `xenon/features/downloads/adapters/ytdlp/command.py` | Move | Feature-specific downloader command construction. |

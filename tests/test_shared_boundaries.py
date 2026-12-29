@@ -14,6 +14,7 @@ SHARED_MODULES = (
     "xenon.shared.media.models",
     "xenon.shared.media.serialization",
     "xenon.shared.media.capabilities",
+    "xenon.shared.media.compatibility",
 )
 
 

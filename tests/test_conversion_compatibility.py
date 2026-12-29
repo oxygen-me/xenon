@@ -13,16 +13,18 @@ from xenon.features.conversion.domain.models import (
 )
 
 from xenon.features.conversion.domain.compatibility import (
+    recommend_stream_configuration,
+    validate_conversion_compatibility,
+)
+from xenon.shared.media.compatibility import (
     CONTAINER_COMPATIBILITY,
     can_copy_streams,
     filter_compatible_encoders,
     get_container_compatibility,
     preferred_encoder,
-    recommend_stream_configuration,
     supports_codec,
     supports_encoder,
     supports_stream,
-    validate_conversion_compatibility,
 )
 
 from xenon.shared.errors import ValidationError
