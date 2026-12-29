@@ -5,7 +5,7 @@ import math
 
 from dataclasses import dataclass
 
-from xenon.engines.ytdlp_command import (
+from xenon.features.downloads.adapters.ytdlp.command import (
     DOWNLOAD_PROGRESS_PREFIX,
 )
 

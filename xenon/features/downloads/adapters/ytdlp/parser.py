@@ -4,13 +4,13 @@ import math
 
 from typing import Any
 
-from xenon.core.download_validation import validate_download_url
+from xenon.features.downloads.validation.request import validate_download_url
 from xenon.shared.errors import (
     ValidationError,
     YtDlpExtractionError,
     YtDlpParseError,
 )
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteMediaInfo,
 )

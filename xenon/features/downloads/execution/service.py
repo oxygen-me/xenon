@@ -2,13 +2,13 @@
 
 from collections.abc import Callable
 
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadRequest,
     DownloadResult,
 )
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.infrastructure.tasks.qt_worker import TaskContext
-from xenon.engines.download import DownloadEngine
+from xenon.features.downloads.execution.engine import DownloadEngine
 
 
 class DownloadService:

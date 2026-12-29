@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadMode,
     DownloadRequest,
 )

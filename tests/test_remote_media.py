@@ -4,7 +4,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteFormatType,
     RemoteMediaInfo,

@@ -4,18 +4,18 @@ from collections.abc import Callable
 from pathlib import Path
 from time import monotonic
 
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadRequest,
     DownloadResult,
 )
-from xenon.core.download_execution_validation import (
+from xenon.features.downloads.validation.execution import (
     validate_download_destination,
 )
-from xenon.core.download_selection import (
+from xenon.features.downloads.domain.selection import (
     resolve_download_plan,
     validate_download_capabilities,
 )
-from xenon.core.download_validation import (
+from xenon.features.downloads.validation.request import (
     validate_download_request,
 )
 from xenon.shared.errors import (
@@ -23,7 +23,7 @@ from xenon.shared.errors import (
     OperationCancelledError,
     YtDlpNotFoundError,
 )
-from xenon.engines.download_media_processor import (
+from xenon.features.downloads.execution.media_processor import (
     DownloadMediaProcessor,
 )
 from xenon.infrastructure.media.ffmpeg.capability_discovery import (
@@ -32,17 +32,17 @@ from xenon.infrastructure.media.ffmpeg.capability_discovery import (
 from xenon.infrastructure.media.ffmpeg.progress import (
     FFmpegProgress,
 )
-from xenon.engines.ytdlp import YtDlpEngine
-from xenon.engines.ytdlp_command import (
+from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
+from xenon.features.downloads.adapters.ytdlp.command import (
     YtDlpCommandBuilder,
 )
-from xenon.engines.ytdlp_process import (
+from xenon.features.downloads.adapters.ytdlp.process import (
     YtDlpProcessRunner,
 )
-from xenon.engines.ytdlp_progress import (
+from xenon.features.downloads.adapters.ytdlp.progress import (
     YtDlpProgress,
 )
-from xenon.tools.download_output_transaction import (
+from xenon.features.downloads.execution.output_transaction import (
     DownloadOutputTransaction,
 )
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator

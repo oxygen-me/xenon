@@ -8,12 +8,12 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-from xenon.core.download import DownloadRequest
-from xenon.core.download_execution_validation import (
+from xenon.features.downloads.domain.models import DownloadRequest
+from xenon.features.downloads.validation.execution import (
     resolve_download_destination,
     validate_download_destination,
 )
-from xenon.core.download_validation import (
+from xenon.features.downloads.validation.request import (
     validate_download_request,
 )
 from xenon.shared.errors import (

@@ -1,6 +1,6 @@
 """Construction of yt-dlp format selection expressions."""
 
-from xenon.core.download_validation import (
+from xenon.features.downloads.validation.request import (
     is_selectable_format_id,
 )
 from xenon.shared.errors import ValidationError

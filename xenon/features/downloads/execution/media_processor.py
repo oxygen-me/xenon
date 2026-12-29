@@ -3,11 +3,11 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from xenon.core.download_output_validation import (
+from xenon.features.downloads.validation.output import (
     validate_download_output,
     validate_download_source,
 )
-from xenon.core.download_selection import DownloadPlan
+from xenon.features.downloads.domain.selection import DownloadPlan
 from xenon.shared.errors import (
     MediaProbeError,
     OperationCancelledError,
@@ -15,12 +15,12 @@ from xenon.shared.errors import (
     YtDlpVerificationError,
 )
 from xenon.shared.media.models import MediaInfo
-from xenon.core.remote_media import RemoteFormat
+from xenon.features.downloads.domain.remote_media import RemoteFormat
 from xenon.infrastructure.media.ffmpeg.process import (
     FFmpegProcessRunner,
 )
 from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
-from xenon.engines.ffmpeg_stream_copy import (
+from xenon.features.downloads.execution.stream_copy import (
     FFmpegStreamCopyCommandBuilder,
 )
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine

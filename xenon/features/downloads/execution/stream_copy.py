@@ -5,11 +5,11 @@ from pathlib import Path
 from xenon.shared.media.compatibility import (
     get_container_compatibility,
 )
-from xenon.core.download import DownloadMode
-from xenon.core.download_selection import DownloadPlan
+from xenon.features.downloads.domain.models import DownloadMode
+from xenon.features.downloads.domain.selection import DownloadPlan
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
-from xenon.core.remote_media import RemoteFormatType
+from xenon.features.downloads.domain.remote_media import RemoteFormatType
 
 
 class FFmpegStreamCopyCommandBuilder:

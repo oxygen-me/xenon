@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadRequest,
     DownloadResult,
 )
@@ -17,8 +17,8 @@ from xenon.shared.errors import (
 )
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.infrastructure.tasks.qt_worker import TaskContext
-from xenon.engines.download import DownloadEngine
-from xenon.services.download import DownloadService
+from xenon.features.downloads.execution.engine import DownloadEngine
+from xenon.features.downloads.execution.service import DownloadService
 
 import time
 

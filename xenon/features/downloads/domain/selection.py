@@ -7,11 +7,11 @@ from xenon.shared.media.compatibility import (
     get_container_compatibility,
     supports_codec,
 )
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadMode,
     DownloadRequest,
 )
-from xenon.core.download_validation import (
+from xenon.features.downloads.validation.request import (
     is_selectable_format_id,
     validate_download_request,
     validate_download_selection,
@@ -21,7 +21,7 @@ from xenon.shared.media.capabilities import (
     CodecType,
     FFmpegCapabilities,
 )
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteFormatType,
     RemoteMediaInfo,

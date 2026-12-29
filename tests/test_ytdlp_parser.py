@@ -9,12 +9,12 @@ from xenon.shared.errors import (
     YtDlpExtractionError,
     YtDlpParseError,
 )
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteFormatType,
     RemoteMediaInfo,
 )
-from xenon.engines.ytdlp_parser import parse_remote_media
+from xenon.features.downloads.adapters.ytdlp.parser import parse_remote_media
 
 
 URL = "https://example.com/media"

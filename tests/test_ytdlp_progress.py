@@ -6,10 +6,10 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from xenon.engines.ytdlp_command import (
+from xenon.features.downloads.adapters.ytdlp.command import (
     DOWNLOAD_PROGRESS_PREFIX,
 )
-from xenon.engines.ytdlp_progress import (
+from xenon.features.downloads.adapters.ytdlp.progress import (
     YtDlpProgress,
     YtDlpProgressParser,
 )

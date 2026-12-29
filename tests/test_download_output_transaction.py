@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.download import DownloadRequest
+from xenon.features.downloads.domain.models import DownloadRequest
 from xenon.shared.errors import (
     FileOperationError,
     OperationCancelledError,
     ValidationError,
 )
-from xenon.tools.download_output_transaction import (
+from xenon.features.downloads.execution.output_transaction import (
     DownloadOutputTransaction,
 )
 
@@ -909,7 +909,7 @@ def test_directory_creation_failure(
         )
 
     monkeypatch.setattr(
-        "xenon.tools.download_output_transaction."
+        "xenon.features.downloads.execution.output_transaction."
         "tempfile.TemporaryDirectory",
         fail,
     )

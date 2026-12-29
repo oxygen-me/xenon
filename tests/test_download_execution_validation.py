@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.download_execution_validation import (
+from xenon.features.downloads.validation.execution import (
     resolve_download_destination,
     validate_download_destination,
 )

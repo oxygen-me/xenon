@@ -15,10 +15,10 @@ from xenon.shared.errors import (
     OperationCancelledError,
     YtDlpExecutionError,
 )
-from xenon.engines.ytdlp_command import (
+from xenon.features.downloads.adapters.ytdlp.command import (
     DOWNLOAD_PROGRESS_PREFIX,
 )
-from xenon.engines.ytdlp_process import (
+from xenon.features.downloads.adapters.ytdlp.process import (
     YtDlpProcessRunner,
 )
 
@@ -280,7 +280,7 @@ def test_executable_failure(
         )
 
     monkeypatch.setattr(
-        "xenon.engines.ytdlp_process.ManagedProcess",
+        "xenon.features.downloads.adapters.ytdlp.process.ManagedProcess",
         fail,
     )
 
@@ -301,7 +301,7 @@ def test_cancel_before_execution(
         )
 
     monkeypatch.setattr(
-        "xenon.engines.ytdlp_process.ManagedProcess",
+        "xenon.features.downloads.adapters.ytdlp.process.ManagedProcess",
         unexpected,
     )
 

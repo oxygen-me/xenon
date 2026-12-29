@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadMode,
     DownloadRequest,
     DownloadResult,
@@ -27,13 +27,13 @@ from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteMediaInfo,
 )
-from xenon.engines.download import DownloadEngine
+from xenon.features.downloads.execution.engine import DownloadEngine
 from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
-from xenon.engines.ytdlp_progress import YtDlpProgress
+from xenon.features.downloads.adapters.ytdlp.progress import YtDlpProgress
 from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
     FFmpegLocator,

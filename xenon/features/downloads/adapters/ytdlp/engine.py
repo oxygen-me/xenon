@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from xenon.core.download_validation import validate_download_url
+from xenon.features.downloads.validation.request import validate_download_url
 from xenon.shared.errors import (
     OperationCancelledError,
     YtDlpNotFoundError,
@@ -14,8 +14,8 @@ from xenon.shared.errors import (
     YtDlpExtractionError,
     YtDlpParseError,
 )
-from xenon.core.remote_media import RemoteMediaInfo
-from xenon.engines.ytdlp_parser import parse_remote_media
+from xenon.features.downloads.domain.remote_media import RemoteMediaInfo
+from xenon.features.downloads.adapters.ytdlp.parser import parse_remote_media
 from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 from xenon.infrastructure.processes.capture import run_managed
 

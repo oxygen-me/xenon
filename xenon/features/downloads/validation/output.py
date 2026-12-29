@@ -1,14 +1,14 @@
 """Verification policies for downloaded media."""
 
-from xenon.core.download import DownloadMode
-from xenon.core.download_selection import (
+from xenon.features.downloads.domain.models import DownloadMode
+from xenon.features.downloads.domain.selection import (
     DownloadPlan,
     normalize_remote_codec,
 )
 from xenon.shared.errors import YtDlpVerificationError
 from xenon.shared.media.capabilities import CodecType
 from xenon.shared.media.models import MediaInfo
-from xenon.core.remote_media import RemoteFormat
+from xenon.features.downloads.domain.remote_media import RemoteFormat
 
 
 _CONTAINER_ALIASES = {

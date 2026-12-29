@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadMode,
     DownloadRequest,
 )
-from xenon.core.download_validation import (
+from xenon.features.downloads.validation.request import (
     validate_download_request,
     validate_download_url,
 )

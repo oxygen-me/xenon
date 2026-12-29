@@ -51,9 +51,9 @@ from xenon.application.dependencies.ytdlp_availability import (
     YtDlpAvailabilityService,
 )
 
-from xenon.services.download import DownloadService
-from xenon.services.remote_extraction import RemoteExtractionService
-from xenon.gui.pages.download import DownloadPage
+from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
+from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
 from xenon.features.conversion.execution.service import ConversionService
 

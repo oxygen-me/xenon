@@ -15,7 +15,7 @@ from xenon.shared.errors import (
 from xenon.infrastructure.media.ffmpeg.process import (
     FFmpegProcessRunner,
 )
-from xenon.engines.ytdlp_process import (
+from xenon.features.downloads.adapters.ytdlp.process import (
     YtDlpProcessRunner,
 )
 

@@ -9,15 +9,15 @@ import pytest
 from xenon.shared.media.compatibility import (
     get_container_compatibility,
 )
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadMode,
     DownloadRequest,
 )
-from xenon.core.download_output_validation import (
+from xenon.features.downloads.validation.output import (
     validate_download_output,
     validate_download_source,
 )
-from xenon.core.download_selection import DownloadPlan
+from xenon.features.downloads.domain.selection import DownloadPlan
 from xenon.shared.errors import (
     FFmpegExecutionError,
     FFprobeExecutionError,
@@ -32,11 +32,11 @@ from xenon.shared.media.models import (
     MediaStream,
     VideoStream,
 )
-from xenon.core.remote_media import RemoteFormat
-from xenon.engines.download_media_processor import (
+from xenon.features.downloads.domain.remote_media import RemoteFormat
+from xenon.features.downloads.execution.media_processor import (
     DownloadMediaProcessor,
 )
-from xenon.engines.ffmpeg_stream_copy import (
+from xenon.features.downloads.execution.stream_copy import (
     FFmpegStreamCopyCommandBuilder,
 )
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator

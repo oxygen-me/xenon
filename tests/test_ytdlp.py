@@ -16,11 +16,11 @@ from xenon.shared.errors import (
     YtDlpExtractionError,
     YtDlpParseError,
 )
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteMediaInfo,
     RemoteFormatType,
 )
-from xenon.engines.ytdlp import YtDlpEngine
+from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
 from xenon.infrastructure.dependencies.ytdlp.locator import (
     YtDlpInstallation,
     YtDlpLocator,
@@ -82,7 +82,7 @@ def capture(monkeypatch, process):
     capture = Mock(return_value=process)
 
     monkeypatch.setattr(
-        "xenon.engines.ytdlp.run_managed",
+        "xenon.features.downloads.adapters.ytdlp.engine.run_managed",
         capture,
     )
 
@@ -760,7 +760,7 @@ def test_cancellation_after_json_decoding(
         return raw_media
 
     monkeypatch.setattr(
-        "xenon.engines.ytdlp.json.loads",
+        "xenon.features.downloads.adapters.ytdlp.engine.json.loads",
         loads,
     )
 
@@ -789,7 +789,7 @@ def test_cancellation_after_typed_parsing(
         return result
 
     monkeypatch.setattr(
-        "xenon.engines.ytdlp.parse_remote_media",
+        "xenon.features.downloads.adapters.ytdlp.engine.parse_remote_media",
         parse,
     )
 
@@ -819,7 +819,7 @@ def test_explicit_executable_cancelled_after_parsing(
         return result
 
     monkeypatch.setattr(
-        "xenon.engines.ytdlp.parse_remote_media",
+        "xenon.features.downloads.adapters.ytdlp.engine.parse_remote_media",
         parse,
     )
 

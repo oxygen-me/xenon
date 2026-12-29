@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadMode,
     DownloadRequest,
     DownloadResult,

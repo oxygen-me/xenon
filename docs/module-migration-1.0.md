@@ -118,16 +118,16 @@ Paths are relative to the repository root. A destination is the first behavior-p
 | `xenon/engines/ytdlp_parser.py` | `xenon/features/downloads/adapters/ytdlp/parser.py` | Move | Remote extraction parsing; preserve input validation. |
 | `xenon/engines/ytdlp_process.py` | `xenon/features/downloads/adapters/ytdlp/process.py` | Move | Feature-owned process runner using shared managed-process infrastructure. |
 | `xenon/engines/ytdlp_progress.py` | `xenon/features/downloads/adapters/ytdlp/progress.py` | Move | Progress parsing for yt-dlp. |
-| `xenon/services/remote_extraction.py` | `xenon/features/downloads/execution/extraction_service.py` | Move | Extraction service shared by downloads and remote inspection; explicit public use-case interface. |
+| `xenon/services/remote_extraction.py` | `xenon/features/downloads/execution/extraction_service.py` | Move | Extraction service currently consumed by downloads; remains the public use-case interface if remote inspection later needs it. |
 | `xenon/services/download.py` | `xenon/features/downloads/execution/service.py` | Move | Download task orchestration. |
-| `xenon/gui/remote_extraction.py` | `xenon/features/downloads/presentation/extraction_controller.py` | Move | Existing reusable controller; let remote inspection consume it through an explicit presentation boundary; redesign only as needed. |
+| `xenon/gui/remote_extraction.py` | `xenon/features/downloads/presentation/extraction_controller.py` | Move | Existing reusable controller used by downloads; preserve its lifecycle and public extraction interface. |
 | `xenon/gui/pages/download.py` | `xenon/features/downloads/presentation/page.py` | Split / rewrite | Separate extraction state, selection, submission and results from widget construction. |
 
 ## Inspection
 
 | Current module | Proposed destination | Action | Notes |
 |---|---|---|---|
-| `xenon/gui/pages/inspect.py` | `xenon/features/inspection/presentation/page.py` | Rewrite | Separate local media and remote inspection state; use shared probing and downloads' extraction boundary. |
+| `xenon/gui/pages/inspect.py` | `xenon/features/inspection/presentation/page.py` | Rewrite | Preserve existing local inspection and shared probing. If remote inspection is introduced later, use the downloads extraction boundary. |
 
 ## Torrents
 

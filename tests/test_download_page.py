@@ -14,17 +14,17 @@ from xenon.shared.errors import (
     YtDlpExtractionError,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteMediaInfo,
 )
 from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
-from xenon.core.download import DownloadResult
-from xenon.engines.download import DownloadEngine
-from xenon.services.download import DownloadService
-from xenon.engines.ytdlp import YtDlpEngine
-from xenon.gui.pages.download import DownloadPage
-from xenon.services.remote_extraction import (
+from xenon.features.downloads.domain.models import DownloadResult
+from xenon.features.downloads.execution.engine import DownloadEngine
+from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
+from xenon.features.downloads.presentation.page import DownloadPage
+from xenon.features.downloads.execution.extraction_service import (
     RemoteExtractionService,
 )
 
@@ -1581,7 +1581,7 @@ def test_destination_dispose(destination_page):
 
 
 def test_destination_browse(destination_page, tmp_path, monkeypatch):
-    from xenon.gui.pages.download import QFileDialog
+    from xenon.features.downloads.presentation.page import QFileDialog
 
     folder = tmp_path / "chosen"
     folder.mkdir()
@@ -1593,7 +1593,7 @@ def test_destination_browse(destination_page, tmp_path, monkeypatch):
 
 
 def test_destination_browse_cancel(destination_page, monkeypatch):
-    from xenon.gui.pages.download import QFileDialog
+    from xenon.features.downloads.presentation.page import QFileDialog
 
     previous = destination_page._directory_field.text()
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: "")
@@ -1772,7 +1772,7 @@ def test_result_preserved_on_configuration_edit(completed_page):
 @pytest.mark.parametrize("action", ["open", "reveal"])
 @pytest.mark.parametrize("outcome", ["success", "false", "exception", "missing", "directory"])
 def test_result_desktop_action(completed_page, monkeypatch, action, outcome):
-    from xenon.gui.pages.download import QDesktopServices, QProcess
+    from xenon.features.downloads.presentation.page import QDesktopServices, QProcess
     from PySide6.QtCore import QUrl
 
     page = completed_page

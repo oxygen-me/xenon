@@ -7,11 +7,11 @@ import pytest
 from xenon.shared.media.compatibility import (
     get_container_compatibility,
 )
-from xenon.core.download import (
+from xenon.features.downloads.domain.models import (
     DownloadMode,
     DownloadRequest,
 )
-from xenon.core.download_selection import (
+from xenon.features.downloads.domain.selection import (
     DownloadPlan,
     DownloadSelection,
     resolve_download_selection,
@@ -26,11 +26,11 @@ from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )
-from xenon.core.remote_media import (
+from xenon.features.downloads.domain.remote_media import (
     RemoteFormat,
     RemoteMediaInfo,
 )
-from xenon.core.download_validation import (
+from xenon.features.downloads.validation.request import (
     is_selectable_format_id,
 )
 
@@ -1456,7 +1456,7 @@ def test_native_download_ignores_missing_muxer(
 import pytest
 
 from xenon.shared.errors import ValidationError
-from xenon.engines.ytdlp_format_selector import (
+from xenon.features.downloads.adapters.ytdlp.format_selector import (
     build_format_selector,
 )
 

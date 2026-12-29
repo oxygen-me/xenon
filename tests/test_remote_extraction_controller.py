@@ -12,13 +12,13 @@ from xenon.shared.errors import (
     YtDlpExtractionError,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.core.remote_media import RemoteMediaInfo
+from xenon.features.downloads.domain.remote_media import RemoteMediaInfo
 from xenon.infrastructure.tasks.qt_manager import TaskManager
-from xenon.engines.ytdlp import YtDlpEngine
-from xenon.gui.remote_extraction import (
+from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
+from xenon.features.downloads.presentation.extraction_controller import (
     RemoteExtractionController,
 )
-from xenon.services.remote_extraction import (
+from xenon.features.downloads.execution.extraction_service import (
     RemoteExtractionService,
 )
 

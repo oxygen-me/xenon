@@ -2,12 +2,12 @@
 
 from pathlib import Path
 
-from xenon.core.download_validation import (
+from xenon.features.downloads.validation.request import (
     validate_download_url,
 )
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
-from xenon.engines.ytdlp_format_selector import (
+from xenon.features.downloads.adapters.ytdlp.format_selector import (
     build_format_selector,
 )
 

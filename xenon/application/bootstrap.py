@@ -18,10 +18,10 @@ from xenon.engines.torrent import TorrentEngine
 from xenon.core.torrent_persistence import TorrentStore
 from xenon.core.torrent_lifecycle import TorrentPersistenceService
 from xenon.services.torrent import TorrentService
-from xenon.services.download import DownloadService
-from xenon.services.remote_extraction import RemoteExtractionService
-from xenon.engines.download import DownloadEngine
-from xenon.engines.ytdlp import YtDlpEngine
+from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
+from xenon.features.downloads.execution.engine import DownloadEngine
+from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
 from xenon.shared.events.bus import EventBus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
