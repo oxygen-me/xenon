@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (
 
 from xenon.gui.icons import get_icon
 from xenon.gui.shell.navigation import PageId
+from xenon.gui.theme.events import THEME_CHANGED
+from xenon.gui.theme.stylesheet import current_colors
 from xenon.gui.theme.tokens import (
-    Colors,
     Dimensions,
     Spacing,
 )
@@ -119,12 +120,13 @@ class NavigationItem(QPushButton):
         )
 
     def _update_presentation(self, selected: bool) -> None:
+        colors = current_colors()
         if not self.isEnabled():
-            color = Colors.TEXT_DISABLED
+            color = colors.TEXT_DISABLED
         elif selected:
-            color = Colors.TEXT_PRIMARY
+            color = colors.TEXT_PRIMARY
         else:
-            color = Colors.TEXT_SECONDARY
+            color = colors.TEXT_SECONDARY
 
         size = Dimensions.ICON_MEDIUM
 
@@ -152,3 +154,9 @@ class NavigationItem(QPushButton):
             and hasattr(self, "_icon_label")
         ):
             self._update_presentation(self.isChecked())
+
+    def event(self, event) -> bool:
+        if event.type() == THEME_CHANGED and hasattr(self, "_icon_label"):
+            self._update_presentation(self.isChecked())
+            return True
+        return super().event(event)

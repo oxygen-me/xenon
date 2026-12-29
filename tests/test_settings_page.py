@@ -156,3 +156,56 @@ def test_managed_install_progress_and_terminal_state(
     assert update_button.isEnabled() == (status == 'COMPLETED')
     assert message in page._feedback.text()
     page.dispose()
+
+
+def test_theme_switch_persists_without_saving_dependency_edits(context, tmp_path, qtbot):
+    from xenon.features.settings.application.service import AppearanceService
+    from xenon.features.settings.persistence.store import AppearanceStore
+    from xenon.shared.appearance import Theme
+
+    _, service, dependency_store = context
+    appearance = AppearanceService(AppearanceStore(tmp_path / 'appearance.json'))
+    page = SettingsPage(
+        service, EventBus(), Mock(availability=FFmpegAvailability()),
+        Mock(availability=YtDlpAvailability()), appearance_service=appearance,
+    )
+    qtbot.addWidget(page)
+    changed = []
+    page.theme_changed.connect(changed.append)
+    page._ffmpeg_path.setText(r'C:\Tools')
+    page._theme_combo.setCurrentIndex(page._theme_combo.findData(Theme.LIGHT.value))
+    assert changed == [Theme.LIGHT]
+    assert appearance.theme == Theme.LIGHT
+    assert AppearanceStore(tmp_path / 'appearance.json').load() == Theme.LIGHT
+    assert page._ffmpeg_path.text() == r'C:\Tools'
+    dependency_store.save.assert_not_called()
+    assert not service.restart_required
+    page._revert_button.click()
+    assert page._theme_combo.currentData() == Theme.LIGHT.value
+    page.dispose()
+
+
+def test_theme_switch_failed_write_restores_selection(context, qtbot):
+    from xenon.features.settings.application.service import AppearanceService
+    from xenon.features.settings.persistence.store import AppearanceStore
+    from xenon.shared.appearance import Theme
+
+    _, service, _ = context
+    store = Mock(spec=AppearanceStore)
+    store.load.return_value = Theme.DARK
+    store.save.side_effect = ConfigurationError('Unable to save appearance.')
+    appearance = AppearanceService(store)
+    page = SettingsPage(
+        service, EventBus(), Mock(availability=FFmpegAvailability()),
+        Mock(availability=YtDlpAvailability()), appearance_service=appearance,
+    )
+    qtbot.addWidget(page)
+    changed = []
+    page.theme_changed.connect(changed.append)
+    page._theme_combo.setCurrentIndex(page._theme_combo.findData(Theme.LIGHT.value))
+    assert appearance.theme == Theme.DARK
+    assert page._theme_combo.currentData() == Theme.DARK.value
+    assert not page._theme_feedback.isHidden()
+    assert 'Unable to save appearance' in page._theme_feedback.text()
+    assert changed == []
+    page.dispose()

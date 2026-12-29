@@ -1,10 +1,14 @@
 """Application-wide Qt styling."""
 
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
+from xenon.shared.appearance import Theme
+from xenon.gui.theme.events import THEME_CHANGED
 from xenon.gui.theme.tokens import (
-    Colors,
+    ColorPalette,
+    colors_for,
     Dimensions,
     Radius,
     Spacing,
@@ -12,33 +16,35 @@ from xenon.gui.theme.tokens import (
 )
 
 
-def create_palette() -> QPalette:
+def create_palette(theme: Theme = Theme.DARK) -> QPalette:
+    colors = colors_for(theme)
     palette = QPalette()
     role = QPalette.ColorRole
 
-    colors = {
-        role.Window: Colors.BACKGROUND,
-        role.WindowText: Colors.TEXT_PRIMARY,
-        role.Base: Colors.BACKGROUND,
-        role.AlternateBase: Colors.SURFACE,
-        role.Text: Colors.TEXT_PRIMARY,
-        role.Button: Colors.CONTROL,
-        role.ButtonText: Colors.TEXT_PRIMARY,
-        role.PlaceholderText: Colors.TEXT_MUTED,
-        role.Highlight: Colors.SELECTION,
-        role.HighlightedText: Colors.SELECTION_TEXT,
-        role.ToolTipBase: Colors.SURFACE,
-        role.ToolTipText: Colors.TEXT_PRIMARY,
-        role.Light: Colors.HOVER,
-        role.Midlight: Colors.CONTROL,
-        role.Mid: Colors.BORDER,
-        role.Dark: Colors.SIDEBAR,
-        role.Shadow: Colors.BACKGROUND,
-        role.Link: Colors.TEXT_PRIMARY,
-        role.LinkVisited: Colors.TEXT_SECONDARY,
+    roles = {
+        role.Window: colors.BACKGROUND,
+        role.WindowText: colors.TEXT_PRIMARY,
+        role.Base: colors.BACKGROUND,
+        role.AlternateBase: colors.SURFACE,
+        role.Text: colors.TEXT_PRIMARY,
+        role.Button: colors.CONTROL,
+        role.ButtonText: colors.TEXT_PRIMARY,
+        role.PlaceholderText: colors.TEXT_MUTED,
+        role.Highlight: colors.SELECTION,
+        role.HighlightedText: colors.SELECTION_TEXT,
+        role.ToolTipBase: colors.SURFACE,
+        role.ToolTipText: colors.TEXT_PRIMARY,
+        role.Light: colors.HOVER,
+        role.Midlight: colors.CONTROL,
+        role.Mid: colors.BORDER,
+        role.Dark: colors.SIDEBAR,
+        role.Shadow: colors.BACKGROUND,
+        role.Link: colors.INFO,
+        role.LinkVisited: colors.INFO,
+        role.Accent: colors.ACCENT,
     }
 
-    for color_role, color in colors.items():
+    for color_role, color in roles.items():
         palette.setColor(color_role, QColor(color))
 
     disabled = QPalette.ColorGroup.Disabled
@@ -52,38 +58,55 @@ def create_palette() -> QPalette:
         palette.setColor(
             disabled,
             color_role,
-            QColor(Colors.TEXT_DISABLED),
+            QColor(colors.TEXT_DISABLED),
         )
 
     return palette
 
 
-def create_stylesheet() -> str:
+def create_stylesheet(theme: Theme = Theme.DARK) -> str:
+    colors = colors_for(theme)
     return f"""
         /* Base */
 
         QWidget {{
-            color: {Colors.TEXT_PRIMARY};
-            selection-background-color: {Colors.SELECTION};
-            selection-color: {Colors.SELECTION_TEXT};
+            color: {colors.TEXT_PRIMARY};
+            selection-background-color: {colors.SELECTION};
+            selection-color: {colors.SELECTION_TEXT};
         }}
 
         QMainWindow, QDialog {{
-            background-color: {Colors.BACKGROUND};
+            background-color: {colors.BACKGROUND};
         }}
 
         QWidget:disabled {{
-            color: {Colors.TEXT_DISABLED};
+            color: {colors.TEXT_DISABLED};
         }}
 
         /* Typography */
 
         QLabel[textRole="secondary"] {{
-            color: {Colors.TEXT_SECONDARY};
+            color: {colors.TEXT_SECONDARY};
         }}
 
         QLabel[textRole="muted"] {{
-            color: {Colors.TEXT_MUTED};
+            color: {colors.TEXT_MUTED};
+        }}
+
+        QLabel[textRole="error"] {{
+            color: {colors.ERROR};
+        }}
+
+        QLabel[textRole="success"] {{
+            color: {colors.SUCCESS};
+        }}
+
+        QLabel[textRole="warning"] {{
+            color: {colors.WARNING};
+        }}
+
+        QLabel[textRole="info"] {{
+            color: {colors.INFO};
         }}
 
         QLabel[textRole="heading"] {{
@@ -104,39 +127,39 @@ def create_stylesheet() -> str:
         /* Buttons */
 
         QPushButton, QToolButton {{
-            background-color: {Colors.CONTROL};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.CONTROL};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.CONTROL}px;
             padding: {Spacing.XS}px {Spacing.MD}px;
         }}
 
         QPushButton:hover, QToolButton:hover {{
-            background-color: {Colors.HOVER};
+            background-color: {colors.HOVER};
         }}
 
         QPushButton:pressed, QToolButton:pressed {{
-            background-color: {Colors.PRESSED};
+            background-color: {colors.PRESSED};
         }}
 
         QPushButton:checked, QToolButton:checked {{
-            background-color: {Colors.SELECTED};
+            background-color: {colors.SELECTED};
         }}
 
         QPushButton:focus, QToolButton:focus {{
-            border-color: {Colors.FOCUS};
+            border-color: {colors.FOCUS};
         }}
 
         QPushButton:disabled, QToolButton:disabled {{
-            background-color: {Colors.SURFACE};
-            color: {Colors.TEXT_DISABLED};
+            background-color: {colors.SURFACE};
+            color: {colors.TEXT_DISABLED};
         }}
 
         /* Text inputs */
 
         QLineEdit, QPlainTextEdit, QTextEdit,
         QSpinBox, QDoubleSpinBox, QComboBox {{
-            background-color: {Colors.SURFACE};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.CONTROL}px;
             padding: {Spacing.SM}px;
         }}
@@ -144,15 +167,15 @@ def create_stylesheet() -> str:
         QLineEdit:focus, QPlainTextEdit:focus,
         QTextEdit:focus, QSpinBox:focus,
         QDoubleSpinBox:focus, QComboBox:focus {{
-            border-color: {Colors.FOCUS};
+            border-color: {colors.FOCUS};
         }}
 
         /* Item views */
 
         QListView, QTreeView, QTableView {{
-            background-color: {Colors.BACKGROUND};
-            alternate-background-color: {Colors.SURFACE};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.BACKGROUND};
+            alternate-background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.CONTROL}px;
             outline: none;
         }}
@@ -160,27 +183,31 @@ def create_stylesheet() -> str:
         QListView::item:selected,
         QTreeView::item:selected,
         QTableView::item:selected {{
-            background-color: {Colors.SELECTED};
-            color: {Colors.TEXT_PRIMARY};
+            background-color: {colors.SELECTED};
+            color: {colors.TEXT_PRIMARY};
         }}
 
         QHeaderView::section {{
-            background-color: {Colors.SURFACE};
-            color: {Colors.TEXT_SECONDARY};
+            background-color: {colors.SURFACE};
+            color: {colors.TEXT_SECONDARY};
             border: none;
-            border-bottom: 1px solid {Colors.BORDER};
+            border-bottom: 1px solid {colors.BORDER};
             padding: {Spacing.SM}px;
         }}
 
+        QListView:focus, QTreeView:focus, QTableView:focus {{
+            border-color: {colors.FOCUS};
+        }}
+
         QTableView {{
-            gridline-color: {Colors.BORDER};
+            gridline-color: {colors.BORDER};
         }}
 
         /* Menus */
 
         QMenu {{
-            background-color: {Colors.SURFACE};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
             padding: {Spacing.XS}px;
         }}
 
@@ -190,21 +217,21 @@ def create_stylesheet() -> str:
         }}
 
         QMenu::item:selected {{
-            background-color: {Colors.HOVER};
+            background-color: {colors.HOVER};
         }}
 
         QMenu::separator {{
             height: 1px;
-            background-color: {Colors.BORDER};
+            background-color: {colors.BORDER};
             margin: {Spacing.XS}px;
         }}
 
         /* Tooltips */
 
         QToolTip {{
-            background-color: {Colors.SURFACE};
-            color: {Colors.TEXT_PRIMARY};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            color: {colors.TEXT_PRIMARY};
+            border: 1px solid {colors.BORDER};
             padding: {Spacing.XS}px;
         }}
 
@@ -223,19 +250,19 @@ def create_stylesheet() -> str:
         }}
 
         QScrollBar::handle:vertical {{
-            background: {Colors.SELECTED};
+            background: {colors.SELECTED};
             border-radius: 4px;
             min-height: 24px;
         }}
 
         QScrollBar::handle:horizontal {{
-            background: {Colors.SELECTED};
+            background: {colors.SELECTED};
             border-radius: 4px;
             min-width: 24px;
         }}
 
         QScrollBar::handle:hover {{
-            background: {Colors.PRESSED};
+            background: {colors.PRESSED};
         }}
 
         QScrollBar::add-line,
@@ -252,25 +279,25 @@ def create_stylesheet() -> str:
         /* Progress bars */
 
         QProgressBar {{
-            background-color: {Colors.CONTROL};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.CONTROL};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.CONTROL}px;
             text-align: center;
         }}
 
         QProgressBar::chunk {{
-            background-color: {Colors.TEXT_SECONDARY};
+            background-color: {colors.PROGRESS_FILL};
             border-radius: {Radius.CONTROL}px;
         }}
         
         /* Window chrome */
 
         QWidget#titleBar {{
-            background-color: {Colors.BACKGROUND};
+            background-color: {colors.BACKGROUND};
         }}
 
         QLabel#windowTitle {{
-            color: {Colors.TEXT_PRIMARY};
+            color: {colors.TEXT_PRIMARY};
             font-weight: 600;
         }}
 
@@ -282,29 +309,29 @@ def create_stylesheet() -> str:
         }}
 
         QToolButton[windowControl="true"]:hover {{
-            background-color: {Colors.HOVER};
+            background-color: {colors.HOVER};
         }}
 
         QToolButton[windowControl="true"]:pressed {{
-            background-color: {Colors.PRESSED};
+            background-color: {colors.PRESSED};
         }}
 
         QToolButton[windowControl="true"]:focus {{
-            border: 1px solid {Colors.FOCUS};
+            border: 1px solid {colors.FOCUS};
         }}
 
         QToolButton#windowCloseButton:hover {{
-            background-color: {Colors.CLOSE_HOVER};
+            background-color: {colors.CLOSE_HOVER};
         }}
 
         QToolButton#windowCloseButton:pressed {{
-            background-color: {Colors.CLOSE_PRESSED};
+            background-color: {colors.CLOSE_PRESSED};
         }}
         
         /* Sidebar */
 
         QWidget#sidebar {{
-            background-color: {Colors.SIDEBAR};
+            background-color: {colors.SIDEBAR};
         }}
 
         QToolButton#sidebarToggle {{
@@ -315,15 +342,15 @@ def create_stylesheet() -> str:
         }}
 
         QToolButton#sidebarToggle:hover {{
-            background-color: {Colors.HOVER};
+            background-color: {colors.HOVER};
         }}
 
         QToolButton#sidebarToggle:pressed {{
-            background-color: {Colors.PRESSED};
+            background-color: {colors.PRESSED};
         }}
 
         QToolButton#sidebarToggle:focus {{
-            border-color: {Colors.FOCUS};
+            border-color: {colors.FOCUS};
         }}
 
         QPushButton[navigationItem="true"] {{
@@ -334,25 +361,25 @@ def create_stylesheet() -> str:
         }}
 
         QPushButton[navigationItem="true"] QLabel {{
-            color: {Colors.TEXT_SECONDARY};
+            color: {colors.TEXT_SECONDARY};
             background-color: transparent;
             border: none;
         }}
 
         QPushButton[navigationItem="true"]:hover {{
-            background-color: {Colors.HOVER};
+            background-color: {colors.HOVER};
         }}
 
         QPushButton[navigationItem="true"]:checked {{
-            background-color: {Colors.SELECTED};
+            background-color: {colors.SELECTED};
         }}
 
         QPushButton[navigationItem="true"]:pressed {{
-            background-color: {Colors.PRESSED};
+            background-color: {colors.PRESSED};
         }}
 
         QPushButton[navigationItem="true"]:focus {{
-            border-color: {Colors.FOCUS};
+            border-color: {colors.FOCUS};
         }}
 
         QPushButton[navigationItem="true"]:disabled {{
@@ -363,15 +390,15 @@ def create_stylesheet() -> str:
         /* Workspace */
 
         QStackedWidget#workspace {{
-            background-color: {Colors.BACKGROUND};
+            background-color: {colors.BACKGROUND};
             border: none;
         }}
         
         /* Status bar */
 
         QWidget#statusBar {{
-            background-color: {Colors.BACKGROUND};
-            border-top: 1px solid {Colors.BORDER};
+            background-color: {colors.BACKGROUND};
+            border-top: 1px solid {colors.BORDER};
         }}
 
         QWidget#statusBar QLabel {{
@@ -380,7 +407,7 @@ def create_stylesheet() -> str:
 
         QToolButton#statusTasksButton {{
             background-color: transparent;
-            color: {Colors.TEXT_SECONDARY};
+            color: {colors.TEXT_SECONDARY};
             border: 1px solid transparent;
             border-radius: {Radius.CONTROL}px;
             font-size: {Typography.SMALL}px;
@@ -388,43 +415,43 @@ def create_stylesheet() -> str:
         }}
 
         QToolButton#statusTasksButton:hover {{
-            background-color: {Colors.HOVER};
-            color: {Colors.TEXT_PRIMARY};
+            background-color: {colors.HOVER};
+            color: {colors.TEXT_PRIMARY};
         }}
 
         QToolButton#statusTasksButton:pressed {{
-            background-color: {Colors.PRESSED};
+            background-color: {colors.PRESSED};
         }}
 
         QToolButton#statusTasksButton:focus {{
-            border-color: {Colors.FOCUS};
+            border-color: {colors.FOCUS};
         }}
 
         QToolButton#statusTasksButton:disabled {{
             background-color: transparent;
-            color: {Colors.TEXT_MUTED};
+            color: {colors.TEXT_MUTED};
         }}
         
         /* Application shell */
 
         QWidget#shellRoot {{
-            background-color: {Colors.BACKGROUND};
+            background-color: {colors.BACKGROUND};
         }}
         
         /* Media inspection */
 
         QLabel#inspectionMessage {{
-            color: {Colors.TEXT_SECONDARY};
+            color: {colors.TEXT_SECONDARY};
         }}
 
         QLabel#inspectionMessage[error="true"] {{
-            color: {Colors.ERROR};
+            color: {colors.ERROR};
         }}
 
         QTreeWidget#mediaDetails {{
-            background-color: {Colors.BACKGROUND};
-            alternate-background-color: {Colors.SIDEBAR};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.BACKGROUND};
+            alternate-background-color: {colors.SIDEBAR};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
             outline: none;
         }}
@@ -435,27 +462,27 @@ def create_stylesheet() -> str:
         }}
 
         QTreeWidget#mediaDetails::item:selected {{
-            background-color: {Colors.SELECTED};
-            color: {Colors.TEXT_PRIMARY};
+            background-color: {colors.SELECTED};
+            color: {colors.TEXT_PRIMARY};
         }}
 
         QTreeWidget#mediaDetails QHeaderView::section {{
-            background-color: {Colors.SURFACE};
-            color: {Colors.TEXT_SECONDARY};
+            background-color: {colors.SURFACE};
+            color: {colors.TEXT_SECONDARY};
             border: none;
-            border-bottom: 1px solid {Colors.BORDER};
+            border-bottom: 1px solid {colors.BORDER};
             padding: {Spacing.SM}px;
         }}
         
         /* File drop overlay */
 
         QWidget#dropOverlay {{
-            background-color: {Colors.OVERLAY};
+            background-color: {colors.OVERLAY};
         }}
 
         QWidget#dropOverlayPanel {{
-            background-color: {Colors.SURFACE};
-            border: 2px dashed {Colors.FOCUS};
+            background-color: {colors.SURFACE};
+            border: 2px dashed {colors.FOCUS};
             border-radius: {Radius.PANEL}px;
         }}
 
@@ -468,9 +495,9 @@ def create_stylesheet() -> str:
 
         QTreeWidget#taskList,
         QTreeWidget#recentTaskList {{
-            background-color: {Colors.BACKGROUND};
-            alternate-background-color: {Colors.SIDEBAR};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.BACKGROUND};
+            alternate-background-color: {colors.SIDEBAR};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
             outline: none;
         }}
@@ -483,23 +510,23 @@ def create_stylesheet() -> str:
 
         QTreeWidget#taskList::item:selected,
         QTreeWidget#recentTaskList::item:selected {{
-            background-color: {Colors.SELECTED};
-            color: {Colors.TEXT_PRIMARY};
+            background-color: {colors.SELECTED};
+            color: {colors.TEXT_PRIMARY};
         }}
 
         QTreeWidget#taskList QHeaderView::section,
         QTreeWidget#recentTaskList QHeaderView::section {{
-            background-color: {Colors.SURFACE};
-            color: {Colors.TEXT_SECONDARY};
+            background-color: {colors.SURFACE};
+            color: {colors.TEXT_SECONDARY};
             border: none;
-            border-bottom: 1px solid {Colors.BORDER};
+            border-bottom: 1px solid {colors.BORDER};
             padding: {Spacing.SM}px;
         }}
 
         QLabel#taskErrorMessage {{
-            background-color: {Colors.SURFACE};
-            color: {Colors.ERROR};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            color: {colors.ERROR};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
             padding: {Spacing.MD}px;
         }}
@@ -507,8 +534,8 @@ def create_stylesheet() -> str:
         /* Home page */
 
         QWidget#metricCard {{
-            background-color: {Colors.SURFACE};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
         }}
 
@@ -518,30 +545,30 @@ def create_stylesheet() -> str:
         }}
 
         QPushButton[homeAction="true"] {{
-            background-color: {Colors.SURFACE};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
             padding: {Spacing.LG}px;
             text-align: left;
         }}
 
         QPushButton[homeAction="true"]:hover {{
-            background-color: {Colors.HOVER};
+            background-color: {colors.HOVER};
         }}
 
         QPushButton[homeAction="true"]:pressed {{
-            background-color: {Colors.PRESSED};
+            background-color: {colors.PRESSED};
         }}
 
         QPushButton[homeAction="true"]:focus {{
-            border-color: {Colors.FOCUS};
+            border-color: {colors.FOCUS};
         }}
         
         /* External tool availability */
 
         QWidget#ffmpegStatusPanel {{
-            background-color: {Colors.SURFACE};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
         }}      
 
@@ -551,36 +578,36 @@ def create_stylesheet() -> str:
         }}
 
         QLabel#ffmpegAvailabilityStatus {{
-            color: {Colors.TEXT_SECONDARY};
+            color: {colors.TEXT_SECONDARY};
         }}
 
         QLabel#ffmpegAvailabilityStatus[availabilityStatus="available"] {{
-            color: {Colors.SUCCESS};
+            color: {colors.SUCCESS};
         }}
 
         QLabel#ffmpegAvailabilityStatus[availabilityStatus="unavailable"] {{
-            color: {Colors.WARNING};
+            color: {colors.WARNING};
         }}
 
         QLabel#ffmpegAvailabilityStatus[availabilityStatus="error"] {{
-            color: {Colors.ERROR};
+            color: {colors.ERROR};
         }}
         
         QScrollArea#homeScrollArea {{
-            background-color: {Colors.BACKGROUND};
+            background-color: {colors.BACKGROUND};
             border: none;
         }}
 
         QScrollArea#homeScrollArea > QWidget > QWidget {{
-            background-color: {Colors.BACKGROUND};
+            background-color: {colors.BACKGROUND};
         }}
         
         /* Conversion and download workspaces */
 
         QWidget#conversionSection,
         QWidget#downloadSection {{
-            background-color: {Colors.SURFACE};
-            border: 1px solid {Colors.BORDER};
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
         }}
 
@@ -591,17 +618,36 @@ def create_stylesheet() -> str:
         }}
 
         QLabel#downloadExtractionStatus[error="true"] {{
-            color: {Colors.ERROR};
+            color: {colors.ERROR};
         }}
     """
 
 
-def apply_styles(application: QApplication) -> None:
-    application.setStyle("Fusion")
+THEME_PROPERTY = "xenonTheme"
 
-    font = QFont(Typography.FAMILY)
-    font.setPixelSize(Typography.BODY)
 
-    application.setFont(font)
-    application.setPalette(create_palette())
-    application.setStyleSheet(create_stylesheet())
+def current_colors() -> ColorPalette:
+    application = QApplication.instance()
+    value = application.property(THEME_PROPERTY) if application is not None else None
+    return colors_for(Theme(value) if value is not None else Theme.DARK)
+
+
+def apply_styles(application: QApplication, theme: Theme = Theme.DARK) -> None:
+    # Validate and prepare styling before changing the application.
+    palette = create_palette(theme)
+    stylesheet = create_stylesheet(theme)
+
+    if application.property(THEME_PROPERTY) is None:
+        application.setStyle("Fusion")
+        font = QFont(Typography.FAMILY)
+        font.setPixelSize(Typography.BODY)
+        application.setFont(font)
+
+    application.setProperty(THEME_PROPERTY, theme.value)
+    application.setPalette(palette)
+    application.setStyleSheet(stylesheet)
+
+    # SVG pixmaps and literal widget colors need an explicit refresh after
+    # the palette and stylesheet have both changed, including hidden pages.
+    for widget in application.allWidgets():
+        QCoreApplication.sendEvent(widget, QEvent(THEME_CHANGED))

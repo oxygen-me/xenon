@@ -2,12 +2,13 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QMessageBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QComboBox, QFileDialog, QFrame, QMessageBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QProgressBar, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from xenon.shared.appearance import Theme
 from xenon.shared.errors import XenonError
 from xenon.shared.events.types import (
     TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
@@ -20,9 +21,12 @@ from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 
 
 class SettingsPage(QWidget):
-    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None):
+    theme_changed = Signal(object)
+
+    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None, appearance_service=None):
         super().__init__(parent)
         self._service = service
+        self._appearance_service = appearance_service
         self._ffmpeg = ffmpeg
         self._ytdlp = ytdlp
         self._disposed = False
@@ -42,6 +46,8 @@ class SettingsPage(QWidget):
         heading = QLabel('settings')
         heading.setProperty('textRole', 'title')
         layout.addWidget(heading)
+        if appearance_service is not None:
+            self._build_appearance(layout)
         layout.addWidget(self._label('Dependency path changes take effect after restarting. Empty paths use automatic discovery.'))
         self._ffmpeg_path, self._ffmpeg_status = self._section(layout, 'FFmpeg / FFprobe', self._browse_ffmpeg)
         self._ytdlp_path, self._ytdlp_status = self._section(layout, 'yt-dlp', self._browse_ytdlp)
@@ -113,6 +119,49 @@ class SettingsPage(QWidget):
         self._refresh_managed()
         self.revert()
         self._availability_changed()
+
+    def _build_appearance(self, layout):
+        heading = QLabel("Appearance")
+        heading.setProperty("textRole", "subheading")
+        layout.addWidget(heading)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Theme"))
+        self._theme_combo = QComboBox()
+        self._theme_combo.setAccessibleName("Theme")
+        for theme, label in ((Theme.LIGHT, "Light"), (Theme.DARK, "Dark")):
+            self._theme_combo.addItem(label, theme.value)
+        self._theme_combo.setCurrentIndex(
+            self._theme_combo.findData(self._appearance_service.theme.value)
+        )
+        row.addWidget(self._theme_combo)
+        row.addStretch()
+        layout.addLayout(row)
+        self._theme_feedback = self._label(self._appearance_service.startup_error or "")
+        self._theme_feedback.setProperty("textRole", "error")
+        self._theme_feedback.setVisible(bool(self._appearance_service.startup_error))
+        layout.addWidget(self._theme_feedback)
+        self._theme_combo.currentIndexChanged.connect(self._change_theme)
+
+    def _change_theme(self, index):
+        if self._disposed or not self.isEnabled() or index < 0:
+            return
+        theme = Theme(self._theme_combo.itemData(index))
+        try:
+            self._appearance_service.set_theme(theme)
+        except XenonError as error:
+            previous = self._theme_combo.blockSignals(True)
+            try:
+                self._theme_combo.setCurrentIndex(
+                    self._theme_combo.findData(self._appearance_service.theme.value)
+                )
+            finally:
+                self._theme_combo.blockSignals(previous)
+            self._theme_feedback.setText(str(error))
+            self._theme_feedback.show()
+            return
+        self._theme_feedback.clear()
+        self._theme_feedback.hide()
+        self.theme_changed.emit(theme)
 
     def _refresh_managed(self):
         self._pending_replacement = False

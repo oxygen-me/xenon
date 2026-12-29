@@ -7,6 +7,7 @@ import unittest
 
 
 SHARED_MODULES = (
+    "xenon.shared.appearance",
     "xenon.shared.errors",
     "xenon.shared.events.bus",
     "xenon.shared.events.types",

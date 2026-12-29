@@ -36,6 +36,7 @@ class TestGuiBoundaries(unittest.TestCase):
                     self.assertTrue(
                         name.split(".")[0] in sys.stdlib_module_names
                         or _under(name, "PySide6")
+                        or _under(name, "xenon.shared.appearance")
                         or _under(name, "xenon.gui.theme"),
                     )
 

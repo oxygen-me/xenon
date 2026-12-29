@@ -2,9 +2,10 @@
 
 from pathlib import Path
 
+from xenon.shared.appearance import Theme
 from xenon.shared.errors import ConfigurationError
 from xenon.features.settings.domain.models import ApplicationSettings
-from xenon.features.settings.persistence.store import SettingsStore
+from xenon.features.settings.persistence.store import AppearanceStore, SettingsStore
 
 
 class SettingsService:
@@ -48,3 +49,31 @@ class SettingsService:
         self._saved = ApplicationSettings()
         self._startup_error = None
         return backup
+
+
+class AppearanceService:
+    """A live preference independent of restart-bound dependency overrides."""
+
+    def __init__(self, store: AppearanceStore) -> None:
+        self._store = store
+        self._startup_error: str | None = None
+        try:
+            self._theme = store.load()
+        except ConfigurationError as error:
+            self._theme = Theme.DARK
+            self._startup_error = str(error)
+
+    @property
+    def theme(self) -> Theme:
+        return self._theme
+
+    @property
+    def startup_error(self) -> str | None:
+        return self._startup_error
+
+    def set_theme(self, theme: Theme) -> None:
+        # Apply only after a successful write. An explicit appearance choice
+        # can replace an invalid appearance-only document, not settings.json.
+        self._store.save(theme)
+        self._theme = theme
+        self._startup_error = None

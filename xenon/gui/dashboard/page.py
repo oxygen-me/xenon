@@ -24,7 +24,7 @@ from xenon.shared.tasks.models import TaskStatus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.components.dependency_status import FFmpegStatusPanel
 from xenon.gui.components.metric_card import MetricCard
-from xenon.gui.icons import get_icon
+from xenon.gui.icons import set_themed_icon
 from xenon.gui.shell.navigation import PageId
 from xenon.application.dependencies.ffmpeg_availability import FFmpegAvailabilityService
 from xenon.gui.theme.tokens import Dimensions, Spacing
@@ -267,12 +267,7 @@ class HomePage(QWidget):
 
         button.setProperty("homeAction", True)
 
-        button.setIcon(
-            get_icon(
-                icon_name,
-                size=Dimensions.ICON_LARGE,
-            )
-        )
+        set_themed_icon(button, icon_name, size=Dimensions.ICON_LARGE)
 
         button.setIconSize(
             QSize(

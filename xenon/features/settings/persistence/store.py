@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
+from xenon.shared.appearance import Theme
 from xenon.shared.errors import ConfigurationError, ValidationError
 from xenon.features.settings.domain.models import ApplicationSettings, validate_settings
 
@@ -115,21 +116,64 @@ class SettingsStore:
         return backup
 
     def _write(self, data: bytes) -> None:
-        temporary_path = None
+        _write_atomic(self._path, data, prefix=".settings-")
+
+
+class AppearanceStore:
+    """Keep appearance separate from the strict legacy dependency document."""
+
+    def __init__(self, path: Path) -> None:
+        if not isinstance(path, Path):
+            raise ValidationError("Invalid appearance storage path.")
+        self._path = path
+
+    def load(self) -> Theme:
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with NamedTemporaryFile(mode="wb", prefix=".settings-", suffix=".tmp",
-                                    dir=self._path.parent, delete=False) as stream:
-                temporary_path = Path(stream.name)
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary_path, self._path)
+            with self._path.open("rb") as stream:
+                data = stream.read(MAX_SETTINGS_BYTES + 1)
+        except FileNotFoundError:
+            return Theme.DARK
         except OSError as error:
-            raise ConfigurationError("Unable to save settings.") from error
-        finally:
-            if temporary_path is not None:
-                try:
-                    temporary_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+            raise ConfigurationError("Unable to read appearance preference.") from error
+        if len(data) > MAX_SETTINGS_BYTES:
+            raise ConfigurationError("Appearance preference is too large.")
+        try:
+            document = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object)
+            if (
+                not isinstance(document, dict)
+                or set(document) != {"version", "theme"}
+                or type(document["version"]) is not int
+                or document["version"] != 1
+                or not isinstance(document["theme"], str)
+            ):
+                raise ConfigurationError("Invalid appearance preference.")
+            return Theme(document["theme"])
+        except (ValueError, UnicodeError, RecursionError) as error:
+            raise ConfigurationError("Unable to decode appearance preference.") from error
+
+    def save(self, theme: Theme) -> None:
+        if not isinstance(theme, Theme):
+            raise ValidationError("Invalid theme preference.")
+        data = json.dumps({"version": 1, "theme": theme.value}, indent=2).encode("utf-8") + b"\n"
+        _write_atomic(self._path, data, prefix=".appearance-")
+
+
+def _write_atomic(path: Path, data: bytes, *, prefix: str) -> None:
+    temporary_path = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="wb", prefix=prefix, suffix=".tmp",
+                                dir=path.parent, delete=False) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+    except OSError as error:
+        raise ConfigurationError("Unable to save settings.") from error
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass

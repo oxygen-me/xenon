@@ -16,7 +16,7 @@ from xenon.shared.events.types import (
 from xenon.shared.events.bus import EventBus
 from xenon.shared.tasks.models import TaskStatus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
-from xenon.gui.icons import get_icon
+from xenon.gui.icons import set_themed_icon
 from xenon.gui.theme.tokens import Dimensions, Spacing
 
 
@@ -79,12 +79,7 @@ class StatusBar(QWidget):
             )
         )
 
-        self._tasks_button.setIcon(
-            get_icon(
-                "tasks",
-                size=Dimensions.ICON_SMALL,
-            )
-        )
+        set_themed_icon(self._tasks_button, "tasks", size=Dimensions.ICON_SMALL)
 
         self._tasks_button.setAccessibleName(
             "background tasks"

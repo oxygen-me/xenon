@@ -13,12 +13,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from xenon.shared.appearance import Theme
 from xenon.shared.errors import XenonError
 from xenon.application.launch.request import LaunchRequest, MAX_PENDING
 from xenon.features.torrents.domain.models import TorrentRequest
 from xenon.features.library.presentation.page import LibraryPage
 from xenon.features.settings.presentation.page import SettingsPage
-from xenon.features.settings.application.service import SettingsService
+from xenon.features.settings.application.service import AppearanceService, SettingsService
 from xenon.features.library.application.service import LibraryService
 from xenon.features.torrents.presentation.page import TorrentPage
 from xenon.features.torrents.application.service import TorrentService
@@ -38,6 +39,7 @@ from xenon.gui.platform.windows import (
     start_window_resize,
 )
 from xenon.gui.theme.tokens import Dimensions
+from xenon.gui.theme.stylesheet import apply_styles
 from xenon.metadata import APPLICATION_NAME
 from xenon.application.services.media_probe import MediaProbeService
 from xenon.application.dependencies.ffmpeg_availability import (
@@ -76,6 +78,7 @@ class Shell(QMainWindow):
             *, allow_magnets: bool = False,
             library_service: LibraryService | None = None,
             settings_service: SettingsService | None = None,
+            appearance_service: AppearanceService | None = None,
             tools_root: Path | None = None,
             dependency_recovery: tuple[str, ...] = (),
             update_root: Path | None = None,
@@ -115,6 +118,7 @@ class Shell(QMainWindow):
         self._tools_root = tools_root
         self._dependency_recovery = dependency_recovery
         self._settings_service = settings_service
+        self._appearance_service = appearance_service
         self._settings_page = None
         self._library_service = library_service
         self._library_page = None
@@ -303,10 +307,17 @@ class Shell(QMainWindow):
                 dependency_recovery=self._dependency_recovery,
                 update_root=self._update_root,
                 request_update_install=self._request_update_install,
+                appearance_service=self._appearance_service,
+            )
+            self._settings_page.theme_changed.connect(
+                self._apply_theme
             )
             self.register_page(PageId.SETTINGS, self._settings_page)
 
         self.navigate(PageId.HOME)
+
+    def _apply_theme(self, theme: Theme) -> None:
+        apply_styles(QApplication.instance(), theme)
 
     def accept_external_launch(self, request: LaunchRequest) -> bool:
         """Queue a validated secondary launch without opening a nested dialog."""

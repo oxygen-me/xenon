@@ -3,11 +3,14 @@
 from functools import lru_cache
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtCore import QByteArray, QObject, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QAbstractButton, QLabel
 
-from xenon.gui.theme.tokens import Colors, Dimensions
+from xenon.gui.theme.events import THEME_CHANGED
+from xenon.gui.theme.stylesheet import current_colors
+from xenon.gui.theme.tokens import ColorPalette, Dimensions
 
 
 ICON_DIRECTORY = (
@@ -74,15 +77,16 @@ def _create_icon(
     name: str,
     color: str,
     size: int,
+    colors: ColorPalette,
 ) -> QIcon:
     svg = _load_svg(name)
     icon = QIcon()
 
     modes = (
         (QIcon.Mode.Normal, color),
-        (QIcon.Mode.Active, Colors.TEXT_PRIMARY),
-        (QIcon.Mode.Selected, Colors.TEXT_PRIMARY),
-        (QIcon.Mode.Disabled, Colors.TEXT_DISABLED),
+        (QIcon.Mode.Active, colors.TEXT_PRIMARY),
+        (QIcon.Mode.Selected, colors.TEXT_PRIMARY),
+        (QIcon.Mode.Disabled, colors.TEXT_DISABLED),
     )
 
     for mode, mode_color in modes:
@@ -105,7 +109,7 @@ def _create_icon(
 
 def get_icon(
     name: str,
-    color: str = Colors.TEXT_SECONDARY,
+    color: str | None = None,
     size: int = Dimensions.ICON_MEDIUM,
 ) -> QIcon:
     """Return a monochrome icon with interaction states."""
@@ -113,4 +117,48 @@ def get_icon(
     if size <= 0:
         raise ValueError("Icon size must be positive.")
 
-    return QIcon(_create_icon(name, color, size))
+    colors = current_colors()
+    return QIcon(_create_icon(
+        name, colors.TEXT_SECONDARY if color is None else color, size, colors
+    ))
+
+
+class _ThemeIconBinding(QObject):
+    """Refresh an icon or pixmap when the widget receives a theme event."""
+
+    def __init__(self, widget: QAbstractButton | QLabel) -> None:
+        super().__init__(widget)
+        self._widget = widget
+        widget.installEventFilter(self)
+
+    def configure(self, name: str, role: str, size: int) -> None:
+        self._name, self._role, self._size = name, role, size
+        self._refresh()
+
+    def _refresh(self) -> None:
+        color = getattr(current_colors(), self._role)
+        icon = get_icon(self._name, color=color, size=self._size)
+        if isinstance(self._widget, QLabel):
+            self._widget.setPixmap(icon.pixmap(self._size, self._size))
+        else:
+            self._widget.setIcon(icon)
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self._widget and event.type() == THEME_CHANGED:
+            self._refresh()
+        return super().eventFilter(watched, event)
+
+
+def set_themed_icon(
+    widget: QAbstractButton | QLabel,
+    name: str,
+    *,
+    role: str = "TEXT_SECONDARY",
+    size: int = Dimensions.ICON_MEDIUM,
+) -> None:
+    """Bind a widget to an SVG and color role for the lifetime of the widget."""
+    binding = getattr(widget, "_xenon_theme_icon", None)
+    if binding is None:
+        binding = _ThemeIconBinding(widget)
+        widget._xenon_theme_icon = binding
+    binding.configure(name, role, size)

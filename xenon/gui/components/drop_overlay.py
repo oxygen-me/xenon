@@ -7,9 +7,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.gui.icons import get_icon
+from xenon.gui.icons import set_themed_icon
 from xenon.gui.theme.tokens import (
-    Colors,
     Dimensions,
     Spacing,
 )
@@ -82,12 +81,8 @@ class DropOverlay(QWidget):
 
         icon_label = QLabel(self._panel)
 
-        icon_label.setPixmap(
-            get_icon(
-                icon_name,
-                color=Colors.TEXT_PRIMARY,
-                size=icon_size,
-            ).pixmap(icon_size, icon_size)
+        set_themed_icon(
+            icon_label, icon_name, role="TEXT_PRIMARY", size=icon_size
         )
 
         icon_label.setAlignment(

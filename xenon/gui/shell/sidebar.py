@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.gui.shell.navigation_item import NavigationItem
-from xenon.gui.icons import get_icon
+from xenon.gui.icons import set_themed_icon
 from xenon.gui.shell.navigation import PageId
 from xenon.gui.theme.tokens import Dimensions, Spacing
 
@@ -158,9 +158,7 @@ class Sidebar(QWidget):
             "expand" if self._collapsed else "collapse"
         )
 
-        self._toggle_button.setIcon(
-            get_icon(icon_name)
-        )
+        set_themed_icon(self._toggle_button, icon_name)
 
         tooltip = f"{icon_name} sidebar"
 

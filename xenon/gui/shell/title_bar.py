@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.gui.icons import get_icon
+from xenon.gui.icons import set_themed_icon
 from xenon.gui.platform.windows import (
     start_window_move,
     toggle_maximized,
@@ -108,9 +108,7 @@ class TitleBar(QWidget):
 
         icon_size = Dimensions.WINDOW_CONTROL_ICON
 
-        button.setIcon(
-            get_icon(icon_name, size=icon_size)
-        )
+        set_themed_icon(button, icon_name, size=icon_size)
 
         button.setIconSize(
             QSize(icon_size, icon_size)
@@ -129,11 +127,8 @@ class TitleBar(QWidget):
 
         icon_name = "restore" if maximized else "maximize"
 
-        self._maximize_button.setIcon(
-            get_icon(
-                icon_name,
-                size=Dimensions.WINDOW_CONTROL_ICON,
-            )
+        set_themed_icon(
+            self._maximize_button, icon_name, size=Dimensions.WINDOW_CONTROL_ICON
         )
 
         self._maximize_button.setToolTip(icon_name)

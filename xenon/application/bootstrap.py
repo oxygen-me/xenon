@@ -10,8 +10,8 @@ from xenon.shared.errors import ConfigurationError, OperationError, ValidationEr
 from xenon.application.launch.request import parse_launch_arguments
 from xenon.application.launch.local_server import LocalLaunchServer, forward_launch
 from xenon.features.updates.application.service import StagedUpdate, launch_update
-from xenon.features.settings.persistence.store import SettingsStore
-from xenon.features.settings.application.service import SettingsService
+from xenon.features.settings.persistence.store import AppearanceStore, SettingsStore
+from xenon.features.settings.application.service import AppearanceService, SettingsService
 from xenon.features.library.persistence.store import LibraryStore
 from xenon.features.library.application.service import LibraryService
 from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
@@ -97,6 +97,14 @@ class XenonApplication:
                 self.settings_service.startup_error,
             )
         settings = self.settings_service.active
+        self.appearance_service = AppearanceService(
+            AppearanceStore(self.data_directory / "appearance.json")
+        )
+        if self.appearance_service.startup_error is not None:
+            logging.getLogger(__name__).warning(
+                "Using default appearance: %s", self.appearance_service.startup_error
+            )
+        apply_styles(self.qt_app, self.appearance_service.theme)
 
         self.event_bus = EventBus()
         self.task_manager = TaskManager(self.event_bus)
@@ -206,6 +214,7 @@ class XenonApplication:
             allow_magnets=True,
             library_service=self._library_service,
             settings_service=self.settings_service,
+            appearance_service=self.appearance_service,
             tools_root=self.data_directory / "tools",
             dependency_recovery=self._dependency_recovery,
             update_root=self.data_directory / "updates",
