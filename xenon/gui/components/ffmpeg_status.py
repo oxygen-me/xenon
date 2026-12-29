@@ -18,7 +18,7 @@ from xenon.gui.tool_presentation import (
     format_availability_description,
     format_availability_status,
 )
-from xenon.services.ffmpeg_availability import (
+from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
 

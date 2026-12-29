@@ -6,7 +6,7 @@ from xenon.shared.media.capabilities import CodecType
 from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 @pytest.fixture(scope="module")

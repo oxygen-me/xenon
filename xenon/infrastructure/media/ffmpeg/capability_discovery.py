@@ -21,7 +21,7 @@ from xenon.infrastructure.media.ffmpeg.capability_parser import (
     parse_formats,
     parse_hardware_accelerators,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 class FFmpegCapabilityDiscovery:

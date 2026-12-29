@@ -4,13 +4,13 @@ import pytest
 
 from unittest.mock import Mock
 
-from xenon.services.ffmpeg_availability import (
+from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 from xenon.shared.events.bus import EventBus
-from xenon.core.tasks import Task, TaskManager
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.gui.navigation import PageId
 from xenon.gui.pages.home import HomePage
 

@@ -34,11 +34,11 @@ from xenon.core.remote_media import (
 from xenon.engines.download import DownloadEngine
 from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
 from xenon.engines.ytdlp_progress import YtDlpProgress
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
     FFmpegLocator,
 )
-from xenon.tools.ytdlp_locator import (
+from xenon.infrastructure.dependencies.ytdlp.locator import (
     YtDlpInstallation,
     YtDlpLocator,
 )

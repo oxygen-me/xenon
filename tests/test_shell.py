@@ -6,13 +6,13 @@ import pytest
 
 from PySide6.QtGui import QCloseEvent
 
-from xenon.core.capability_availability import (
+from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
 )
 from xenon.services.torrent import TorrentService
 from xenon.shared.events.bus import EventBus
-from xenon.core.tasks import Task, TaskManager
-from xenon.core.tool_availability import FFmpegAvailability
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.application.dependencies.availability import FFmpegAvailability
 from xenon.gui.navigation import PageId
 from xenon.services.download import DownloadService
 from xenon.services.remote_extraction import RemoteExtractionService
@@ -20,16 +20,16 @@ from xenon.gui.pages.download import DownloadPage
 from xenon.gui.pages.convert import ConvertPage
 from xenon.gui.shell import Shell
 from xenon.services.conversion import ConversionService
-from xenon.services.ffmpeg_availability import (
+from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
-from xenon.services.ffmpeg_capabilities import (
+from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
 from xenon.services.media_probe import MediaProbeService
 
-from xenon.core.tool_availability import YtDlpAvailability
-from xenon.services.ytdlp_availability import (
+from xenon.application.dependencies.availability import YtDlpAvailability
+from xenon.application.dependencies.ytdlp_availability import (
     YtDlpAvailabilityService,
 )
 

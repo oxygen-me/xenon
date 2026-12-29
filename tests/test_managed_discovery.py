@@ -2,8 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools.ffmpeg_locator import FFmpegLocator
-from xenon.tools.ytdlp_locator import YtDlpLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 
 
 @pytest.mark.parametrize("source", ["configured", "managed", "path"])
@@ -23,7 +23,7 @@ def test_ffmpeg_installation_requires_restart(
     )
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.shutil.which",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.shutil.which",
         which,
     )
 
@@ -70,7 +70,7 @@ def test_ytdlp_installation_requires_restart(
     configured = executable if source == "configured" else None
 
     monkeypatch.setattr(
-        "xenon.tools.ytdlp_locator.shutil.which",
+        "xenon.infrastructure.dependencies.ytdlp.locator.shutil.which",
         Mock(
             return_value=(
                 str(executable) if source == "path" else None
@@ -79,7 +79,7 @@ def test_ytdlp_installation_requires_restart(
     )
 
     monkeypatch.setattr(
-        "xenon.tools.ytdlp_locator.run_managed",
+        "xenon.infrastructure.dependencies.ytdlp.locator.run_managed",
         Mock(
             return_value=Mock(
                 returncode=0,

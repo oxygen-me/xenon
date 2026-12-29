@@ -18,10 +18,11 @@ from xenon.infrastructure.media.ffmpeg import capability_discovery
 from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
-from xenon.tools import ffmpeg_locator, ytdlp_locator
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg import locator as ffmpeg_locator
+from xenon.infrastructure.dependencies.ytdlp import locator as ytdlp_locator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 from xenon.infrastructure.processes.capture import run_managed
-from xenon.tools.ytdlp_locator import YtDlpLocator
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 
 
 TIMEOUT = 10

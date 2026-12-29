@@ -1,6 +1,6 @@
 """Presentation helpers for external tool availability."""
 
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     FFmpegAvailability,
     ToolAvailabilityStatus,
 )

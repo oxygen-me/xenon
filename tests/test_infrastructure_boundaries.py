@@ -8,7 +8,7 @@ import unittest
 class TestInfrastructureBoundaries(unittest.TestCase):
     def test_shared_native_adapters_have_no_feature_or_gui_dependencies(self):
         root = Path(__file__).resolve().parents[1] / "xenon" / "infrastructure"
-        for package in ("network", "processes", "media"):
+        for package in ("network", "processes", "media", "tasks", "dependencies"):
             for path in (root / package).rglob("*.py"):
                 for node in ast.walk(ast.parse(path.read_bytes())):
                     if isinstance(node, ast.ImportFrom):
@@ -24,12 +24,11 @@ class TestInfrastructureBoundaries(unittest.TestCase):
                         continue
                     for name in names:
                         with self.subTest(path=path, dependency=name):
-                            # Locator relocation is a separate migration batch.
-                            if package == "media" and name == "xenon.tools.ffmpeg_locator":
-                                continue
                             if name == "xenon" or name.startswith("xenon."):
                                 self.assertTrue(
                                     name.startswith(("xenon.shared.", "xenon.infrastructure."))
                                     or name in ("xenon.shared", "xenon.infrastructure")
                                 )
+                            if package in ("tasks", "dependencies") and name == "PySide6.QtCore":
+                                continue
                             self.assertNotEqual(name.split(".")[0], "PySide6")

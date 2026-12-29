@@ -16,7 +16,7 @@ from xenon.shared.media.models import (
     VideoStream,
 )
 
-from xenon.core.tasks import (
+from xenon.infrastructure.tasks.qt_manager import (
     Task,
     TaskManager,
     TaskStatus,

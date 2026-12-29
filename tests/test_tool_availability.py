@@ -1,10 +1,10 @@
 """Tests for external tool availability models."""
 
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     FFmpegAvailability,
     ToolAvailabilityStatus,
 )
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
 )
 

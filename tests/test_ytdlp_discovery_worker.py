@@ -4,10 +4,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools.ytdlp_discovery_worker import (
+from xenon.infrastructure.dependencies.ytdlp.discovery_worker import (
     YtDlpDiscoveryWorker,
 )
-from xenon.tools.ytdlp_locator import (
+from xenon.infrastructure.dependencies.ytdlp.locator import (
     YtDlpInstallation,
     YtDlpLocator,
 )

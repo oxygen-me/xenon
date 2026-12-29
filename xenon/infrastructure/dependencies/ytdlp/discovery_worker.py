@@ -1,33 +1,33 @@
-"""Background FFmpeg installation discovery."""
+"""Background yt-dlp installation discovery."""
 
 import logging
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 
 
 logger = logging.getLogger(__name__)
 
 
-class FFmpegDiscoverySignals(QObject):
-    """Signals emitted by FFmpeg discovery."""
+class YtDlpDiscoverySignals(QObject):
+    """Signals emitted by yt-dlp discovery."""
 
     completed = Signal(object)
     failed = Signal(str)
 
 
-class FFmpegDiscoveryWorker(QRunnable):
-    """Locates and validates an FFmpeg installation."""
+class YtDlpDiscoveryWorker(QRunnable):
+    """Locates and validates a yt-dlp installation."""
 
     def __init__(
         self,
-        locator: FFmpegLocator,
+        locator: YtDlpLocator,
     ) -> None:
         super().__init__()
 
         self._locator = locator
-        self.signals = FFmpegDiscoverySignals()
+        self.signals = YtDlpDiscoverySignals()
 
     def run(self) -> None:
         try:
@@ -35,7 +35,7 @@ class FFmpegDiscoveryWorker(QRunnable):
 
         except Exception as error:
             logger.exception(
-                "FFmpeg discovery failed."
+                "yt-dlp discovery failed."
             )
 
             self.signals.failed.emit(

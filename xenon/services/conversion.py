@@ -6,8 +6,8 @@ from xenon.core.conversion import (
     ConversionRequest,
     ConversionResult,
 )
-from xenon.core.tasks import Task, TaskManager
-from xenon.core.workers import TaskContext
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.infrastructure.tasks.qt_worker import TaskContext
 from xenon.engines.ffmpeg import FFmpegEngine
 
 

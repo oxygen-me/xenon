@@ -6,8 +6,8 @@ from xenon.core.download import (
     DownloadRequest,
     DownloadResult,
 )
-from xenon.core.tasks import Task, TaskManager
-from xenon.core.workers import TaskContext
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.infrastructure.tasks.qt_worker import TaskContext
 from xenon.engines.download import DownloadEngine
 
 

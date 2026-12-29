@@ -8,17 +8,17 @@ from xenon.shared.events.types import (
     FFmpegAvailabilityChanged,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     FFmpegAvailability,
     ToolAvailabilityStatus,
 )
 from xenon.gui.components.ffmpeg_status import (
     FFmpegStatusPanel,
 )
-from xenon.services.ffmpeg_availability import (
+from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
 )
 

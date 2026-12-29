@@ -21,7 +21,7 @@ from xenon.core.remote_media import (
     RemoteFormatType,
 )
 from xenon.engines.ytdlp import YtDlpEngine
-from xenon.tools.ytdlp_locator import (
+from xenon.infrastructure.dependencies.ytdlp.locator import (
     YtDlpInstallation,
     YtDlpLocator,
 )

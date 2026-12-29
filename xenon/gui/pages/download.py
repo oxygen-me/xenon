@@ -40,17 +40,17 @@ from xenon.core.download_validation import (
     validate_download_request,
 )
 from xenon.shared.errors import FileOperationError, ValidationError
-from xenon.core.tool_availability import ToolAvailabilityStatus
+from xenon.application.dependencies.availability import ToolAvailabilityStatus
 from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
-from xenon.services.ffmpeg_availability import FFmpegAvailabilityService
-from xenon.services.ytdlp_availability import YtDlpAvailabilityService
+from xenon.application.dependencies.ffmpeg_availability import FFmpegAvailabilityService
+from xenon.application.dependencies.ytdlp_availability import YtDlpAvailabilityService
 from xenon.shared.events.bus import EventBus
 from xenon.core.remote_media import (
     RemoteFormat,
     RemoteFormatType,
     RemoteMediaInfo,
 )
-from xenon.core.tasks import Task, TaskManager, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager, TaskStatus
 from xenon.shared.events.types import (
     TaskFinished, TaskProgressChanged, TaskStateChanged,
 )

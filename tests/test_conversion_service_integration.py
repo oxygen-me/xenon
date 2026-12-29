@@ -18,11 +18,11 @@ from xenon.core.conversion import (
     VideoOptions,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.core.tasks import TaskManager
-from xenon.core.tasks import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.infrastructure.tasks.qt_manager import TaskStatus
 from xenon.engines.ffmpeg import FFmpegEngine
 from xenon.services.conversion import ConversionService
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 def wait_until(predicate, timeout=30.0):

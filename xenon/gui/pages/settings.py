@@ -12,7 +12,7 @@ from xenon.shared.errors import XenonError
 from xenon.shared.events.types import (
     TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
-from xenon.tools.installer import install, managed_status, stage_update
+from xenon.infrastructure.dependencies.installer import install, managed_status, stage_update
 from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.core.settings import ApplicationSettings
 from xenon.gui.styles.tokens import Spacing

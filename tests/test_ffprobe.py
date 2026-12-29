@@ -15,7 +15,7 @@ from xenon.shared.errors import (
     FFprobeParseError,
 )
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
     FFmpegLocator,
 )

@@ -83,7 +83,7 @@ class TestHTTPSTransport(unittest.TestCase):
             self.assertIs(result, open_https.return_value)
 
     def test_managed_download_preserves_hash_and_streamed_content(self):
-        from xenon.tools import installer
+        from xenon.infrastructure.dependencies import installer
 
         content = b"synthetic verified download"
         response = Mock()
@@ -105,7 +105,7 @@ class TestHTTPSTransport(unittest.TestCase):
                                 for call in context.report_detail.call_args_list))
 
     def test_managed_download_without_content_length(self):
-        from xenon.tools import installer
+        from xenon.infrastructure.dependencies import installer
 
         response = Mock()
         response.headers = {}
@@ -123,7 +123,7 @@ class TestHTTPSTransport(unittest.TestCase):
                             for call in context.report_detail.call_args_list))
 
     def test_managed_download_rejects_incomplete_content(self):
-        from xenon.tools import installer
+        from xenon.infrastructure.dependencies import installer
 
         response = Mock()
         response.headers = {"Content-Length": "8"}
@@ -138,7 +138,7 @@ class TestHTTPSTransport(unittest.TestCase):
                     installer.download(Mock(), installer.FFMPEG, destination, 1024)
 
     def test_managed_certificate_error_creates_no_download(self):
-        from xenon.tools import installer
+        from xenon.infrastructure.dependencies import installer
 
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "payload"

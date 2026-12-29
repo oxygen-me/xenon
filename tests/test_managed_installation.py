@@ -10,8 +10,8 @@ from xenon.shared.errors import (
     OperationCancelledError,
     OperationError,
 )
-from xenon.core.workers import TaskContext
-from xenon.tools import installer
+from xenon.infrastructure.tasks.qt_worker import TaskContext
+from xenon.infrastructure.dependencies import installer
 
 
 @pytest.mark.parametrize("tool", ["ffmpeg", "yt-dlp"])

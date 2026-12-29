@@ -7,7 +7,7 @@ from xenon.shared.errors import ConfigurationError
 from xenon.shared.events.bus import EventBus
 from xenon.core.settings import ApplicationSettings
 from xenon.core.settings_persistence import SettingsStore
-from xenon.core.tool_availability import FFmpegAvailability, YtDlpAvailability
+from xenon.application.dependencies.availability import FFmpegAvailability, YtDlpAvailability
 from xenon.gui.pages.settings import SettingsPage
 from xenon.services.settings import SettingsService
 
@@ -82,7 +82,7 @@ def test_recover_invalid_settings(qtbot, tmp_path, monkeypatch):
 
 def test_update_uses_managed_replacement_task(context, tmp_path, monkeypatch, qtbot):
     from PySide6.QtWidgets import QMessageBox
-    from xenon.tools.installer import stage_update
+    from xenon.infrastructure.dependencies.installer import stage_update
 
     _, service, _ = context
     root = tmp_path / "tools"
@@ -110,7 +110,7 @@ def test_managed_install_progress_and_terminal_state(
 ):
     from PySide6.QtWidgets import QMessageBox
     from xenon.shared.events.types import TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged
-    from xenon.core.tasks import Task
+    from xenon.infrastructure.tasks.qt_manager import Task
 
     _, service, _ = context
     bus = EventBus()

@@ -13,7 +13,7 @@ from xenon.shared.errors import (
 )
 from xenon.shared.events.bus import EventBus
 from xenon.core.remote_media import RemoteMediaInfo
-from xenon.core.tasks import TaskManager
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.engines.ytdlp import YtDlpEngine
 from xenon.gui.remote_extraction import (
     RemoteExtractionController,

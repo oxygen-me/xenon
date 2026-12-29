@@ -1,6 +1,6 @@
 import pytest
 from xenon.shared.errors import OperationError
-from xenon.tools.installer import checksum, extract_pair
+from xenon.infrastructure.dependencies.installer import checksum, extract_pair
 import zipfile
 from unittest.mock import Mock
 

@@ -47,7 +47,7 @@ from xenon.infrastructure.media.ffmpeg.process import (
 from xenon.infrastructure.media.ffmpeg.progress import (
     FFmpegProgress,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 from xenon.tools.output_transaction import OutputTransaction
 
 from xenon.shared.media.models import MediaInfo

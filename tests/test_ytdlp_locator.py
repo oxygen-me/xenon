@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools.ytdlp_locator import (
+from xenon.infrastructure.dependencies.ytdlp.locator import (
     YtDlpInstallation,
     YtDlpLocator,
 )
@@ -38,7 +38,7 @@ def run_command(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "xenon.tools.ytdlp_locator.run_managed",
+        "xenon.infrastructure.dependencies.ytdlp.locator.run_managed",
         run,
     )
 
@@ -50,7 +50,7 @@ def which_command(monkeypatch):
     which = Mock(return_value=None)
 
     monkeypatch.setattr(
-        "xenon.tools.ytdlp_locator.shutil.which",
+        "xenon.infrastructure.dependencies.ytdlp.locator.shutil.which",
         which,
     )
 

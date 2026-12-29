@@ -21,7 +21,7 @@ from xenon.shared.events.types import (
     TaskRemoved,
     TaskWorkerReleased,
 )
-from xenon.core.workers import TaskWorker
+from xenon.infrastructure.tasks.qt_worker import TaskWorker
 
 
 def utc_now() -> datetime:

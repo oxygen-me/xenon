@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.core.capability_availability import (
+from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
 )
 from xenon.core.conversion import StreamMode
@@ -19,14 +19,14 @@ from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
 from xenon.gui.pages.convert import ConvertPage
-from xenon.services.ffmpeg_capabilities import (
+from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
 )
 

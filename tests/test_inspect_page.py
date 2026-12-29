@@ -16,7 +16,7 @@ from PySide6.QtGui import (
 
 from xenon.shared.events.bus import EventBus
 from xenon.shared.media.models import MediaFormat, MediaInfo
-from xenon.core.tasks import Task, TaskManager
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.gui.pages.inspect import InspectPage
 from xenon.services.media_probe import MediaProbeService
 

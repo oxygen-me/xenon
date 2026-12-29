@@ -12,7 +12,7 @@ from xenon.shared.errors import (
     ValidationError,
 )
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 @pytest.fixture

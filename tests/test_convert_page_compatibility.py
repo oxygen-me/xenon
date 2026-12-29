@@ -21,9 +21,9 @@ from xenon.shared.media.models import (
     VideoStream,
 )
 
-from xenon.core.tasks import Task, TaskManager
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
 
@@ -31,7 +31,7 @@ from xenon.gui.pages.convert import ConvertPage
 
 from xenon.services.conversion import ConversionService
 
-from xenon.services.ffmpeg_capabilities import (
+from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
 

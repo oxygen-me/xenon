@@ -15,8 +15,8 @@ from xenon.shared.errors import (
     OperationCancelledError,
     ValidationError,
 )
-from xenon.core.tasks import Task, TaskManager
-from xenon.core.workers import TaskContext
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.infrastructure.tasks.qt_worker import TaskContext
 from xenon.engines.ffmpeg import FFmpegEngine
 from xenon.services.conversion import ConversionService
 

@@ -81,14 +81,14 @@ from xenon.shared.media.capabilities import (
     CodecType,
     FFmpegCapabilities,
 )
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
-from xenon.services.ffmpeg_capabilities import (
+from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
 
-from xenon.core.tasks import TaskManager, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.services.conversion import ConversionService
 
 from xenon.shared.media.models import MediaInfo

@@ -3,7 +3,7 @@ import pytest
 
 from pathlib import Path
 
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 @pytest.fixture(autouse=True)
 def mock_executable_validation(monkeypatch):
@@ -61,7 +61,7 @@ def test_rejects_incomplete_installation(tmp_path, monkeypatch):
     (managed / "ffmpeg.exe").touch()
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.shutil.which",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.shutil.which",
         lambda executable: None,
     )
 
@@ -92,7 +92,7 @@ def test_missing_installations_return_none(tmp_path, monkeypatch):
     managed = tmp_path / "missing"
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.shutil.which",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.shutil.which",
         lambda executable: None,
     )
 

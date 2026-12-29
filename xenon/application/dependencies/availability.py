@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from xenon.tools.ffmpeg_locator import FFmpegInstallation
-from xenon.tools.ytdlp_locator import YtDlpInstallation
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegInstallation
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpInstallation
 
 class ToolAvailabilityStatus(Enum):
     UNCHECKED = auto()

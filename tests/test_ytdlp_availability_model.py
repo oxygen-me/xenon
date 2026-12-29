@@ -4,11 +4,11 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
     YtDlpAvailability,
 )
-from xenon.tools.ytdlp_locator import (
+from xenon.infrastructure.dependencies.ytdlp.locator import (
     YtDlpInstallation,
 )
 

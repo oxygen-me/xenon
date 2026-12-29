@@ -15,8 +15,8 @@ from xenon.shared.errors import (
     ValidationError,
     YtDlpExecutionError,
 )
-from xenon.core.tasks import Task, TaskManager
-from xenon.core.workers import TaskContext
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
+from xenon.infrastructure.tasks.qt_worker import TaskContext
 from xenon.engines.download import DownloadEngine
 from xenon.services.download import DownloadService
 
@@ -28,7 +28,7 @@ from xenon.shared.events.types import (
     TaskProgressChanged,
     TaskWorkerReleased,
 )
-from xenon.core.tasks import TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskStatus
 
 
 @pytest.fixture

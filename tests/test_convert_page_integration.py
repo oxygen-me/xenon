@@ -8,16 +8,16 @@ from PySide6.QtCore import QEventLoop, QTimer
 
 from xenon.shared.events.bus import EventBus
 from xenon.core.conversion import StreamMode
-from xenon.core.tasks import TaskManager, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.engines.ffmpeg import FFmpegEngine
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.gui.pages.convert import ConvertPage
 from xenon.services.conversion import ConversionService
 from xenon.services.media_probe import MediaProbeService
-from xenon.services.ffmpeg_capabilities import (
+from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 def wait_until(

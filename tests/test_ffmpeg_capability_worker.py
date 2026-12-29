@@ -12,10 +12,10 @@ from xenon.shared.media.capabilities import (
 from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
-from xenon.tools.ffmpeg_capability_worker import (
+from xenon.infrastructure.dependencies.ffmpeg.capability_worker import (
     FFmpegCapabilityWorker,
 )
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
     FFmpegLocator,
 )

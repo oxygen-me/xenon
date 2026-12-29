@@ -23,7 +23,7 @@ from xenon.services.remote_extraction import RemoteExtractionService
 from xenon.engines.download import DownloadEngine
 from xenon.engines.ytdlp import YtDlpEngine
 from xenon.shared.events.bus import EventBus
-from xenon.core.tasks import TaskManager
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.engines.ffmpeg import FFmpegEngine
 from xenon.services.conversion import ConversionService
@@ -36,19 +36,19 @@ from xenon.metadata import (
     VERSION,
 )
 from xenon.services.media_probe import MediaProbeService
-from xenon.services.ffmpeg_availability import (
+from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
-from xenon.services.ffmpeg_capabilities import (
+from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
-from xenon.tools.installer import recover_updates
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
+from xenon.infrastructure.dependencies.installer import recover_updates
 
-from xenon.services.ytdlp_availability import (
+from xenon.application.dependencies.ytdlp_availability import (
     YtDlpAvailabilityService,
 )
-from xenon.tools.ytdlp_locator import YtDlpLocator
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 
 
 class XenonApplication:

@@ -23,7 +23,7 @@ from xenon.services.library import LibraryService
 from xenon.gui.pages.torrent import TorrentPage
 from xenon.services.torrent import TorrentService
 from xenon.shared.events.bus import EventBus
-from xenon.core.tasks import TaskManager
+from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.components.sidebar import Sidebar
 from xenon.gui.components.status_bar import StatusBar
 from xenon.gui.components.title_bar import TitleBar
@@ -40,14 +40,14 @@ from xenon.gui.platform.windows import (
 from xenon.gui.styles.tokens import Dimensions
 from xenon.metadata import APPLICATION_NAME
 from xenon.services.media_probe import MediaProbeService
-from xenon.services.ffmpeg_availability import (
+from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
-from xenon.services.ffmpeg_capabilities import (
+from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
 
-from xenon.services.ytdlp_availability import (
+from xenon.application.dependencies.ytdlp_availability import (
     YtDlpAvailabilityService,
 )
 

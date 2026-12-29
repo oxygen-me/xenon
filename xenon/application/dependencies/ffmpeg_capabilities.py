@@ -10,7 +10,7 @@ from PySide6.QtCore import (
     Slot,
 )
 
-from xenon.core.capability_availability import (
+from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
 )
 from xenon.shared.events.types import (
@@ -20,13 +20,13 @@ from xenon.shared.events.bus import EventBus
 from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
-from xenon.tools.ffmpeg_capability_worker import (
+from xenon.infrastructure.dependencies.ffmpeg.capability_worker import (
     FFmpegCapabilityWorker,
 )
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
     FFmpegLocator,
 )

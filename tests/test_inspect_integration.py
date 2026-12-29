@@ -12,12 +12,12 @@ from PySide6.QtCore import QEventLoop, QTimer
 
 from xenon.shared.events.bus import EventBus
 from xenon.shared.media.models import MediaInfo
-from xenon.core.tasks import TaskManager, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.gui.components.status_bar import StatusBar
 from xenon.gui.pages.inspect import InspectPage
 from xenon.services.media_probe import MediaProbeService
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 @pytest.fixture

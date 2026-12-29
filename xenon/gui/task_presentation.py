@@ -1,6 +1,6 @@
 """Presentation helpers for background tasks."""
 
-from xenon.core.tasks import Task, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import Task, TaskStatus
 
 
 def format_task_status(status: TaskStatus) -> str:

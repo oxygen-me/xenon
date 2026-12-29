@@ -12,7 +12,7 @@ from xenon.shared.events.types import (
     TaskStarted,
     TaskStateChanged,
 )
-from xenon.core.tasks import Task, TaskManager, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import Task, TaskManager, TaskStatus
 
 
 @pytest.fixture

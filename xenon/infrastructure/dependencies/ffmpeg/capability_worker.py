@@ -15,7 +15,7 @@ from xenon.shared.errors import OperationCancelledError
 from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 logger = logging.getLogger(__name__)

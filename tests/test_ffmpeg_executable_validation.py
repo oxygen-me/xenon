@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def capture(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.run_managed",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.run_managed",
         capture,
     )
 

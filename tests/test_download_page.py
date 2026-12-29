@@ -18,7 +18,7 @@ from xenon.core.remote_media import (
     RemoteFormat,
     RemoteMediaInfo,
 )
-from xenon.core.tasks import TaskManager, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.core.download import DownloadResult
 from xenon.engines.download import DownloadEngine
 from xenon.services.download import DownloadService

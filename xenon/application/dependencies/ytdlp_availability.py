@@ -12,14 +12,14 @@ from xenon.shared.events.types import (
     YtDlpAvailabilityChanged,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
     YtDlpAvailability,
 )
-from xenon.tools.ytdlp_discovery_worker import (
+from xenon.infrastructure.dependencies.ytdlp.discovery_worker import (
     YtDlpDiscoveryWorker,
 )
-from xenon.tools.ytdlp_locator import (
+from xenon.infrastructure.dependencies.ytdlp.locator import (
     YtDlpInstallation,
     YtDlpLocator,
 )

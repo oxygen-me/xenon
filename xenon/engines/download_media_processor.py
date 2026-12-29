@@ -24,7 +24,7 @@ from xenon.engines.ffmpeg_stream_copy import (
     FFmpegStreamCopyCommandBuilder,
 )
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 class DownloadMediaProcessor:

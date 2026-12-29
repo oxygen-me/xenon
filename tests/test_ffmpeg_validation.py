@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 @pytest.mark.parametrize("name", ["ffmpeg", "ffprobe"])
@@ -21,7 +21,7 @@ def test_valid_executable(monkeypatch, name):
         )
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.run_managed",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.run_managed",
         fake_run,
     )
 
@@ -38,7 +38,7 @@ def test_rejects_nonzero_exit_code(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.run_managed",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.run_managed",
         fake_run,
     )
 
@@ -58,7 +58,7 @@ def test_rejects_incorrect_executable(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.run_managed",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.run_managed",
         fake_run,
     )
 
@@ -73,7 +73,7 @@ def test_rejects_execution_error(monkeypatch):
         raise OSError("Invalid executable")
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.run_managed",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.run_managed",
         fake_run,
     )
 
@@ -91,7 +91,7 @@ def test_rejects_timeout(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "xenon.tools.ffmpeg_locator.run_managed",
+        "xenon.infrastructure.dependencies.ffmpeg.locator.run_managed",
         fake_run,
     )
 

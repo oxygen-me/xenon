@@ -15,7 +15,7 @@ from xenon.shared.errors import (
 from xenon.shared.files.validation import validate_local_path
 from xenon.shared.media.models import MediaInfo
 from xenon.infrastructure.media.ffprobe.parser import parse_media_info
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 from xenon.infrastructure.processes.capture import run_managed
 
 

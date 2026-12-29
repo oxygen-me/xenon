@@ -39,7 +39,7 @@ from xenon.engines.download_media_processor import (
 from xenon.engines.ffmpeg_stream_copy import (
     FFmpegStreamCopyCommandBuilder,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 
 
 FFMPEG = Path("ffmpeg.exe")

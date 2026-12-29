@@ -18,8 +18,8 @@ from xenon.shared.events.types import (
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.services.media_probe import MediaProbeService
-from xenon.core.tasks import TaskManager, TaskStatus, Task
-from xenon.core.workers import TaskContext
+from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus, Task
+from xenon.infrastructure.tasks.qt_worker import TaskContext
 
 def wait_for_task(task, qt_app, timeout=3000):
     loop = QEventLoop()

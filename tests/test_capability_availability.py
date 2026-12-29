@@ -4,16 +4,16 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from xenon.core.capability_availability import (
+from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
 )
 from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
-from xenon.core.tool_availability import (
+from xenon.application.dependencies.availability import (
     ToolAvailabilityStatus,
 )
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
 )
 

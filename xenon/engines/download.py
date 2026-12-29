@@ -45,8 +45,8 @@ from xenon.engines.ytdlp_progress import (
 from xenon.tools.download_output_transaction import (
     DownloadOutputTransaction,
 )
-from xenon.tools.ffmpeg_locator import FFmpegLocator
-from xenon.tools.ytdlp_locator import YtDlpLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 
 
 class DownloadEngine:

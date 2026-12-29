@@ -15,10 +15,10 @@ from uuid import uuid4
 
 from xenon.shared.errors import OperationError, XenonError
 
-from xenon.tools.ffmpeg_locator import FFmpegInstallation, FFmpegLocator
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegInstallation, FFmpegLocator
 from xenon.infrastructure.network.https import open_https
 from xenon.infrastructure.processes.capture import run_managed
-from xenon.tools.ytdlp_locator import YtDlpLocator
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 
 FFMPEG = 'https://api.github.com/repos/GyanD/codexffmpeg/releases/latest'
 YTDLP = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/'

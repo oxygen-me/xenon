@@ -20,12 +20,12 @@ from xenon.shared.events.types import (
     TaskStateChanged,
 )
 from xenon.shared.events.bus import EventBus
-from xenon.core.tasks import TaskManager, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus
 from xenon.gui.components.ffmpeg_status import FFmpegStatusPanel
 from xenon.gui.components.metric_card import MetricCard
 from xenon.gui.icons import get_icon
 from xenon.gui.navigation import PageId
-from xenon.services.ffmpeg_availability import FFmpegAvailabilityService
+from xenon.application.dependencies.ffmpeg_availability import FFmpegAvailabilityService
 from xenon.gui.styles.tokens import Dimensions, Spacing
 from xenon.gui.task_presentation import format_task_status
 

@@ -3,7 +3,7 @@
 import pytest
 
 from xenon.shared.events.bus import EventBus
-from xenon.core.tasks import (
+from xenon.infrastructure.tasks.qt_manager import (
     Task,
     TaskManager,
     TaskStatus,

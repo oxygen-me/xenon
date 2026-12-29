@@ -1,6 +1,6 @@
 """Tests for task presentation helpers."""
 
-from xenon.core.tasks import Task, TaskStatus
+from xenon.infrastructure.tasks.qt_manager import Task, TaskStatus
 from xenon.gui.task_presentation import (
     can_cancel_task,
     format_task_progress,

@@ -25,7 +25,7 @@ from xenon.shared.media.capabilities import (
 )
 from xenon.engines.ffmpeg import FFmpegEngine
 from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
-from xenon.tools.ffmpeg_locator import (
+from xenon.infrastructure.dependencies.ffmpeg.locator import (
     FFmpegInstallation,
     FFmpegLocator,
 )
