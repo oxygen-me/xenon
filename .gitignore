@@ -1,3 +1,23 @@
+# Python bytecode and tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local environments and IDE configuration
 .venv/
+venv/
+.idea/
+
+# Packaging output and generated metadata
+build/
 dist/
-xenon_122.egg-info
+*.egg-info/
+
+# Windows-generated files
+Thumbs.db
+Desktop.ini
