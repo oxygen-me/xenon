@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from xenon.tools.managed_process import ManagedProcess
+from xenon.infrastructure.processes.managed import ManagedProcess
 
 
 TIMEOUT = 10
@@ -341,7 +341,7 @@ print("parent completed")
 def test_native_assignment_failure_cleanup(
     monkeypatch,
 ):
-    from xenon.tools.windows_job import WindowsJob
+    from xenon.infrastructure.processes.windows_job import WindowsJob
 
     def fail(self, process_handle):
         raise OSError("Assignment failed")

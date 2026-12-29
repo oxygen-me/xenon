@@ -14,11 +14,11 @@ from xenon.shared.errors import (
     FFmpegExecutionError,
     OperationCancelledError,
 )
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
 from xenon.tools.ffmpeg_locator import FFmpegLocator
-from xenon.tools.managed_capture import run_managed
+from xenon.infrastructure.processes.capture import run_managed
 from xenon.tools.ytdlp_locator import YtDlpLocator
 
 

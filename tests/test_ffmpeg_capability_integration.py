@@ -3,7 +3,7 @@
 import pytest
 
 from xenon.shared.media.capabilities import CodecType
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
 from xenon.tools.ffmpeg_locator import FFmpegLocator

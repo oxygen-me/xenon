@@ -4,7 +4,7 @@ import re
 import shutil
 import subprocess
 
-from xenon.tools.managed_capture import run_managed
+from xenon.infrastructure.processes.capture import run_managed
 
 from dataclasses import dataclass
 from pathlib import Path

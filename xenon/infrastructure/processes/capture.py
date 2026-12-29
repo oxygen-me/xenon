@@ -10,9 +10,9 @@ from threading import Thread
 from typing import TextIO
 
 from xenon.shared.errors import OperationCancelledError
-from xenon.tools.managed_process import ManagedProcess
-from xenon.tools.process_cleanup import cleanup_process, join_reader
-from xenon.tools.output_limits import read_reporting_errors
+from xenon.infrastructure.processes.managed import ManagedProcess
+from xenon.infrastructure.processes.cleanup import cleanup_process, join_reader
+from xenon.infrastructure.processes.output_limits import read_reporting_errors
 
 
 POLL_INTERVAL = 0.1

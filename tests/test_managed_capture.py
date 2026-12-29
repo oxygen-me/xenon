@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from xenon.shared.errors import OperationCancelledError
-from xenon.tools.managed_capture import (
+from xenon.infrastructure.processes.capture import (
     _check_cancellation,
     _check_reader_errors,
     _read_stream,
@@ -35,7 +35,7 @@ def process(monkeypatch):
     factory = Mock(return_value=process)
 
     monkeypatch.setattr(
-        "xenon.tools.managed_capture.ManagedProcess",
+        "xenon.infrastructure.processes.capture.ManagedProcess",
         factory,
     )
 

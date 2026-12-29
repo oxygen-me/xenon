@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools import managed_process as module
-from xenon.tools.managed_process import ManagedProcess
+from xenon.infrastructure.processes import managed as module
+from xenon.infrastructure.processes.managed import ManagedProcess
 
 
 @pytest.mark.parametrize("stage", [

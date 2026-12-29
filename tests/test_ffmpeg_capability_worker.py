@@ -9,7 +9,7 @@ from xenon.shared.errors import OperationCancelledError
 from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
 from xenon.tools.ffmpeg_capability_worker import (

@@ -18,7 +18,7 @@ from xenon.shared.media.capabilities import (
 from xenon.core.tool_availability import (
     ToolAvailabilityStatus,
 )
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
 from xenon.services.ffmpeg_capabilities import (

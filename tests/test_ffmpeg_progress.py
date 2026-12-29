@@ -2,7 +2,7 @@
 
 import pytest
 
-from xenon.engines.ffmpeg_progress import (
+from xenon.infrastructure.media.ffmpeg.progress import (
     FFmpegProgress,
     FFmpegProgressParser,
 )

@@ -17,7 +17,7 @@ from xenon.shared.errors import (
 from xenon.core.remote_media import RemoteMediaInfo
 from xenon.engines.ytdlp_parser import parse_remote_media
 from xenon.tools.ytdlp_locator import YtDlpLocator
-from xenon.tools.managed_capture import run_managed
+from xenon.infrastructure.processes.capture import run_managed
 
 
 class YtDlpEngine:

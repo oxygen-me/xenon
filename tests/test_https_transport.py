@@ -9,7 +9,7 @@ from urllib.request import Request
 
 from xenon.shared.errors import OperationError
 from xenon.services import application_update
-from xenon.tools import https
+from xenon.infrastructure.network import https
 
 
 class TestHTTPSTransport(unittest.TestCase):

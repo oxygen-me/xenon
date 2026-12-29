@@ -7,8 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools import managed_process
-from xenon.tools.managed_process import ManagedProcess
+from xenon.infrastructure.processes import managed as managed_process
+from xenon.infrastructure.processes.managed import ManagedProcess
 
 
 @pytest.fixture

@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from packaging.version import InvalidVersion, Version
 
 from xenon.shared.errors import OperationError
-from xenon.tools.https import open_https
+from xenon.infrastructure.network.https import open_https
 from xenon.metadata import (
     APPLICATION_ID, APPLICATION_NAME, RELEASE_ASSET_PREFIX, REPOSITORY_URL,
     UPDATE_RELEASE_PUBLIC_KEY, UPDATE_SIGNER_SHA256, VERSION,

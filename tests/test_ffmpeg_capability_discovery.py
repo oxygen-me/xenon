@@ -12,7 +12,7 @@ from xenon.shared.errors import (
     FFmpegNotFoundError,
     OperationCancelledError,
 )
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
 from xenon.tools.ffmpeg_locator import (
@@ -65,7 +65,7 @@ def mock_run(monkeypatch):
     mock = Mock(side_effect=run)
 
     monkeypatch.setattr(
-        "xenon.engines.ffmpeg_capability_discovery.run_managed",
+        "xenon.infrastructure.media.ffmpeg.capability_discovery.run_managed",
         mock,
     )
 

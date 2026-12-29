@@ -33,7 +33,7 @@ from xenon.shared.media.models import (
     MediaInfo,
 )
 from xenon.engines.ffmpeg import FFmpegEngine
-from xenon.engines.ffmpeg_progress import FFmpegProgress
+from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
 from xenon.tools.ffmpeg_locator import (
     FFmpegInstallation,
     FFmpegLocator,

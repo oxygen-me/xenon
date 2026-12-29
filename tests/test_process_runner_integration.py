@@ -12,7 +12,7 @@ import pytest
 from xenon.shared.errors import (
     OperationCancelledError,
 )
-from xenon.engines.ffmpeg_process import (
+from xenon.infrastructure.media.ffmpeg.process import (
     FFmpegProcessRunner,
 )
 from xenon.engines.ytdlp_process import (

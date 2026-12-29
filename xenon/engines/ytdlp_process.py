@@ -1,8 +1,8 @@
 """Execution and monitoring of yt-dlp subprocesses."""
 
-from xenon.tools.managed_process import ManagedProcess
-from xenon.tools.process_cleanup import cleanup_process, join_reader
-from xenon.tools.output_limits import bounded_lines, read_reporting_errors
+from xenon.infrastructure.processes.managed import ManagedProcess
+from xenon.infrastructure.processes.cleanup import cleanup_process, join_reader
+from xenon.infrastructure.processes.output_limits import bounded_lines, read_reporting_errors
 
 from collections import deque
 from collections.abc import Callable

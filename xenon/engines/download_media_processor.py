@@ -16,14 +16,14 @@ from xenon.shared.errors import (
 )
 from xenon.shared.media.models import MediaInfo
 from xenon.core.remote_media import RemoteFormat
-from xenon.engines.ffmpeg_process import (
+from xenon.infrastructure.media.ffmpeg.process import (
     FFmpegProcessRunner,
 )
-from xenon.engines.ffmpeg_progress import FFmpegProgress
+from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
 from xenon.engines.ffmpeg_stream_copy import (
     FFmpegStreamCopyCommandBuilder,
 )
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.tools.ffmpeg_locator import FFmpegLocator
 
 

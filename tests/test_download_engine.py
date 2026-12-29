@@ -32,7 +32,7 @@ from xenon.core.remote_media import (
     RemoteMediaInfo,
 )
 from xenon.engines.download import DownloadEngine
-from xenon.engines.ffmpeg_progress import FFmpegProgress
+from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
 from xenon.engines.ytdlp_progress import YtDlpProgress
 from xenon.tools.ffmpeg_locator import (
     FFmpegInstallation,

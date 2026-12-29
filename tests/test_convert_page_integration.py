@@ -10,7 +10,7 @@ from xenon.shared.events.bus import EventBus
 from xenon.core.conversion import StreamMode
 from xenon.core.tasks import TaskManager, TaskStatus
 from xenon.engines.ffmpeg import FFmpegEngine
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.gui.pages.convert import ConvertPage
 from xenon.services.conversion import ConversionService
 from xenon.services.media_probe import MediaProbeService

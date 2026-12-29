@@ -18,13 +18,13 @@ from xenon.shared.media.models import (
     MediaFormat,
     MediaInfo,
 )
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
     FormatCapability,
 )
 from xenon.engines.ffmpeg import FFmpegEngine
-from xenon.engines.ffmpeg_progress import FFmpegProgress
+from xenon.infrastructure.media.ffmpeg.progress import FFmpegProgress
 from xenon.tools.ffmpeg_locator import (
     FFmpegInstallation,
     FFmpegLocator,

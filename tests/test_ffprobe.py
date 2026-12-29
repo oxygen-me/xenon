@@ -14,7 +14,7 @@ from xenon.shared.errors import (
     FFprobeExecutionError,
     FFprobeParseError,
 )
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.tools.ffmpeg_locator import (
     FFmpegInstallation,
     FFmpegLocator,
@@ -57,7 +57,7 @@ def process(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "xenon.engines.ffprobe.run_managed",
+        "xenon.infrastructure.media.ffprobe.engine.run_managed",
         Mock(return_value=result),
     )
 
@@ -131,7 +131,7 @@ def test_rejects_process_start_failure(
     monkeypatch,
 ):
     monkeypatch.setattr(
-        "xenon.engines.ffprobe.run_managed",
+        "xenon.infrastructure.media.ffprobe.engine.run_managed",
         Mock(
             side_effect=OSError(
                 "Cannot start process"
@@ -176,7 +176,7 @@ def test_cancellation_during_execution(
         )
 
     monkeypatch.setattr(
-        "xenon.engines.ffprobe.run_managed",
+        "xenon.infrastructure.media.ffprobe.engine.run_managed",
         capture,
     )
 
@@ -199,7 +199,7 @@ def test_managed_capture_called_once(
     capture = Mock(return_value=process)
 
     monkeypatch.setattr(
-        "xenon.engines.ffprobe.run_managed",
+        "xenon.infrastructure.media.ffprobe.engine.run_managed",
         capture,
     )
 
@@ -253,7 +253,7 @@ def test_capture_failure(
     original = OSError("Pipe read failed")
 
     monkeypatch.setattr(
-        "xenon.engines.ffprobe.run_managed",
+        "xenon.infrastructure.media.ffprobe.engine.run_managed",
         Mock(side_effect=original),
     )
 
@@ -307,7 +307,7 @@ def test_cancellation_after_capture(
         return process
 
     monkeypatch.setattr(
-        "xenon.engines.ffprobe.run_managed",
+        "xenon.infrastructure.media.ffprobe.engine.run_managed",
         capture,
     )
 
@@ -327,7 +327,7 @@ def test_capture_receives_cancellation_callback(
     capture = Mock(return_value=process)
 
     monkeypatch.setattr(
-        "xenon.engines.ffprobe.run_managed",
+        "xenon.infrastructure.media.ffprobe.engine.run_managed",
         capture,
     )
 

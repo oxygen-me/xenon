@@ -11,7 +11,7 @@ from threading import Lock
 from types import TracebackType
 from typing import Self, TextIO
 
-from xenon.tools.windows_job import WindowsJob
+from xenon.infrastructure.processes.windows_job import WindowsJob
 
 
 _CREATE_SUSPENDED = 0x00000004

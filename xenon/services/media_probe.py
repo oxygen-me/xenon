@@ -6,7 +6,7 @@ from pathlib import Path
 from xenon.shared.media.models import MediaInfo
 from xenon.core.tasks import Task, TaskManager
 from xenon.core.workers import TaskContext
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 
 
 class MediaProbeService:

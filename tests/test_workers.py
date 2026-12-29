@@ -15,7 +15,7 @@ from xenon.shared.events.types import (
     TaskProgressChanged,
     TaskWorkerReleased,
 )
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.services.media_probe import MediaProbeService
 from xenon.core.tasks import TaskManager, TaskStatus, Task

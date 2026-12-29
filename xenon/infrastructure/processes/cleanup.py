@@ -5,7 +5,7 @@ import logging
 from collections.abc import Sequence
 from threading import Thread
 
-from xenon.tools.managed_process import CLEANUP_TIMEOUT, ManagedProcess
+from xenon.infrastructure.processes.managed import CLEANUP_TIMEOUT, ManagedProcess
 
 
 logger = logging.getLogger(__name__)

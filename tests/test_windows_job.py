@@ -7,8 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools import windows_job
-from xenon.tools.windows_job import WindowsJob
+from xenon.infrastructure.processes import windows_job
+from xenon.infrastructure.processes.windows_job import WindowsJob
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ from xenon.shared.errors import FFprobeExecutionError
 from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.core.tasks import Task, TaskManager
 from xenon.core.workers import TaskContext
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.services.media_probe import MediaProbeService
 
 

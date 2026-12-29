@@ -12,7 +12,7 @@ from xenon.shared.errors import (
     FFmpegExecutionError,
     OperationCancelledError,
 )
-from xenon.engines.ffmpeg_process import (
+from xenon.infrastructure.media.ffmpeg.process import (
     FFmpegProcessRunner,
 )
 
@@ -115,7 +115,7 @@ def test_executable_failure(runner, monkeypatch):
         raise OSError("Executable unavailable")
 
     monkeypatch.setattr(
-        "xenon.engines.ffmpeg_process.ManagedProcess",
+        "xenon.infrastructure.media.ffmpeg.process.ManagedProcess",
         fail,
     )
 

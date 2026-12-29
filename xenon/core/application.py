@@ -24,7 +24,7 @@ from xenon.engines.download import DownloadEngine
 from xenon.engines.ytdlp import YtDlpEngine
 from xenon.shared.events.bus import EventBus
 from xenon.core.tasks import TaskManager
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.engines.ffmpeg import FFmpegEngine
 from xenon.services.conversion import ConversionService
 from xenon.gui.shell import Shell

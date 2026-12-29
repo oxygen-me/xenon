@@ -18,7 +18,7 @@ from xenon.core.conversion_validation import (
 from xenon.core.conversion_media_validation import (
     validate_conversion_media,
 )
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.shared.errors import (
     FFmpegNotFoundError,
     OperationCancelledError,
@@ -32,7 +32,7 @@ from xenon.core.conversion_output_validation import (
     validate_conversion_output,
 )
 
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
 from xenon.engines.ffmpeg_command import (
@@ -41,10 +41,10 @@ from xenon.engines.ffmpeg_command import (
 from xenon.engines.ffmpeg_output_formats import (
     resolve_output_format,
 )
-from xenon.engines.ffmpeg_process import (
+from xenon.infrastructure.media.ffmpeg.process import (
     FFmpegProcessRunner,
 )
-from xenon.engines.ffmpeg_progress import (
+from xenon.infrastructure.media.ffmpeg.progress import (
     FFmpegProgress,
 )
 from xenon.tools.ffmpeg_locator import FFmpegLocator

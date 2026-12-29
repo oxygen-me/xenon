@@ -12,7 +12,7 @@ from PySide6.QtCore import (
 )
 
 from xenon.shared.errors import OperationCancelledError
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
 from xenon.tools.ffmpeg_locator import FFmpegLocator

@@ -4,9 +4,9 @@ from queue import Queue
 
 import pytest
 
-from xenon.tools.output_limits import bounded_lines, read_reporting_errors
-from xenon.tools import managed_capture
-from xenon.engines.ffmpeg_process import FFmpegProcessRunner
+from xenon.infrastructure.processes.output_limits import bounded_lines, read_reporting_errors
+from xenon.infrastructure.processes import capture as managed_capture
+from xenon.infrastructure.media.ffmpeg.process import FFmpegProcessRunner
 from xenon.shared.errors import FFmpegExecutionError
 
 

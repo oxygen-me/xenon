@@ -26,10 +26,10 @@ from xenon.shared.errors import (
 from xenon.engines.download_media_processor import (
     DownloadMediaProcessor,
 )
-from xenon.engines.ffmpeg_capability_discovery import (
+from xenon.infrastructure.media.ffmpeg.capability_discovery import (
     FFmpegCapabilityDiscovery,
 )
-from xenon.engines.ffmpeg_progress import (
+from xenon.infrastructure.media.ffmpeg.progress import (
     FFmpegProgress,
 )
 from xenon.engines.ytdlp import YtDlpEngine

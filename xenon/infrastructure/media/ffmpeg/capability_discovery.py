@@ -5,7 +5,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from xenon.tools.managed_capture import run_managed
+from xenon.infrastructure.processes.capture import run_managed
 
 from xenon.shared.errors import (
     FFmpegCapabilityError,
@@ -16,7 +16,7 @@ from xenon.shared.errors import (
 from xenon.shared.media.capabilities import (
     FFmpegCapabilities,
 )
-from xenon.engines.ffmpeg_capability_parser import (
+from xenon.infrastructure.media.ffmpeg.capability_parser import (
     parse_codecs,
     parse_formats,
     parse_hardware_accelerators,

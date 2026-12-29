@@ -9,7 +9,7 @@ from xenon.shared.media.models import (
     SubtitleStream,
     VideoStream,
 )
-from xenon.engines.ffprobe_parser import parse_media_info
+from xenon.infrastructure.media.ffprobe.parser import parse_media_info
 
 
 @pytest.fixture

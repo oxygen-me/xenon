@@ -13,7 +13,7 @@ from xenon.shared.errors import (
     YtDlpExecutionError,
     YtDlpExtractionError,
 )
-from xenon.engines.ffprobe import FFprobeEngine
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.engines.ytdlp import YtDlpEngine
 
 TIMEOUT = 10

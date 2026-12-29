@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.tools.process_cleanup import cleanup_process
+from xenon.infrastructure.processes.cleanup import cleanup_process
 
 
 @pytest.fixture

@@ -3,7 +3,7 @@
 import pytest
 
 from xenon.shared.media.capabilities import CodecType
-from xenon.engines.ffmpeg_capability_parser import (
+from xenon.infrastructure.media.ffmpeg.capability_parser import (
     parse_codecs,
     parse_formats,
     parse_hardware_accelerators,

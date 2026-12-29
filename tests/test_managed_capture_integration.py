@@ -10,7 +10,7 @@ from threading import enumerate as enumerate_threads
 import pytest
 
 from xenon.shared.errors import OperationCancelledError
-from xenon.tools.managed_capture import run_managed
+from xenon.infrastructure.processes.capture import run_managed
 
 
 TIMEOUT = 10
