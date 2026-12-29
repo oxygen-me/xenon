@@ -29,7 +29,7 @@ from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.components.media_details import MediaDetails
 from xenon.gui.tree_text import serialize_tree
 from xenon.gui.styles.tokens import Dimensions, Spacing
-from xenon.services.media_probe import MediaProbeService
+from xenon.application.services.media_probe import MediaProbeService
 
 
 class InspectPage(QWidget):

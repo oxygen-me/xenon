@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from xenon.shared.errors import ValidationError
-from xenon.core.launch_request import (
+from xenon.application.launch.request import (
     LaunchRequest, MAX_FRAME, MAX_SOURCE, decode_request, encode_request,
     parse_launch_arguments, server_name,
 )

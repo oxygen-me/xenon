@@ -26,7 +26,7 @@ from xenon.application.dependencies.ffmpeg_availability import (
 from xenon.application.dependencies.ffmpeg_capabilities import (
     FFmpegCapabilityService,
 )
-from xenon.services.media_probe import MediaProbeService
+from xenon.application.services.media_probe import MediaProbeService
 
 from xenon.application.dependencies.availability import YtDlpAvailability
 from xenon.application.dependencies.ytdlp_availability import (

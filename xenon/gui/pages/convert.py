@@ -95,7 +95,7 @@ from xenon.shared.media.models import MediaInfo
 from xenon.core.conversion_media_validation import (
     validate_conversion_media,
 )
-from xenon.services.media_probe import MediaProbeService
+from xenon.application.services.media_probe import MediaProbeService
 
 
 class ConvertPage(QWidget):

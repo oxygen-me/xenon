@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 from PySide6.QtNetwork import QLocalSocket
 
-from xenon.core.launch_request import LaunchRequest, encode_request, server_name
-from xenon.core.local_launch import LocalLaunchServer, ACCEPTED, REJECTED
+from xenon.application.launch.request import LaunchRequest, encode_request, server_name
+from xenon.application.launch.local_server import LocalLaunchServer, ACCEPTED, REJECTED
 
 
 MAGNET = "magnet:?xt=urn:btih:" + "a" * 40
@@ -84,8 +84,8 @@ def test_actual_second_process_forwards_once(qtbot, tmp_path):
     code = (
         "import sys\n"
         "from PySide6.QtCore import QCoreApplication\n"
-        "from xenon.core.launch_request import LaunchRequest\n"
-        "from xenon.core.local_launch import forward_launch\n"
+        "from xenon.application.launch.request import LaunchRequest\n"
+        "from xenon.application.launch.local_server import forward_launch\n"
         "app = QCoreApplication([])\n"
         "forward_launch(sys.argv[1], LaunchRequest(sys.argv[2]))\n"
     )

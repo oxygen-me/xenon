@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 from xenon.shared.errors import ConfigurationError, ValidationError
-from xenon.core.launch_request import (
+from xenon.application.launch.request import (
     MAX_FRAME, MAX_PENDING, decode_request, encode_request, server_name,
 )
 

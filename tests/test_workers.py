@@ -17,7 +17,7 @@ from xenon.shared.events.types import (
 )
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.shared.media.models import MediaFormat, MediaInfo
-from xenon.services.media_probe import MediaProbeService
+from xenon.application.services.media_probe import MediaProbeService
 from xenon.infrastructure.tasks.qt_manager import TaskManager, TaskStatus, Task
 from xenon.infrastructure.tasks.qt_worker import TaskContext
 

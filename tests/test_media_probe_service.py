@@ -10,7 +10,7 @@ from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.infrastructure.tasks.qt_manager import Task, TaskManager
 from xenon.infrastructure.tasks.qt_worker import TaskContext
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
-from xenon.services.media_probe import MediaProbeService
+from xenon.application.services.media_probe import MediaProbeService
 
 
 @pytest.fixture

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.errors import XenonError
-from xenon.core.launch_request import LaunchRequest, MAX_PENDING
+from xenon.application.launch.request import LaunchRequest, MAX_PENDING
 from xenon.core.torrent import TorrentRequest
 from xenon.gui.pages.library import LibraryPage
 from xenon.gui.pages.settings import SettingsPage
@@ -39,7 +39,7 @@ from xenon.gui.platform.windows import (
 )
 from xenon.gui.styles.tokens import Dimensions
 from xenon.metadata import APPLICATION_NAME
-from xenon.services.media_probe import MediaProbeService
+from xenon.application.services.media_probe import MediaProbeService
 from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )

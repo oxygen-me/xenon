@@ -3,7 +3,7 @@ from collections import deque
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from xenon.core.launch_request import LaunchRequest, MAX_PENDING
+from xenon.application.launch.request import LaunchRequest, MAX_PENDING
 from xenon.gui.navigation import PageId
 from xenon.gui.shell import Shell
 

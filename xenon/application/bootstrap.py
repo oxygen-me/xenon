@@ -7,8 +7,8 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from xenon.application.paths import user_data_directory
 from xenon.shared.errors import ConfigurationError, OperationError, ValidationError
-from xenon.core.launch_request import parse_launch_arguments
-from xenon.core.local_launch import LocalLaunchServer, forward_launch
+from xenon.application.launch.request import parse_launch_arguments
+from xenon.application.launch.local_server import LocalLaunchServer, forward_launch
 from xenon.services.application_update import StagedUpdate, launch_update
 from xenon.core.settings_persistence import SettingsStore
 from xenon.services.settings import SettingsService
@@ -35,7 +35,7 @@ from xenon.metadata import (
     ORGANIZATION_NAME,
     VERSION,
 )
-from xenon.services.media_probe import MediaProbeService
+from xenon.application.services.media_probe import MediaProbeService
 from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
