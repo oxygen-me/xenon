@@ -4,7 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCloseEvent, QResizeEvent, QWindowStateChangeEvent
 
 from xenon.application.dependencies.capability_availability import (
     FFmpegCapabilityAvailability,
@@ -19,6 +20,7 @@ from xenon.features.downloads.execution.extraction_service import RemoteExtracti
 from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
 from xenon.gui.shell.window import Shell
+from xenon.gui.theme.tokens import Dimensions
 from xenon.features.conversion.execution.service import ConversionService
 from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
@@ -115,6 +117,42 @@ def shell_context(qt_app):
     shell.deleteLater()
 
     manager.shutdown()
+
+
+@pytest.mark.parametrize(
+    "expanded_state",
+    [Qt.WindowState.WindowMaximized, Qt.WindowState.WindowFullScreen],
+)
+def test_resize_margins_follow_window_state_without_a_resize(
+    shell_context, qt_app, monkeypatch, expanded_state
+):
+    shell, *_ = shell_context
+    state = Qt.WindowState.WindowNoState
+    normal_margin = (Dimensions.WINDOW_RESIZE_MARGIN,) * 4
+    monkeypatch.setattr(
+        shell, "isMaximized",
+        lambda: bool(state & Qt.WindowState.WindowMaximized),
+    )
+    monkeypatch.setattr(
+        shell, "isFullScreen",
+        lambda: bool(state & Qt.WindowState.WindowFullScreen),
+    )
+    assert shell._root_layout.getContentsMargins() == normal_margin
+
+    state = expanded_state
+    qt_app.sendEvent(
+        shell, QWindowStateChangeEvent(Qt.WindowState.WindowNoState)
+    )
+    assert shell._root_layout.getContentsMargins() == (0, 0, 0, 0)
+
+    # Native drag-restore may deliver the geometry change while Qt still
+    # reports the previous state. No second resize is guaranteed.
+    qt_app.sendEvent(shell, QResizeEvent(shell.size(), shell.size()))
+    assert shell._root_layout.getContentsMargins() == (0, 0, 0, 0)
+
+    state = Qt.WindowState.WindowNoState
+    qt_app.sendEvent(shell, QWindowStateChangeEvent(expanded_state))
+    assert shell._root_layout.getContentsMargins() == normal_margin
 
 
 def test_conversion_page_registered(shell_context):

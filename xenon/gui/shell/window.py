@@ -561,6 +561,18 @@ class Shell(QMainWindow):
 
         super().resizeEvent(event)
 
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+
+        # Native snap/drag restore can deliver the resize before the
+        # window state changes. Recalculate even if no further resize occurs.
+        if (
+            event.type() == QEvent.Type.WindowStateChange
+            and hasattr(self, "_root_layout")
+        ):
+            self._update_window_margins()
+            self._root.unsetCursor()
+
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._closing:
             self._closing = True
