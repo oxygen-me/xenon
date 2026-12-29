@@ -1,7 +1,7 @@
 """Presentation helpers for external tool availability."""
 
 from xenon.application.dependencies.availability import (
-    FFmpegAvailability,
+    FFmpegAvailability, YtDlpAvailability,
     ToolAvailabilityStatus,
 )
 from xenon.gui.presentation.feedback import FeedbackTone
@@ -10,19 +10,19 @@ from xenon.gui.presentation.feedback import FeedbackTone
 _STATUS_PRESENTATION = {
     ToolAvailabilityStatus.UNCHECKED: ("Not checked", FeedbackTone.NEUTRAL),
     ToolAvailabilityStatus.CHECKING: ("Checking", FeedbackTone.INFO),
-    ToolAvailabilityStatus.AVAILABLE: ("Available", FeedbackTone.SUCCESS),
-    ToolAvailabilityStatus.UNAVAILABLE: ("Unavailable", FeedbackTone.WARNING),
-    ToolAvailabilityStatus.ERROR: ("Error", FeedbackTone.ERROR),
+    ToolAvailabilityStatus.AVAILABLE: ("Ready", FeedbackTone.SUCCESS),
+    ToolAvailabilityStatus.UNAVAILABLE: ("Setup required", FeedbackTone.WARNING),
+    ToolAvailabilityStatus.ERROR: ("Check failed", FeedbackTone.ERROR),
 }
 
 
 def format_availability_status(
-    availability: FFmpegAvailability,
+    availability: FFmpegAvailability | YtDlpAvailability,
 ) -> str:
     return _STATUS_PRESENTATION[availability.status][0]
 
 
-def availability_tone(availability: FFmpegAvailability) -> FeedbackTone:
+def availability_tone(availability: FFmpegAvailability | YtDlpAvailability) -> FeedbackTone:
     return _STATUS_PRESENTATION[availability.status][1]
 
 

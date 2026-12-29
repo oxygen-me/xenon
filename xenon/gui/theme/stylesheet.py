@@ -508,12 +508,18 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         
         /* Background task list */
 
-        QTreeWidget#taskList,
-        QTreeWidget#recentTaskList {{
+        QTreeWidget#taskList {{
             background-color: {colors.BACKGROUND};
             alternate-background-color: {colors.SIDEBAR};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
+            outline: none;
+        }}
+
+        QTreeWidget#recentTaskList {{
+            background-color: {colors.SURFACE};
+            alternate-background-color: {colors.BACKGROUND};
+            border: none;
             outline: none;
         }}
 
@@ -546,61 +552,52 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             padding: {Spacing.MD}px;
         }}
         
-        /* Home page */
+        /* Shared workspace layout */
 
-        QWidget#metricCard {{
+        QWidget[workspacePanel="true"] {{
             background-color: {colors.SURFACE};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
         }}
 
-        QWidget#metricCard QLabel {{
+        QWidget#workspaceContent, QScrollArea#workspaceScrollArea {{
+            background-color: {colors.BACKGROUND};
+            border: none;
+        }}
+
+        QWidget#metricCard, QWidget#metricCard QLabel {{
             background-color: transparent;
             border: none;
         }}
 
-        QPushButton[homeAction="true"] {{
+        QPushButton[actionTile="true"] {{
             background-color: {colors.SURFACE};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
-            padding: {Spacing.LG}px;
-            text-align: left;
+            padding: 0;
         }}
 
-        QPushButton[homeAction="true"]:hover {{
+        QPushButton[actionTile="true"] QLabel {{
+            background-color: transparent;
+            border: none;
+        }}
+
+        QPushButton[actionTile="true"]:hover {{
             background-color: {colors.HOVER};
         }}
 
-        QPushButton[homeAction="true"]:pressed {{
+        QPushButton[actionTile="true"]:pressed {{
             background-color: {colors.PRESSED};
         }}
 
-        QPushButton[homeAction="true"]:focus {{
+        QPushButton[actionTile="true"]:focus {{
             border-color: {colors.FOCUS};
         }}
-        
-        /* External tool availability */
 
-        QWidget#ffmpegStatusPanel {{
-            background-color: {colors.SURFACE};
-            border: 1px solid {colors.BORDER};
-            border-radius: {Radius.PANEL}px;
-        }}      
-
-        QWidget#ffmpegStatusPanel QLabel {{
-            background-color: transparent;
-            border: none;
+        QPushButton[actionTile="true"]:disabled QLabel {{
+            color: {colors.TEXT_DISABLED};
         }}
 
-        QScrollArea#homeScrollArea {{
-            background-color: {colors.BACKGROUND};
-            border: none;
-        }}
-
-        QScrollArea#homeScrollArea > QWidget > QWidget {{
-            background-color: {colors.BACKGROUND};
-        }}
-        
         /* Conversion and download workspaces */
 
         QWidget#conversionSection,

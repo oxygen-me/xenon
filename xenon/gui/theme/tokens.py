@@ -112,6 +112,7 @@ class Dimensions:
     NAVIGATION_INDICATOR_WIDTH: Final = 3
     NAVIGATION_INDICATOR_HEIGHT: Final = 20
     CONTROL_HEIGHT: Final = 32
+    ACTION_TILE_HEIGHT: Final = 92
 
     ICON_SMALL: Final = 14
     ICON_MEDIUM: Final = 18

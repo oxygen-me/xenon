@@ -228,6 +228,9 @@ class Shell(QMainWindow):
             ffmpeg_availability_service=(
                 self._ffmpeg_availability_service
             ),
+            ytdlp_availability_service=self._ytdlp_availability_service,
+            torrent_available=self._torrent_service is not None,
+            settings_available=self._settings_service is not None,
         )
 
         self._home_page.page_requested.connect(

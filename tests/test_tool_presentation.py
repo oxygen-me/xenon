@@ -4,6 +4,7 @@ import pytest
 
 from xenon.application.dependencies.availability import (
     FFmpegAvailability,
+    YtDlpAvailability,
     ToolAvailabilityStatus,
 )
 from xenon.gui.presentation.dependency_status import (
@@ -20,13 +21,14 @@ from xenon.gui.presentation.feedback import FeedbackTone
     [
         (ToolAvailabilityStatus.UNCHECKED, "Not checked", FeedbackTone.NEUTRAL),
         (ToolAvailabilityStatus.CHECKING, "Checking", FeedbackTone.INFO),
-        (ToolAvailabilityStatus.AVAILABLE, "Available", FeedbackTone.SUCCESS),
-        (ToolAvailabilityStatus.UNAVAILABLE, "Unavailable", FeedbackTone.WARNING),
-        (ToolAvailabilityStatus.ERROR, "Error", FeedbackTone.ERROR),
+        (ToolAvailabilityStatus.AVAILABLE, "Ready", FeedbackTone.SUCCESS),
+        (ToolAvailabilityStatus.UNAVAILABLE, "Setup required", FeedbackTone.WARNING),
+        (ToolAvailabilityStatus.ERROR, "Check failed", FeedbackTone.ERROR),
     ],
 )
-def test_format_availability_status(status, label, tone):
-    availability = FFmpegAvailability(
+@pytest.mark.parametrize("snapshot_type", [FFmpegAvailability, YtDlpAvailability])
+def test_format_availability_status(status, label, tone, snapshot_type):
+    availability = snapshot_type(
         status=status
     )
 
