@@ -139,3 +139,93 @@ def test_staged_installation(
 
     if outcome != "success":
         assert not (root / tool).exists()
+
+
+def _windows_rename_error(code):
+    error = PermissionError('simulated Windows directory lock')
+    error.winerror = code
+    return error
+
+
+@pytest.mark.parametrize('code', [5, 32, 33])
+@pytest.mark.parametrize('replacement', [False, True])
+def test_final_move_retries_transient_lock(tmp_path, monkeypatch, code, replacement):
+    root = tmp_path / 'tools'
+    root.mkdir()
+    target = root / 'ffmpeg'
+    if replacement:
+        target.mkdir()
+        (target / 'old').write_bytes(b'old')
+    destination = root / '.pending-ffmpeg' if replacement else target
+    cancellation = Event()
+    detail = Mock()
+    context = TaskContext(cancellation, Mock(), detail)
+
+    def prepare(context, work, tool):
+        staged = work / 'staged'
+        staged.mkdir()
+        (staged / 'new').write_bytes(b'new')
+        return staged
+
+    original = Path.rename
+    attempts = []
+
+    def rename(path, destination):
+        attempts.append(path)
+        if len(attempts) < 3:
+            raise _windows_rename_error(code)
+        return original(path, destination)
+
+    monkeypatch.setattr(installer, '_prepare', prepare)
+    monkeypatch.setattr(installer, 'sleep', lambda _: None)
+    monkeypatch.setattr(Path, 'rename', rename)
+
+    operation = installer.stage_update if replacement else installer.install
+    assert operation(context, root, 'ffmpeg') == destination
+    assert len(attempts) == 3
+    assert (destination / 'new').read_bytes() == b'new'
+    if replacement:
+        assert (target / 'old').read_bytes() == b'old'
+    assert not list(root.glob('.install-*'))
+    detail.assert_any_call('Waiting for Windows to release the staged files...')
+
+
+@pytest.mark.parametrize('outcome', ['permanent', 'cancelled', 'other-error', 'occupied'])
+def test_final_move_does_not_override_or_retry_forever(tmp_path, monkeypatch, outcome):
+    source = tmp_path / 'staged'
+    source.mkdir()
+    destination = tmp_path / 'ffmpeg'
+    cancellation = Event()
+    context = TaskContext(cancellation, Mock())
+    attempts = []
+
+    def rename(path, target):
+        attempts.append(path)
+        if outcome == 'other-error':
+            raise OSError('unrelated filesystem error')
+        if outcome == 'cancelled':
+            cancellation.set()
+        if outcome == 'occupied':
+            target.mkdir()
+            (target / 'keep').write_bytes(b'keep')
+        raise _windows_rename_error(5)
+
+    monkeypatch.setattr(Path, 'rename', rename)
+    monkeypatch.setattr(installer, 'sleep', lambda _: None)
+    if outcome == 'permanent':
+        error, message, count = OperationError, 'Windows denied', 40
+    elif outcome == 'cancelled':
+        error, message, count = OperationCancelledError, 'cancelled', 1
+    elif outcome == 'occupied':
+        error, message, count = OperationError, 'already exists', 1
+    else:
+        error, message, count = OSError, 'unrelated filesystem error', 1
+
+    with pytest.raises(error, match=message):
+        installer._publish_staged(context, source, destination)
+    assert len(attempts) == count
+    assert source.is_dir()
+    if outcome == 'occupied':
+        assert (destination / 'keep').read_bytes() == b'keep'
+    else:
+        assert not destination.exists()

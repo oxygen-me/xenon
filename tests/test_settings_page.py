@@ -98,3 +98,61 @@ def test_update_uses_managed_replacement_task(context, tmp_path, monkeypatch, qt
     manager.submit.assert_called_once_with("Update / repair yt-dlp", stage_update, root, "yt-dlp")
     assert not update_button.isEnabled()
     page.dispose()
+
+
+@pytest.mark.parametrize('status,error,message', [
+    ('COMPLETED', None, 'Installation complete'),
+    ('CANCELLED', None, 'Installation cancelled'),
+    ('FAILED', 'Network error', 'Network error'),
+])
+def test_managed_install_progress_and_terminal_state(
+    context, tmp_path, monkeypatch, qtbot, status, error, message
+):
+    from PySide6.QtWidgets import QMessageBox
+    from xenon.core.event_types import TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged
+    from xenon.core.tasks import Task
+
+    _, service, _ = context
+    bus = EventBus()
+    manager = Mock()
+    task = Task('Install ffmpeg')
+    manager.submit.return_value = task
+    page = SettingsPage(
+        service, bus, Mock(availability=FFmpegAvailability()),
+        Mock(availability=YtDlpAvailability()), task_manager=manager,
+        tools_root=tmp_path / 'tools',
+    )
+    qtbot.addWidget(page)
+    monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Yes)
+    _, install_button, update_button = page._managed_controls['ffmpeg']
+    install_button.click()
+    assert not page._install_progress_bar.isHidden()
+    assert page._install_progress_bar.maximum() == 0
+    assert not install_button.isEnabled()
+
+    bus.publish(TaskDetailChanged('other', 'Unrelated'))
+    assert 'Unrelated' not in page._install_detail_label.text()
+    bus.publish(TaskProgressChanged('other', 99))
+    assert page._install_progress_bar.maximum() == 0
+    bus.publish(TaskDetailChanged(task.id, 'Downloading: 10 MiB'))
+    bus.publish(TaskProgressChanged(task.id, 25))
+    assert page._install_detail_label.text() == 'Downloading: 10 MiB'
+    assert page._install_progress_bar.value() == 25
+
+    if status == 'CANCELLED':
+        page._cancel_install_button.click()
+        manager.request_cancellation.assert_called_once_with(task.id)
+        assert not page._cancel_install_button.isEnabled()
+        bus.publish(TaskStateChanged(task.id, 'RUNNING', 'CANCELLING'))
+        bus.publish(TaskDetailChanged(task.id, 'Downloading again'))
+        assert 'Cancelling' in page._install_detail_label.text()
+
+    if status == 'COMPLETED':
+        (tmp_path / 'tools' / 'ffmpeg').mkdir(parents=True)
+    bus.publish(TaskFinished(task.id, status, error))
+    assert page._install_progress_bar.isHidden()
+    assert page._cancel_install_button.isHidden()
+    assert install_button.isEnabled() == (status != 'COMPLETED')
+    assert update_button.isEnabled() == (status == 'COMPLETED')
+    assert message in page._feedback.text()
+    page.dispose()

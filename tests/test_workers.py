@@ -10,6 +10,7 @@ from PySide6.QtCore import QEventLoop, QTimer, QThread
 from xenon.core.errors import FFprobeExecutionError
 from xenon.core.events import EventBus
 from xenon.core.event_types import (
+    TaskDetailChanged,
     TaskFinished,
     TaskProgressChanged,
     TaskWorkerReleased,
@@ -79,6 +80,29 @@ def test_worker_reports_progress(qt_app):
 
     assert wait_for_task(task, qt_app)
     assert [event.progress for event in progress_events] == [25, 75]
+
+
+def test_worker_reports_detail(qt_app):
+    event_bus = EventBus()
+    manager = TaskManager(event_bus)
+    details = []
+    threads = []
+
+    def receive(event):
+        details.append(event)
+        threads.append(QThread.currentThread())
+
+    event_bus.subscribe(TaskDetailChanged, receive)
+
+    def operation(context):
+        context.report_detail('Downloading')
+        context.report_detail('Verifying')
+
+    task = manager.submit('Detail test', operation)
+    assert wait_for_task(task, qt_app)
+    assert details == [TaskDetailChanged(task.id, 'Downloading'),
+                       TaskDetailChanged(task.id, 'Verifying')]
+    assert threads == [manager.thread(), manager.thread()]
 
 
 def test_worker_failure(qt_app):

@@ -5,11 +5,13 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFileDialog, QFrame, QMessageBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QScrollArea, QVBoxLayout, QWidget,
+    QProgressBar, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from xenon.core.errors import XenonError
-from xenon.core.event_types import TaskFinished
+from xenon.core.event_types import (
+    TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
+)
 from xenon.tools.installer import install, managed_status, stage_update
 from xenon.core.event_types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.core.settings import ApplicationSettings
@@ -57,6 +59,15 @@ class SettingsPage(QWidget):
                 layout.addLayout(row)
                 self._install_buttons.extend((button, update))
                 self._managed_controls[tool] = (status, button, update)
+        self._install_detail_label = self._label('')
+        self._install_progress_bar = QProgressBar()
+        self._install_progress_bar.setFormat('%p% overall')
+        self._cancel_install_button = QPushButton('cancel installation')
+        self._cancel_install_button.clicked.connect(self._cancel_install)
+        for widget in (self._install_detail_label, self._install_progress_bar,
+                       self._cancel_install_button):
+            widget.hide()
+            layout.addWidget(widget)
         if dependency_recovery:
             layout.addWidget(self._label('\n'.join(dependency_recovery)))
         self._recover_button = QPushButton('back up invalid settings and reset')
@@ -93,6 +104,9 @@ class SettingsPage(QWidget):
         outer.addWidget(scroll)
         self._subscriptions = (
             event_bus.subscribe(TaskFinished, self._install_finished),
+            event_bus.subscribe(TaskDetailChanged, self._install_detail_changed),
+            event_bus.subscribe(TaskProgressChanged, self._install_progress_changed),
+            event_bus.subscribe(TaskStateChanged, self._install_state_changed),
             event_bus.subscribe(FFmpegAvailabilityChanged, self._availability_changed),
             event_bus.subscribe(YtDlpAvailabilityChanged, self._availability_changed),
         )
@@ -140,18 +154,55 @@ class SettingsPage(QWidget):
         self._replacement = replacement
         self._install_id = task.id
         self._refresh_managed()
-        self._feedback.setText(action + ' in progress. See tasks for progress and cancellation.')
+        self._feedback.clear()
+        self._install_detail_label.setText(f'{action} {tool}: starting...')
+        self._install_progress_bar.setRange(0, 0)
+        self._cancel_install_button.setEnabled(True)
+        for widget in (self._install_detail_label, self._install_progress_bar,
+                       self._cancel_install_button):
+            widget.show()
+
+    def _matches_install(self, event):
+        return (not self._disposed and self._install_id is not None
+                and event.task_id == self._install_id)
+
+    def _install_detail_changed(self, event):
+        if self._matches_install(event) and self._cancel_install_button.isEnabled():
+            self._install_detail_label.setText(event.detail)
+
+    def _install_progress_changed(self, event):
+        if self._matches_install(event):
+            self._install_progress_bar.setRange(0, 100)
+            self._install_progress_bar.setValue(int(event.progress))
+
+    def _install_state_changed(self, event):
+        if self._matches_install(event) and event.current_status == 'CANCELLING':
+            self._cancel_install_button.setEnabled(False)
+            self._install_detail_label.setText('Cancelling installation...')
+
+    def _cancel_install(self):
+        if (self._disposed or self._install_id is None
+                or not self._cancel_install_button.isEnabled()):
+            return
+        self._cancel_install_button.setEnabled(False)
+        self._install_detail_label.setText('Cancelling installation...')
+        self._task_manager.request_cancellation(self._install_id)
 
     def _install_finished(self, event):
         if self._disposed or self._install_id is None or event.task_id != self._install_id:
             return
         self._install_id = None
+        for widget in (self._install_detail_label, self._install_progress_bar,
+                       self._cancel_install_button):
+            widget.hide()
         if event.status == 'COMPLETED':
             self._installed = True
             self._feedback.setText(
                 'Replacement verified and staged. Restart to activate it.'
                 if self._replacement else 'Installation complete. Restart to use it.'
             )
+        elif event.status == 'CANCELLED':
+            self._feedback.setText('Installation cancelled.')
         else:
             self._feedback.setText(event.error or event.status)
         self._refresh_managed()
