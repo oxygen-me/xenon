@@ -5,27 +5,26 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QSignalBlocker, Signal
 from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent
 from PySide6.QtWidgets import (
-    QAbstractItemView, QHeaderView, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTreeWidget,
-    QTreeWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QHeaderView, QHBoxLayout, QMessageBox, QProgressBar, QPushButton,
+    QSizePolicy, QTreeWidget, QTreeWidgetItem, QWidget,
 )
 
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
 from xenon.features.torrents.validation.request import validate_magnet_uri
 from xenon.gui.components.drop_overlay import DropOverlay
-from xenon.features.torrents.domain.models import TorrentStatus, TorrentTransfer, TorrentSourceType
+from xenon.features.torrents.domain.models import TorrentStatus, TorrentTransfer
 from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog, TorrentSelectionDialog
-from xenon.gui.theme.tokens import Spacing
+from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
+from xenon.gui.components.feedback import FeedbackLabel
+from xenon.gui.presentation.feedback import FeedbackTone
+from xenon.features.torrents.presentation.formatting import (
+    actions_for_status, format_bytes, requires_file_selection,
+    selected_progress_text, status_text,
+)
 
 
-def _format_bytes(value: int) -> str:
-    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
-        if value < 1024 or unit == "TiB":
-            return f"{value:.1f} {unit}" if unit != "B" else f"{value} B"
-        value /= 1024
-
-
-class TorrentPage(QWidget):
+class TorrentPage(WorkspacePage):
     """Present immutable snapshots supplied by the application."""
 
     registration_requested = Signal(object)
@@ -35,7 +34,7 @@ class TorrentPage(QWidget):
     TRANSFER_ID_ROLE = Qt.ItemDataRole.UserRole
 
     def __init__(self, parent: QWidget | None = None, *, inspect=None, allow_magnets=False) -> None:
-        super().__init__(parent)
+        super().__init__("Torrents", parent)
         self._disposed = False
         self._pending_ids: frozenset[str] = frozenset()
         self._dispatching = False
@@ -48,7 +47,7 @@ class TorrentPage(QWidget):
         self.setObjectName("torrentPage")
         self._build_ui()
         self._drop_overlay = DropOverlay(
-            self, title="drop torrent file",
+            self, title="Add torrent",
             description=("Drop a .torrent file or magnet link." if allow_magnets
                          else "Drop a .torrent file to configure its transfer."),
         )
@@ -56,21 +55,32 @@ class TorrentPage(QWidget):
         self.set_transfers(())
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(*([Spacing.XL] * 4))
-        layout.setSpacing(Spacing.MD)
-        heading = QLabel("torrents")
-        heading.setProperty("textRole", "title")
-        description = QLabel("Monitor torrent transfers and their progress. Drop a .torrent file to add a transfer.")
-        description.setProperty("textRole", "secondary")
-        description.setWordWrap(True)
-        self._summary = QLabel()
-        self._summary.setProperty("textRole", "secondary")
+        # Keep the transfer inventory as the main workspace; its own scrollbars
+        # handle large lists while the page can scroll at smaller window sizes.
+        self.body.removeWidget(self.title_label)
+        heading = QHBoxLayout()
+        heading.addWidget(self.title_label, 1)
+        self._add_button = QPushButton("Add torrent")
+        self._add_button.setProperty("primaryAction", True)
+        self._add_button.setEnabled(self._inspect is not None)
+        self._add_button.clicked.connect(lambda: self.open_import())
+        heading.addWidget(self._add_button)
+        self.body.insertLayout(0, heading)
+
+        inventory = WorkspaceSection("Transfers", framed=True)
+        inventory.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._summary = workspace_label("", "secondary")
+        inventory.header.addWidget(self._summary)
+        self._columns_button = QPushButton("Show details")
+        self._columns_button.setCheckable(True)
+        self._columns_button.toggled.connect(self._toggle_columns)
+        inventory.header.addWidget(self._columns_button)
         self._tree = QTreeWidget()
         self._tree.setObjectName("torrentList")
+        self._tree.setAccessibleName("Torrent transfers")
         self._tree.setHeaderLabels([
-            "name", "status", "progress", "size", "download", "upload",
-            "peers", "seeds",
+            "Name", "Status", "Progress", "Size", "Download", "Upload",
+            "Peers", "Seeds",
         ])
         self._tree.setRootIsDecorated(False)
         self._tree.setItemsExpandable(False)
@@ -78,49 +88,77 @@ class TorrentPage(QWidget):
         self._tree.setUniformRowHeights(True)
         self._tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._tree.setMinimumHeight(144)
         header = self._tree.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in enumerate((125, 85, 95, 100, 100, 60, 60), 1):
+        for column, width in enumerate((120, 76, 85, 90, 90, 60, 60), 1):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
             self._tree.setColumnWidth(column, width)
-        self._detail = QLabel()
-        self._error_label = QLabel()
-        for label in (self._detail, self._error_label):
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            label.hide()
-        self._detail.setProperty("textRole", "secondary")
-        self._error_label.setObjectName("taskErrorMessage")
+        self._toggle_columns(False)
         self._tree.itemSelectionChanged.connect(self._update_details)
-        for widget in (heading, description, self._summary):
-            layout.addWidget(widget)
-        self._add_button = QPushButton("add torrent")
-        self._add_button.setEnabled(self._inspect is not None)
-        self._add_button.clicked.connect(lambda: self.open_import())
-        layout.addWidget(self._add_button)
+        self._empty_state = workspace_label(
+            ("No transfers yet. Add a torrent using a .torrent file or magnet link."
+             if self._allow_magnets else "No transfers yet. Add or drop a .torrent file.")
+            if self._inspect is not None else "No transfers.",
+            "secondary",
+        )
+        self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        inventory.body.addWidget(self._empty_state, 1)
+        inventory.body.addWidget(self._tree, 1)
+        self.body.addWidget(inventory, 1)
+
+        self._selected_section = WorkspaceSection("Selected transfer", framed=True)
+        layout = self._selected_section.body
+        self._selected_name = workspace_label("", "subheading")
+        self._selected_name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._selected_name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self._selected_name)
+        self._detail = workspace_label("", "secondary")
+        self._detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self._detail)
+        self._progress_label = workspace_label("", "secondary")
+        self._progress_label.setWordWrap(True)
+        layout.addWidget(self._progress_label)
+        self._progress = QProgressBar()
+        self._progress.setAccessibleName("Selected transfer progress")
+        self._progress.setRange(0, 100)
+        self._progress.setTextVisible(False)
+        layout.addWidget(self._progress)
+
+        self._status_notice = FeedbackLabel()
+        self._status_notice.setWordWrap(True)
+        layout.addWidget(self._status_notice)
+        self._error_label = FeedbackLabel()
+        self._error_label.setWordWrap(True)
+        self._error_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self._error_label)
         toolbar = QHBoxLayout()
         self._action_buttons = {}
-        for action in ("start", "pause", "resume", "cancel", "remove"):
-            button = QPushButton(action)
+        for action, label in (("start", "Start"), ("pause", "Pause"), ("resume", "Resume"),
+                              ("cancel", "Cancel transfer"), ("remove", "Remove")):
+            button = QPushButton(label)
+            button.setProperty("primaryAction", action in ("start", "pause", "resume"))
             button.clicked.connect(lambda checked=False, action=action: self.request_action(action))
             self._action_buttons[action] = button
             toolbar.addWidget(button)
-        self._select_button = QPushButton("select files")
+        self._select_button = QPushButton("Choose files")
         self._select_button.clicked.connect(self.open_selection)
-        toolbar.addWidget(self._select_button)
+        toolbar.insertWidget(3, self._select_button)
         toolbar.addStretch()
         layout.addLayout(toolbar)
-        layout.addWidget(self._tree, 1)
-        layout.addWidget(self._detail)
-        layout.addWidget(self._error_label)
-        self._operation_error = QLabel()
-        self._operation_error.setTextFormat(Qt.TextFormat.PlainText)
+        self.body.addWidget(self._selected_section)
+        self._operation_error = FeedbackLabel()
         self._operation_error.setWordWrap(True)
-        self._operation_error.setObjectName("taskErrorMessage")
+        self._operation_error.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._operation_error.hide()
-        layout.addWidget(self._operation_error)
+        self.body.addWidget(self._operation_error)
+
+    def _toggle_columns(self, expanded: bool) -> None:
+        for column in (3, 6, 7):
+            self._tree.setColumnHidden(column, not expanded)
+        self._columns_button.setText("Hide details" if expanded else "Show details")
 
     def _can_import(self) -> bool:
         return (not self._disposed and not self._importing
@@ -226,7 +264,11 @@ class TorrentPage(QWidget):
             elif selected is not None:
                 self._tree.clearSelection()
                 self._tree.setCurrentItem(None)
-        self._summary.setText(f"{len(incoming)} transfers")
+        count = len(incoming)
+        self._summary.setText(f"{count} {'transfer' if count == 1 else 'transfers'}")
+        self._tree.setVisible(bool(count))
+        self._empty_state.setVisible(not count)
+        self._columns_button.setVisible(bool(count))
         self._update_details()
 
     def _upsert(self, transfer: TorrentTransfer) -> None:
@@ -237,17 +279,17 @@ class TorrentPage(QWidget):
             self._items[transfer.id] = item
             self._tree.addTopLevelItem(item)
         progress = transfer.progress
-        name = transfer.metadata.name if transfer.metadata else "magnet transfer"
+        name = transfer.metadata.name if transfer.metadata else "Magnet transfer"
         live = transfer.status in (
             TorrentStatus.DOWNLOADING, TorrentStatus.SEEDING,
             TorrentStatus.COMPLETED, TorrentStatus.CHECKING_FILES,
         )
         values = (
-            name, transfer.status.name.lower().replace("_", " "),
+            name, status_text(transfer),
             f"{progress.percentage:.1f}%" if transfer.metadata else "—",
-            _format_bytes(progress.total_bytes) if transfer.metadata else "—",
-            _format_bytes(progress.download_rate if live else 0) + "/s",
-            _format_bytes(progress.upload_rate if live else 0) + "/s",
+            format_bytes(progress.total_bytes) if transfer.metadata else "—",
+            format_bytes(progress.download_rate if live else 0) + "/s",
+            format_bytes(progress.upload_rate if live else 0) + "/s",
             str(progress.peer_count) if live else "—",
             str(progress.seed_count) if live else "—",
         )
@@ -257,10 +299,21 @@ class TorrentPage(QWidget):
 
     def _update_details(self) -> None:
         transfer = self.selected_transfer
-        self._detail.setText(str(transfer.request.destination) if transfer else "")
+        self._selected_section.setVisible(transfer is not None)
         self._detail.setVisible(transfer is not None)
+        self._detail.setText(f"Save to: {transfer.request.destination}" if transfer else "")
+        self._selected_name.setText(
+            transfer.metadata.name if transfer and transfer.metadata else "Magnet transfer" if transfer else ""
+        )
+        if transfer is not None:
+            self._progress_label.setText(f"{status_text(transfer)} · {selected_progress_text(transfer)}")
+            self._progress.setValue(int(transfer.progress.percentage))
+        else:
+            self._progress_label.clear()
+            self._progress.setValue(0)
+        self._progress.setVisible(transfer is not None and transfer.metadata is not None)
         error = (transfer.error or "") if transfer else ""
-        self._error_label.setText(error)
+        self._error_label.set_feedback(error, FeedbackTone.ERROR)
         self._error_label.setVisible(bool(error))
         self._update_actions()
 
@@ -271,30 +324,42 @@ class TorrentPage(QWidget):
 
     def set_operation_error(self, message: str) -> None:
         if not self._disposed:
-            self._operation_error.setText(message)
+            self._operation_error.set_feedback(message, FeedbackTone.ERROR)
             self._operation_error.setVisible(bool(message))
 
     def _can_request(self, action: str, transfer: TorrentTransfer | None) -> bool:
         if (self._disposed or self._dispatching or self._selecting or not self.isEnabled() or transfer is None
                 or transfer.id in self._pending_ids):
             return False
-        status = transfer.status
-        return {
-            "start": status is TorrentStatus.QUEUED and (
-                transfer.request.source.source_type is not TorrentSourceType.MAGNET
-                or transfer.request.selected_file_indices is not None),
-            "pause": status in (TorrentStatus.CHECKING_FILES, TorrentStatus.DOWNLOADING,
-                                TorrentStatus.COMPLETED, TorrentStatus.SEEDING),
-            "resume": status is TorrentStatus.PAUSED,
-            "cancel": status not in (TorrentStatus.CANCELLED, TorrentStatus.FAILED),
-            "remove": True,
-        }.get(action, False)
+        return action in actions_for_status(transfer.status) and not (
+            action == "start" and requires_file_selection(transfer)
+        )
 
     def _update_actions(self) -> None:
         transfer = self.selected_transfer
+        applicable = actions_for_status(transfer.status) if transfer else frozenset()
+        self._select_button.setVisible(
+            transfer is not None and transfer.status is TorrentStatus.QUEUED
+            and transfer.metadata is not None
+        )
         self._select_button.setEnabled(self._can_select(transfer))
         for action, button in self._action_buttons.items():
+            button.setVisible(action in applicable)
             button.setEnabled(self._can_request(action, transfer))
+        notice = ""
+        tone = FeedbackTone.INFO
+        if transfer is not None:
+            if transfer.id in self._pending_ids:
+                notice = "Applying transfer action…"
+            elif transfer.status is TorrentStatus.FETCHING_METADATA:
+                notice = "Waiting for file information. Once available, choose files before starting."
+            elif requires_file_selection(transfer):
+                notice = "Choose at least one file before starting the transfer."
+                tone = FeedbackTone.WARNING
+            elif transfer.status is TorrentStatus.SEEDING:
+                notice = "Sharing downloaded files with peers."
+        self._status_notice.set_feedback(notice, tone)
+        self._status_notice.setVisible(bool(notice))
 
     def _can_select(self, transfer):
         return (not self._disposed and not self._selecting and not self._dispatching
@@ -327,7 +392,7 @@ class TorrentPage(QWidget):
             return
         if action in ("cancel", "remove"):
             answer = QMessageBox.question(
-                self, f"{action} torrent",
+                self, f"{action.capitalize()} torrent",
                 f"{action.capitalize()} the selected transfer? Downloaded files will be kept.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,

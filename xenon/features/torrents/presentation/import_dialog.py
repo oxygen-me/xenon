@@ -3,10 +3,10 @@
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import Qt, QStandardPaths
+from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout,
+    QLineEdit, QPushButton, QVBoxLayout,
 )
 
 from xenon.shared.errors import XenonError, ValidationError
@@ -15,6 +15,10 @@ from xenon.features.torrents.domain.models import (
 )
 from xenon.features.torrents.validation.request import validate_torrent_request, validate_magnet_uri
 from xenon.features.torrents.validation.destination import resolve_torrent_destination
+from xenon.features.torrents.presentation.file_selection import TorrentFileSelection
+from xenon.gui.components.feedback import FeedbackLabel
+from xenon.gui.components.workspace_page import WorkspaceSection
+from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.gui.theme.tokens import Spacing
 
 
@@ -28,66 +32,95 @@ class TorrentImportDialog(QDialog):
         self._allow_magnets = allow_magnets
         self._metadata = None
         self.request = None
-        self.setWindowTitle("add torrent")
-        self.resize(640, 480)
+        self.setWindowTitle("Add torrent")
+        self.resize(680, 500)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(*([Spacing.LG] * 4))
         layout.setSpacing(Spacing.MD)
+        source_section = WorkspaceSection("Torrent source", framed=True)
         self._source = QLineEdit()
+        self._source.setAccessibleName("Torrent source")
         self._source.setPlaceholderText(".torrent file or magnet link" if allow_magnets else ".torrent file")
-        browse = QPushButton("browse")
+        browse = QPushButton("Choose file…")
         browse.clicked.connect(self._browse_source)
-        preview = QPushButton("inspect")
-        preview.clicked.connect(self.inspect_source)
+        self._preview_button = QPushButton("Preview files")
+        self._preview_button.clicked.connect(self.inspect_source)
         row = QHBoxLayout()
         row.addWidget(self._source, 1)
         row.addWidget(browse)
-        row.addWidget(preview)
-        layout.addLayout(row)
-        self._files = QTreeWidget()
-        self._files.setHeaderLabels(["file", "bytes"])
-        self._files.setRootIsDecorated(False)
-        layout.addWidget(self._files, 1)
-        self._size = QLabel("0 bytes selected")
-        layout.addWidget(self._size)
+        row.addWidget(self._preview_button)
+        source_section.body.addLayout(row)
+        self._source_hint = FeedbackLabel()
+        self._source_hint.setWordWrap(True)
+        source_section.body.addWidget(self._source_hint)
+        layout.addWidget(source_section)
+
+        self._selection = TorrentFileSelection(collapsible=True, parent=self)
+        self._files = self._selection.tree
+        self._size = self._selection.size_label
+        layout.addWidget(self._selection, 1)
+        self._selection.hide()
+
+        destination_section = WorkspaceSection("Save to folder", framed=True)
         self._destination = QLineEdit(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))
-        destination_browse = QPushButton("browse")
+        self._destination.setAccessibleName("Save to folder")
+        destination_browse = QPushButton("Choose folder…")
         destination_browse.clicked.connect(self._browse_destination)
         row = QHBoxLayout()
         row.addWidget(self._destination, 1)
         row.addWidget(destination_browse)
-        layout.addWidget(QLabel("destination"))
-        layout.addLayout(row)
-        self._feedback = QLabel()
-        self._feedback.setTextFormat(Qt.TextFormat.PlainText)
+        destination_section.body.addLayout(row)
+        layout.addWidget(destination_section)
+        layout.addStretch(0)
+        self._feedback = FeedbackLabel()
         self._feedback.setWordWrap(True)
+        self._feedback.hide()
         layout.addWidget(self._feedback)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("register")
+        self._confirm = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self._confirm.setText("Add torrent")
+        self._confirm.setProperty("primaryAction", True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self._source.textChanged.connect(self._clear_preview)
-        self._files.itemChanged.connect(self._update_size)
+        self._selection.changed.connect(self._update_confirm)
+        self._clear_preview()
         if initial_source is not None:
             self._source.setText(str(initial_source))
             self.inspect_source()
 
     def _browse_source(self):
-        path, _ = QFileDialog.getOpenFileName(self, "select torrent", "", "Torrent files (*.torrent)")
+        path, _ = QFileDialog.getOpenFileName(self, "Select torrent", "", "Torrent files (*.torrent)")
         if path:
             self._source.setText(path)
             self.inspect_source()
 
     def _browse_destination(self):
-        path = QFileDialog.getExistingDirectory(self, "select destination", self._destination.text())
+        path = QFileDialog.getExistingDirectory(self, "Select destination", self._destination.text())
         if path:
             self._destination.setText(path)
 
+    def _set_feedback(self, message: str, tone: FeedbackTone = FeedbackTone.NEUTRAL):
+        self._feedback.set_feedback(message, tone)
+        self._feedback.setVisible(bool(message))
+
     def _clear_preview(self):
         self._metadata = None
-        self._files.clear()
-        self._size.setText("0 bytes selected")
-        self._feedback.clear()
+        self._selection.set_files(None)
+        self._selection.hide()
+        self._set_feedback("")
+        magnet = self._source.text().strip().lower().startswith("magnet:")
+        self._preview_button.setVisible(not (magnet and self._allow_magnets))
+        if magnet and self._allow_magnets:
+            hint = "Add the torrent to find its files, then choose what to download before starting."
+        elif self._source.text().strip():
+            hint = "Preview files before adding the torrent."
+        else:
+            hint = ""
+        self._source_hint.set_feedback(hint)
+        self._source_hint.setVisible(bool(hint))
+        self._update_confirm()
 
     def _get_source(self):
         value = self._source.text().strip()
@@ -105,34 +138,29 @@ class TorrentImportDialog(QDialog):
             source = self._get_source()
             if source.source_type is TorrentSourceType.MAGNET:
                 validate_magnet_uri(source.value)
-                self._feedback.setText("Register to fetch metadata, then select files before starting.")
                 return
             self._metadata = self._inspect(source.value)
         except XenonError as error:
-            self._feedback.setText(str(error))
+            self._set_feedback(str(error), FeedbackTone.ERROR)
             return
-        for file in self._metadata.selectable_files:
-            item = QTreeWidgetItem([str(file.path), str(file.size)])
-            item.setData(0, Qt.ItemDataRole.UserRole, file.index)
-            item.setCheckState(0, Qt.CheckState.Checked)
-            self._files.addTopLevelItem(item)
-        self._update_size()
+        self._source_hint.hide()
+        self._selection.set_files(self._metadata)
+        self._selection.show()
+        self._update_confirm()
 
     def _selected_indices(self):
-        return tuple(item.data(0, Qt.ItemDataRole.UserRole)
-                     for i in range(self._files.topLevelItemCount())
-                     if (item := self._files.topLevelItem(i)).checkState(0) == Qt.CheckState.Checked)
+        return self._selection.indices
 
-    def _update_size(self):
-        indices = set(self._selected_indices())
-        size = sum(f.size for f in self._metadata.selectable_files if f.index in indices) if self._metadata else 0
-        self._size.setText(f"{size:,} bytes selected")
+    def _update_confirm(self):
+        magnet = (self._allow_magnets
+                  and self._source.text().strip().lower().startswith("magnet:"))
+        self._confirm.setEnabled(magnet or (self._metadata is not None and bool(self._selected_indices())))
 
     def accept(self):
         try:
             source = self._get_source()
             if source.source_type is TorrentSourceType.FILE and self._metadata is None:
-                raise ValidationError("Inspect the torrent before registering.")
+                raise ValidationError("Preview the torrent files before adding it.")
             if not self._destination.text().strip():
                 raise ValidationError("Select a destination.")
             request = TorrentRequest(source, Path(self._destination.text()),
@@ -141,7 +169,7 @@ class TorrentImportDialog(QDialog):
             destination = resolve_torrent_destination(request.destination)
             self.request = TorrentRequest(source, destination, request.selected_file_indices)
         except XenonError as error:
-            self._feedback.setText(str(error))
+            self._set_feedback(str(error), FeedbackTone.ERROR)
             return
         super().accept()
 
@@ -151,41 +179,31 @@ class TorrentSelectionDialog(QDialog):
 
     def __init__(self, transfer, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("select torrent files")
+        self.setWindowTitle("Choose torrent files")
         self.resize(640, 480)
         self.indices = None
         self._metadata = transfer.metadata
         layout = QVBoxLayout(self)
-        self._files = QTreeWidget()
-        self._files.setHeaderLabels(["file", "bytes"])
-        self._files.setRootIsDecorated(False)
-        layout.addWidget(self._files)
-        self._size = QLabel()
-        layout.addWidget(self._size)
-        selected = transfer.request.selected_file_indices
-        for file in self._metadata.selectable_files:
-            item = QTreeWidgetItem([str(file.path), str(file.size)])
-            item.setData(0, Qt.ItemDataRole.UserRole, file.index)
-            item.setCheckState(0, Qt.CheckState.Checked if selected is None or file.index in selected else Qt.CheckState.Unchecked)
-            self._files.addTopLevelItem(item)
+        layout.setContentsMargins(*([Spacing.LG] * 4))
+        self._selection = TorrentFileSelection(parent=self)
+        self._files = self._selection.tree
+        self._size = self._selection.size_label
+        layout.addWidget(self._selection, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self._confirm = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self._confirm.setText("confirm selection")
+        self._confirm.setText("Save selection")
+        self._confirm.setProperty("primaryAction", True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        self._files.itemChanged.connect(self._update_size)
-        self._update_size()
+        self._selection.changed.connect(self._update_confirm)
+        self._selection.set_files(self._metadata, transfer.request.selected_file_indices)
 
     def _selected_indices(self):
-        return tuple(item.data(0, Qt.ItemDataRole.UserRole)
-                     for i in range(self._files.topLevelItemCount())
-                     if (item := self._files.topLevelItem(i)).checkState(0) == Qt.CheckState.Checked)
+        return self._selection.indices
 
-    def _update_size(self):
-        indices = self._selected_indices()
-        self._size.setText(f"{sum(f.size for f in self._metadata.selectable_files if f.index in indices):,} bytes selected")
-        self._confirm.setEnabled(bool(indices))
+    def _update_confirm(self):
+        self._confirm.setEnabled(bool(self._selected_indices()))
 
     def accept(self):
         indices = self._selected_indices()

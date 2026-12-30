@@ -526,6 +526,7 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         
         /* Background task list */
 
+        QTreeWidget#torrentList,
         QTreeWidget#taskList {{
             background-color: {colors.BACKGROUND};
             alternate-background-color: {colors.SIDEBAR};
@@ -541,18 +542,21 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             outline: none;
         }}
 
+        QTreeWidget#torrentList::item,
         QTreeWidget#taskList::item,
         QTreeWidget#recentTaskList::item {{
             min-height: 32px;
             padding: 2px 8px;
         }}
 
+        QTreeWidget#torrentList::item:selected,
         QTreeWidget#taskList::item:selected,
         QTreeWidget#recentTaskList::item:selected {{
             background-color: {colors.SELECTED};
             color: {colors.TEXT_PRIMARY};
         }}
 
+        QTreeWidget#torrentList QHeaderView::section,
         QTreeWidget#taskList QHeaderView::section,
         QTreeWidget#recentTaskList QHeaderView::section {{
             background-color: {colors.SURFACE};

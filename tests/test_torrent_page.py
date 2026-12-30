@@ -42,14 +42,20 @@ def test_initial_state(page):
     assert page._tree.topLevelItemCount() == 0
     assert page.selected_transfer is None
     assert page._summary.text() == "0 transfers"
+    assert page._tree.isHidden()
+    assert not page._empty_state.isHidden()
+    assert page._selected_section.isHidden()
 
 
 def test_inventory(page, transfer):
     page.set_transfers((transfer,))
     item = page._items[transfer.id]
     assert item.text(0) == "example"
-    assert item.text(1) == "queued"
+    assert item.text(1) == "Ready to start"
     assert item.text(3) == "2.0 KiB"
+    assert not page._tree.isHidden()
+    assert page._empty_state.isHidden()
+    assert page._summary.text() == "1 transfer"
 
 
 def test_progress_preserves_row_and_selection(page, transfer):
@@ -65,6 +71,9 @@ def test_progress_preserves_row_and_selection(page, transfer):
     assert item.text(2) == "50.0%"
     assert item.text(4) == "1.0 KiB/s"
     assert item.text(6) == "3"
+    assert page._progress.value() == 50
+    assert "1.0 KiB of 2.0 KiB" in page._progress_label.text()
+    assert not page._selected_section.isHidden()
 
 
 def test_removal_clears_selection(page, transfer):
@@ -73,7 +82,9 @@ def test_removal_clears_selection(page, transfer):
     page.set_transfers(())
     assert page.selected_transfer is None
     assert page._detail.isHidden()
+    assert page._selected_section.isHidden()
     assert not page._items
+    assert not page._empty_state.isHidden()
 
 
 def test_error_is_plain_text(page, transfer):
@@ -116,7 +127,7 @@ def test_import_preview(qtbot, transfer):
     dialog._source.setText(str(transfer.request.source.value))
     dialog.inspect_source()
     assert dialog._selected_indices() == (0,)
-    assert dialog._size.text() == "2,048 bytes selected"
+    assert dialog._size.text() == "1 of 1 files selected · 2.0 KiB"
 
 
 def test_import_source_edit_invalidates_preview(qtbot, transfer):
@@ -157,6 +168,7 @@ def test_action_availability(page, transfer, status, enabled):
     page.set_transfers((replace(transfer, status=status),))
     page._tree.setCurrentItem(page._items[transfer.id])
     assert {a for a, b in page._action_buttons.items() if b.isEnabled()} == enabled
+    assert {a for a, b in page._action_buttons.items() if not b.isHidden()} == enabled
 
 
 def test_action_dispatch(page, transfer, qtbot):
@@ -176,6 +188,8 @@ def test_pending_action_blocks_dispatch(page, transfer):
     page.request_action("start")
     assert not calls
     assert not any(b.isEnabled() for b in page._action_buttons.values())
+    assert not page._action_buttons["start"].isHidden()
+    assert page._status_notice.text() == "Applying transfer action…"
     page.set_pending_actions(frozenset())
     assert page._action_buttons["start"].isEnabled()
 
@@ -276,6 +290,8 @@ def test_magnet_requires_selection(page, transfer):
     page._tree.setCurrentItem(page._items[magnet.id])
     assert page._select_button.isEnabled()
     assert not page._action_buttons["start"].isEnabled()
+    assert not page._action_buttons["start"].isHidden()
+    assert "Choose at least one file" in page._status_notice.text()
     page.set_transfers((replace(magnet, request=replace(request, selected_file_indices=(0,))),))
     assert page._action_buttons["start"].isEnabled()
 
@@ -284,7 +300,7 @@ def test_selection_dialog(qtbot, transfer):
     from xenon.features.torrents.presentation.import_dialog import TorrentSelectionDialog
     dialog = TorrentSelectionDialog(transfer)
     qtbot.addWidget(dialog)
-    assert dialog._size.text() == "2,048 bytes selected"
+    assert dialog._size.text() == "1 of 1 files selected · 2.0 KiB"
     item = dialog._files.topLevelItem(0)
     item.setCheckState(0, Qt.CheckState.Unchecked)
     assert not dialog._confirm.isEnabled()
@@ -300,6 +316,9 @@ def test_magnet_import_enabled(qtbot, transfer, tmp_path):
     dialog = TorrentImportDialog(lambda path: transfer.metadata, allow_magnets=True)
     qtbot.addWidget(dialog)
     dialog._source.setText("magnet:?xt=urn:btih:" + "b" * 40)
+    assert dialog._preview_button.isHidden()
+    assert dialog._selection.isHidden()
+    assert dialog._confirm.isEnabled()
     dialog._destination.setText(str(tmp_path))
     dialog.accept()
     assert dialog.request.source.source_type is TorrentSourceType.MAGNET
@@ -328,3 +347,74 @@ def test_magnet_text_drop(qtbot, monkeypatch, enabled):
     else:
         open_import.assert_not_called()
     widget.dispose()
+
+
+
+def test_inventory_details_disclosure_preserves_selection(page, transfer):
+    page.set_transfers((transfer,))
+    page._tree.setCurrentItem(page._items[transfer.id])
+    assert all(page._tree.isColumnHidden(col) for col in (3, 6, 7))
+    assert not page._tree.isColumnHidden(5)  # Upload rate remains visible.
+    page._columns_button.click()
+    assert all(not page._tree.isColumnHidden(col) for col in (3, 6, 7))
+    assert page.selected_transfer == transfer
+    assert page._columns_button.text() == "Hide details"
+    page._columns_button.click()
+    assert all(page._tree.isColumnHidden(col) for col in (3, 6, 7))
+    assert page.selected_transfer == transfer
+
+
+def test_import_file_selection_can_restore_all(qtbot, transfer):
+    from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog
+    metadata = replace(transfer.metadata, files=(
+        TorrentFile(0, Path("a.bin"), 1024),
+        TorrentFile(1, Path("b.bin"), 2048),
+        TorrentFile(2, Path("padding"), 1024, is_padding=True),
+    ))
+    dialog = TorrentImportDialog(lambda path: metadata)
+    qtbot.addWidget(dialog)
+    dialog._source.setText(str(transfer.request.source.value))
+    assert not dialog._confirm.isEnabled()
+    assert dialog._selection.isHidden()
+    dialog.inspect_source()
+    assert not dialog._selection.isHidden()
+    assert dialog._selection._details.isHidden()
+    assert dialog._selected_indices() == (0, 1)
+    assert dialog._size.text() == "2 of 2 files selected · 3.0 KiB"
+    assert dialog._confirm.isEnabled()
+    dialog._selection._toggle_button.click()
+    assert not dialog._selection._details.isHidden()
+    dialog._selection._clear_button.click()
+    assert not dialog._confirm.isEnabled()
+    assert not dialog._selection._warning.isHidden()
+    dialog._selection._toggle_button.click()
+    assert dialog._selection._details.isHidden()
+    assert not dialog._selection._warning.isHidden()
+    dialog._selection._toggle_button.click()
+    dialog._selection._all_button.click()
+    assert dialog._selected_indices() == (0, 1)
+    assert dialog._confirm.isEnabled()
+    assert dialog._selection._warning.isHidden()
+    dialog._source.setText("other.torrent")
+    assert dialog._selection.isHidden()
+    assert not dialog._confirm.isEnabled()
+    assert dialog._selected_indices() == ()
+
+
+def test_selection_dialog_restores_original_partial_selection(qtbot, transfer):
+    from xenon.features.torrents.presentation.import_dialog import TorrentSelectionDialog
+    transfer = replace(
+        transfer,
+        metadata=replace(transfer.metadata, files=(
+            TorrentFile(0, Path("a.bin"), 1024),
+            TorrentFile(3, Path("b.bin"), 2048),
+        )),
+        request=replace(transfer.request, selected_file_indices=(3,)),
+    )
+    dialog = TorrentSelectionDialog(transfer)
+    qtbot.addWidget(dialog)
+    assert dialog._selected_indices() == (3,)
+    assert dialog._size.text() == "1 of 2 files selected · 2.0 KiB"
+    dialog._selection._all_button.click()
+    dialog.accept()
+    assert dialog.indices == (0, 3)
