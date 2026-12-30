@@ -22,12 +22,16 @@ from packaging.version import InvalidVersion, Version
 from xenon.shared.errors import OperationError
 from xenon.infrastructure.network.https import open_https
 from xenon.metadata import (
-    APPLICATION_ID, APPLICATION_NAME, RELEASE_ASSET_PREFIX, REPOSITORY_URL,
+    APPLICATION_ID, APPLICATION_NAME,
     UPDATE_RELEASE_PUBLIC_KEY, UPDATE_SIGNER_SHA256, VERSION,
 )
 
+from xenon.features.updates.application.release_identity import (
+    RELEASE_API_URLS, asset_repository, asset_url, installer_names,
+)
 
-API_URL = "https://api.github.com/repos/oxygen-me/xenon-122/releases/latest"
+
+API_URL, LEGACY_API_URL = RELEASE_API_URLS
 MAX_METADATA = 2 * 1024 * 1024
 MAX_INSTALLER = 1024 * 1024 * 1024
 MAX_RELEASE_MANIFEST = 64 * 1024
@@ -70,14 +74,6 @@ def _stable_version(tag):
     if any(part > 65535 for part in version.release):
         raise OperationError("Release version exceeds Windows file-version limits.")
     return version
-
-
-def _asset_name(version):
-    return f"{RELEASE_ASSET_PREFIX}-{version}-win-x64-setup.exe"
-
-
-def _asset_url(tag, name):
-    return f"{REPOSITORY_URL}/releases/download/{tag}/{name}"
 
 
 def _allowed_url(url, hosts):
@@ -126,21 +122,25 @@ def parse_release(payload, installed=VERSION):
         raise OperationError("Invalid installed application version.") from error
     if version <= current:
         return None
-    name = _asset_name(str(version))
+    names = installer_names(version)
     assets = payload.get("assets")
     if not isinstance(assets, list):
         raise OperationError("Release asset list is missing.")
-    matches = [asset for asset in assets if isinstance(asset, dict) and asset.get("name") == name]
+    matches = [
+        asset for asset in assets
+        if isinstance(asset, dict) and asset.get("name") in names
+    ]
     if len(matches) != 1:
         raise OperationError("The release must contain exactly one matching Windows installer.")
     asset = matches[0]
+    name = asset["name"]
     digest = asset.get("digest")
     size = asset.get("size")
     url = asset.get("browser_download_url")
     if (not isinstance(digest, str) or not digest.startswith("sha256:")
             or not SHA256.fullmatch(digest[7:])
             or type(size) is not int or not 0 < size <= MAX_INSTALLER
-            or url != _asset_url(tag, name)
+            or asset_repository(tag, name, url) is None
             or asset.get("state") != "uploaded"):
         raise OperationError("Release installer metadata is incomplete or invalid.")
     return Release(str(version), name, url, size, digest[7:])
@@ -173,17 +173,18 @@ def _verify_release_manifest(release):
             or record.get("architecture") != "win-x64" or record.get("version") != release.version
             or record.get("tag") != tag or record.get("distribution") != "authenticated"
             or record.get("release_public_key") != UPDATE_RELEASE_PUBLIC_KEY
-            or release.url != _asset_url(tag, release.name)
+            or release.name not in installer_names(_stable_version(release.version))
+            or asset_repository(tag, release.name, release.url) is None
             or not isinstance(record.get("asset"), dict)
             or type(record["asset"].get("size")) is not int
             or record["asset"] != expected_asset):
         raise OperationError("Signed release manifest does not match the installer metadata.")
 
 
-def _read_release_asset(context, tag, name, limit):
+def _read_release_asset(context, repository, tag, name, limit):
     context.raise_if_cancelled()
     try:
-        with _open(_asset_url(tag, name), ASSET_HOSTS, accept="application/octet-stream") as response:
+        with _open(asset_url(repository, tag, name), ASSET_HOSTS, accept="application/octet-stream") as response:
             data = response.read(limit + 1)
     except HTTPError as error:
         raise OperationError(f"Unable to obtain signed release asset {name} (HTTP {error.code}).") from error
@@ -194,23 +195,39 @@ def _read_release_asset(context, tag, name, limit):
 
 
 def _authenticated_release(context, release):
-    if release.url != _asset_url("v" + release.version, release.name):
-        raise OperationError("Authenticated releases require a v-prefixed stable tag.")
     tag = "v" + release.version
+    repository = asset_repository(tag, release.name, release.url)
+    if repository is None:
+        raise OperationError("Authenticated releases require a trusted repository and v-prefixed stable tag.")
+    _validate_release(release)
     release = replace(
         release,
-        manifest=_read_release_asset(context, tag, MANIFEST_NAME, MAX_RELEASE_MANIFEST),
-        signature=_read_release_asset(context, tag, SIGNATURE_NAME, SIGNATURE_SIZE),
+        manifest=_read_release_asset(context, repository, tag, MANIFEST_NAME, MAX_RELEASE_MANIFEST),
+        signature=_read_release_asset(context, repository, tag, SIGNATURE_NAME, SIGNATURE_SIZE),
     )
     _verify_release_manifest(release)
     return release
 
 
-def check_for_update(context):
+def _read_latest_release(context):
+    # Before the rename the preferred repository does not exist. Fall back
+    # only for a 404, never for bad metadata, a failed signature or TLS errors.
     context.raise_if_cancelled()
     try:
         with _open(API_URL, {"api.github.com"}, accept="application/vnd.github+json") as response:
-            raw = response.read(MAX_METADATA + 1)
+            return response.read(MAX_METADATA + 1)
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        error.close()
+    context.raise_if_cancelled()
+    with _open(LEGACY_API_URL, {"api.github.com"}, accept="application/vnd.github+json") as response:
+        return response.read(MAX_METADATA + 1)
+
+
+def check_for_update(context):
+    try:
+        raw = _read_latest_release(context)
         if len(raw) > MAX_METADATA:
             raise OperationError("Release metadata exceeds the size limit.")
         context.raise_if_cancelled()
@@ -251,9 +268,9 @@ def _validate_release(release):
         raise OperationError("Invalid release.")
     version = _stable_version(release.version)
     if (str(version) != release.version or version <= Version(VERSION)
-            or release.name != _asset_name(release.version)
-            or release.url not in (_asset_url(release.version, release.name),
-                                   _asset_url("v" + release.version, release.name))
+            or release.name not in installer_names(version)
+            or all(asset_repository(tag, release.name, release.url) is None
+                   for tag in (release.version, "v" + release.version))
             or type(release.size) is not int or not 0 < release.size <= MAX_INSTALLER
             or not isinstance(release.digest, str) or not SHA256.fullmatch(release.digest)):
         raise OperationError("Invalid or outdated release installer.")
