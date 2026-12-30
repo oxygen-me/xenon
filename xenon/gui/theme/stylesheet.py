@@ -66,6 +66,19 @@ def create_palette(theme: Theme = Theme.DARK) -> QPalette:
     return palette
 
 
+def _scrollbar_thumb_brush(color: str, *, vertical: bool) -> str:
+    """Paint the inner thumb without shrinking the slider hit rectangle."""
+    fraction = Dimensions.SCROLLBAR_THUMB_WIDTH / Dimensions.SCROLLBAR_WIDTH
+    x2, y2 = (1, 0) if vertical else (0, 1)
+    # A sharp transition to transparent leaves the outermost pixels clear
+    # of native edge resizing while preserving the Qt slider geometry.
+    return (
+        f"qlineargradient(x1:0, y1:0, x2:{x2}, y2:{y2}, "
+        f"stop:0 {color}, stop:{fraction - 0.001:g} {color}, "
+        f"stop:{fraction:g} transparent, stop:1 transparent)"
+    )
+
+
 def create_stylesheet(theme: Theme = Theme.DARK) -> str:
     colors = colors_for(theme)
     controls = Path(__file__).resolve().parents[2] / "assets" / "icons" / "controls"
@@ -326,19 +339,23 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         QScrollBar::handle:vertical {{
-            background: {colors.SELECTED};
-            border-radius: 4px;
+            background: {_scrollbar_thumb_brush(colors.SELECTED, vertical=True)};
+            border-radius: 3px;
             min-height: 24px;
         }}
 
         QScrollBar::handle:horizontal {{
-            background: {colors.SELECTED};
-            border-radius: 4px;
+            background: {_scrollbar_thumb_brush(colors.SELECTED, vertical=False)};
+            border-radius: 3px;
             min-width: 24px;
         }}
 
-        QScrollBar::handle:hover {{
-            background: {colors.PRESSED};
+        QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{
+            background: {_scrollbar_thumb_brush(colors.PRESSED, vertical=True)};
+        }}
+
+        QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed {{
+            background: {_scrollbar_thumb_brush(colors.PRESSED, vertical=False)};
         }}
 
         QScrollBar::add-line,
@@ -373,8 +390,9 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         QLabel#windowTitle {{
-            color: {colors.TEXT_PRIMARY};
-            font-size: {Typography.SUBHEADING}px;
+            color: {colors.ACCENT};
+            font-family: "{Typography.FAMILY}";
+            font-size: {Typography.HEADING}px;
             font-weight: 600;
         }}
 

@@ -2,10 +2,11 @@
 
 import pytest
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPalette, QPixmap
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QFont, QPalette, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QLabel, QPushButton, QStyle, QStyleOptionComboBox, QWidget,
+    QComboBox, QLabel, QPushButton, QScrollBar, QStyle, QStyleOptionComboBox,
+    QStyleOptionSlider, QWidget,
 )
 
 from xenon.gui.components.workspace_page import ActionTile
@@ -15,7 +16,7 @@ from xenon.gui.shell.navigation_item import NavigationItem
 from xenon.gui.theme.stylesheet import (
     THEME_PROPERTY, apply_styles, create_palette, create_stylesheet,
 )
-from xenon.gui.theme.tokens import Dimensions, colors_for
+from xenon.gui.theme.tokens import Dimensions, Typography, colors_for
 from xenon.shared.appearance import Theme
 
 from tests._paths import REPOSITORY_ROOT
@@ -153,3 +154,63 @@ def test_live_theme_preserves_custom_control_heights(styled_app, qtbot):
         assert navigation.maximumHeight() == Dimensions.NAVIGATION_ITEM_HEIGHT
         assert tile.minimumHeight() >= Dimensions.ACTION_TILE_HEIGHT
         assert tile.sizeHint().height() >= Dimensions.ACTION_TILE_HEIGHT
+
+
+@pytest.mark.parametrize("theme", list(Theme))
+@pytest.mark.parametrize("orientation", [Qt.Orientation.Vertical, Qt.Orientation.Horizontal])
+def test_thin_scrollbar_retains_full_handle_hit_area(styled_app, qtbot, theme, orientation):
+    apply_styles(styled_app, theme)
+    bar = QScrollBar(orientation)
+    bar.setRange(0, 100)
+    bar.setPageStep(20)
+    bar.setValue(40)
+    qtbot.addWidget(bar)
+    vertical = orientation == Qt.Orientation.Vertical
+    extent = Dimensions.SCROLLBAR_WIDTH
+    bar.resize(extent if vertical else 180, 180 if vertical else extent)
+    bar.ensurePolished()
+
+    option = QStyleOptionSlider()
+    bar.initStyleOption(option)
+    style = bar.style()
+    slider = style.subControlRect(
+        QStyle.ComplexControl.CC_ScrollBar, option,
+        QStyle.SubControl.SC_ScrollBarSlider, bar,
+    )
+    assert slider.isValid()
+    assert (slider.width() if vertical else slider.height()) == extent
+    # Both the painted and transparent portions belong to the same slider.
+    if vertical:
+        painted = QPoint(slider.left() + 2, slider.center().y())
+        transparent = QPoint(slider.right() - 1, slider.center().y())
+    else:
+        painted = QPoint(slider.center().x(), slider.top() + 2)
+        transparent = QPoint(slider.center().x(), slider.bottom() - 1)
+    for point in (painted, transparent):
+        assert style.hitTestComplexControl(
+            QStyle.ComplexControl.CC_ScrollBar, option, point, bar,
+        ) == QStyle.SubControl.SC_ScrollBarSlider
+
+    pixmap = bar.grab()
+    image = pixmap.toImage()
+    ratio = pixmap.devicePixelRatio()
+
+    def pixel(point):
+        return image.pixelColor(int((point.x() + 0.5) * ratio),
+                                int((point.y() + 0.5) * ratio))
+
+    assert pixel(painted) == QColor(colors_for(theme).SELECTED)
+    assert pixel(transparent) != QColor(colors_for(theme).SELECTED)
+
+
+@pytest.mark.parametrize("theme", list(Theme))
+def test_lettermark_uses_semibold_accent(styled_app, qtbot, theme):
+    apply_styles(styled_app, theme)
+    label = QLabel("Xe")
+    label.setObjectName("windowTitle")
+    qtbot.addWidget(label)
+    label.ensurePolished()
+    assert label.font().family() == Typography.FAMILY
+    assert label.font().pixelSize() == Typography.HEADING
+    assert label.font().weight() == QFont.Weight.DemiBold
+    assert label.palette().color(label.foregroundRole()) == QColor(colors_for(theme).ACCENT)

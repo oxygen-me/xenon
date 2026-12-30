@@ -19,13 +19,13 @@ def sidebar(qt_app):
     widget.deleteLater()
 
 
-def test_initially_expanded(sidebar):
-    assert not sidebar.collapsed
-
-    assert (
-        sidebar.width()
-        == Dimensions.SIDEBAR_EXPANDED
-    )
+def test_initially_collapsed(sidebar):
+    assert sidebar.collapsed
+    assert sidebar.width() == Dimensions.SIDEBAR_COLLAPSED
+    assert sidebar._toggle_button.toolTip() == "Expand sidebar"
+    assert all(item._text_label.isHidden() for item in sidebar._items.values())
+    assert all(item.height() == Dimensions.NAVIGATION_ITEM_HEIGHT
+               for item in sidebar._items.values())
 
 
 def test_initially_no_selected_page(sidebar):
@@ -40,6 +40,7 @@ def test_initially_unavailable_pages(sidebar):
 
 
 def test_collapse(sidebar):
+    sidebar.set_collapsed(False)
     sidebar.set_collapsed(True)
 
     assert sidebar.collapsed
@@ -51,7 +52,6 @@ def test_collapse(sidebar):
 
 
 def test_expand(sidebar):
-    sidebar.set_collapsed(True)
     sidebar.set_collapsed(False)
 
     assert not sidebar.collapsed
@@ -65,11 +65,11 @@ def test_expand(sidebar):
 def test_toggle_collapsed(sidebar):
     sidebar.toggle_collapsed()
 
-    assert sidebar.collapsed
+    assert not sidebar.collapsed
 
     sidebar.toggle_collapsed()
 
-    assert not sidebar.collapsed
+    assert sidebar.collapsed
 
 
 def test_collapsed_changed_signal(sidebar):
@@ -79,10 +79,10 @@ def test_collapsed_changed_signal(sidebar):
         received.append
     )
 
-    sidebar.set_collapsed(True)
     sidebar.set_collapsed(False)
+    sidebar.set_collapsed(True)
 
-    assert received == [True, False]
+    assert received == [False, True]
 
 
 def test_repeated_collapse_does_not_emit(sidebar):
@@ -149,6 +149,7 @@ def test_disabled_page_cannot_be_requested(sidebar):
 
 
 def test_collapse_preserves_selection(sidebar):
+    sidebar.set_collapsed(False)
     sidebar.set_page_available(PageId.HOME, True)
     sidebar.set_current_page(PageId.HOME)
 
@@ -158,6 +159,7 @@ def test_collapse_preserves_selection(sidebar):
 
 
 def test_collapsed_labels_are_hidden(sidebar):
+    sidebar.set_collapsed(False)
     sidebar.set_collapsed(True)
 
     assert all(
@@ -167,7 +169,6 @@ def test_collapsed_labels_are_hidden(sidebar):
 
 
 def test_expanded_labels_are_visible(sidebar):
-    sidebar.set_collapsed(True)
     sidebar.set_collapsed(False)
 
     assert all(
@@ -176,6 +177,7 @@ def test_expanded_labels_are_visible(sidebar):
     )
 
 def test_selected_indicator_tracks_selection_and_availability(sidebar):
+    sidebar.set_collapsed(False)
     for page_id in (PageId.HOME, PageId.DOWNLOAD):
         sidebar.set_page_available(page_id, True)
     home = sidebar._items[PageId.HOME]
@@ -201,13 +203,14 @@ def test_display_labels_and_accessible_names_are_independent_of_ids(sidebar):
     assert downloads.page_id.value == "download"
     assert downloads._text_label.text() == "Downloads"
     assert downloads.accessibleName() == "Downloads"
-    assert sidebar._toggle_button.toolTip() == "Collapse sidebar"
-
-    sidebar.set_collapsed(True)
-    assert downloads.toolTip() == "Downloads"
     assert sidebar._toggle_button.toolTip() == "Expand sidebar"
+    assert downloads.toolTip() == "Downloads"
+
     sidebar.set_collapsed(False)
     assert downloads.toolTip() == ""
+    assert sidebar._toggle_button.toolTip() == "Collapse sidebar"
+    sidebar.set_collapsed(True)
+    assert downloads.toolTip() == "Downloads"
 
 
 def test_toggle_button_is_keyboard_accessible(sidebar):

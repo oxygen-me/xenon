@@ -26,7 +26,7 @@ class Sidebar(QWidget):
     ) -> None:
         super().__init__(parent)
 
-        self._collapsed = False
+        self._collapsed = True
 
         self._items: dict[PageId, NavigationItem] = {}
 

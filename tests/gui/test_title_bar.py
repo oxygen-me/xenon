@@ -44,10 +44,11 @@ def test_title_bar_height(bar):
     assert widget.height() == Dimensions.TITLE_BAR_HEIGHT
 
 
-def test_application_title(bar):
+def test_application_lettermark_retains_accessible_title(bar):
     widget, _ = bar
 
-    assert widget._title.text() == APPLICATION_NAME
+    assert widget._title.text() == "Xe"
+    assert widget._title.accessibleName() == APPLICATION_NAME
 
 
 def test_title_mouse_transparency(bar):

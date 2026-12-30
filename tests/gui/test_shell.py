@@ -151,6 +151,12 @@ def test_client_layout_stays_flush_through_window_state_changes(
     assert shell._root_layout.getContentsMargins() == (0, 0, 0, 0)
 
 
+def test_window_title_remains_xenon(shell_context):
+    shell, *_ = shell_context
+    assert shell.windowTitle() == "Xenon"
+    assert shell._sidebar.collapsed
+
+
 def test_conversion_page_registered(shell_context):
     shell, *_ = shell_context
 

@@ -36,8 +36,9 @@ class TitleBar(QWidget):
         self._update_window_state()
 
     def _build_ui(self) -> None:
-        self._title = QLabel(APPLICATION_NAME)
+        self._title = QLabel("Xe")
         self._title.setObjectName("windowTitle")
+        self._title.setAccessibleName(APPLICATION_NAME)
 
         self._title.setAttribute(
             Qt.WidgetAttribute.WA_TransparentForMouseEvents

@@ -119,6 +119,7 @@ class Dimensions:
     ICON_LARGE: Final = 24
 
     SCROLLBAR_WIDTH: Final = 10
+    SCROLLBAR_THUMB_WIDTH: Final = 6
     WINDOW_RESIZE_HIT_WIDTH: Final = 4
 
     WINDOW_CONTROL_WIDTH: Final = 46
