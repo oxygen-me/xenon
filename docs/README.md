@@ -13,6 +13,12 @@ scripts in [packaging/windows](../packaging/windows/README.md).
 
 ## Versions
 
+### 1.1 — in development
+
+- [Scope](versions/1.1/scope.md) — Library release boundaries and acceptance.
+- [Library design](versions/1.1/library-design.md) — indexing, views, filters,
+  interaction, preferences, icons and preview architecture.
+
 ### 1.0 — released
 
 - [Architecture and release gates](versions/1.0/architecture.md) — architectural
