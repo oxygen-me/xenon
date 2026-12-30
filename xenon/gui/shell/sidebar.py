@@ -81,7 +81,7 @@ class Sidebar(QWidget):
             )
         )
 
-        self._toggle_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._toggle_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._toggle_button.clicked.connect(
             self.toggle_collapsed
         )

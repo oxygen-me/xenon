@@ -207,4 +207,4 @@ def test_error_feedback_resets_on_clear(status_bar):
 
 def test_tasks_button_is_keyboard_accessible(status_bar):
     widget, _ = status_bar
-    assert widget._tasks_button.focusPolicy() == Qt.FocusPolicy.StrongFocus
+    assert widget._tasks_button.focusPolicy() == Qt.FocusPolicy.TabFocus

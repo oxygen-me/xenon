@@ -98,7 +98,7 @@ def test_window_control_properties(
     assert button.accessibleName() == name
 
     assert button.focusPolicy() == (
-        Qt.FocusPolicy.StrongFocus
+        Qt.FocusPolicy.TabFocus
     )
 
 

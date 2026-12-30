@@ -102,7 +102,7 @@ class TitleBar(QWidget):
             Dimensions.TITLE_BAR_HEIGHT,
         )
 
-        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
         icon_size = Dimensions.WINDOW_CONTROL_ICON
 

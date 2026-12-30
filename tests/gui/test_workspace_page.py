@@ -26,7 +26,7 @@ def test_action_tile(qt_app):
     try:
         assert button.accessibleName() == button.title_label.text() == "Convert media"
         assert button.accessibleDescription() == button.description_label.text() == "Change a file format."
-        assert button.focusPolicy() == Qt.FocusPolicy.StrongFocus
+        assert button.focusPolicy() == Qt.FocusPolicy.TabFocus
         assert button.title_label.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         assert button.description_label.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         button.click()

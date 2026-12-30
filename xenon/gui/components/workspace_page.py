@@ -80,7 +80,7 @@ class ActionTile(QPushButton):
         self.setProperty("actionTile", True)
         self.setAccessibleName(title)
         self.setAccessibleDescription(description)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.setMinimumHeight(Dimensions.ACTION_TILE_HEIGHT)
 

@@ -5,8 +5,8 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QFont, QPalette, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QLabel, QPushButton, QScrollBar, QStyle, QStyleOptionComboBox,
-    QStyleOptionSlider, QWidget,
+    QComboBox, QLabel, QLineEdit, QPushButton, QScrollBar, QStyle,
+    QStyleOptionComboBox, QStyleOptionSlider, QToolButton, QVBoxLayout, QWidget,
 )
 
 from xenon.gui.components.workspace_page import ActionTile
@@ -108,11 +108,48 @@ def test_combo_box_uses_themed_chevron_and_native_interaction(styled_app, qtbot,
     assert arrow.isValid() and combo.rect().contains(arrow)
     qtbot.mousePress(combo, Qt.MouseButton.LeftButton, pos=arrow.center())
     assert combo.view().isVisible()
+    assert not combo.style().styleHint(QStyle.StyleHint.SH_ComboBox_Popup, option, combo)
+    # The themed list fills the popup, with no surrounding Fusion menu frame.
+    view = combo.view()
+    assert view.mapTo(view.window(), QPoint()) == QPoint()
+    assert view.size() == view.window().size()
     qtbot.mouseRelease(combo, Qt.MouseButton.LeftButton, pos=arrow.center())
     combo.hidePopup()
     combo.setCurrentIndex(0)
     qtbot.keyClick(combo, Qt.Key.Key_Down)
     assert combo.currentIndex() == 1
+
+
+@pytest.mark.parametrize("theme", list(Theme))
+def test_buttons_accept_tab_focus_without_taking_mouse_focus(styled_app, qtbot, theme):
+    apply_styles(styled_app, theme)
+    window = QWidget()
+    qtbot.addWidget(window)
+    layout = QVBoxLayout(window)
+    entry = QLineEdit()
+    push = QPushButton("Action")
+    tool = QToolButton()
+    tool.setText("Tool")
+    navigation = NavigationItem(PageId.HOME)
+    for widget in (entry, push, tool, navigation):
+        layout.addWidget(widget)
+        widget.ensurePolished()
+
+    window.show()
+    window.activateWindow()
+    entry.setFocus()
+    qtbot.waitUntil(entry.hasFocus)
+    assert entry.focusPolicy() == Qt.FocusPolicy.StrongFocus
+
+    for button in (push, tool, navigation):
+        assert button.focusPolicy() == Qt.FocusPolicy.TabFocus
+        qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+        assert entry.hasFocus()
+        assert not button.hasFocus()
+
+    for button in (push, tool, navigation):
+        qtbot.keyClick(window.focusWidget(), Qt.Key.Key_Tab)
+        assert button.hasFocus()
 
 
 @pytest.mark.parametrize("theme", list(Theme))

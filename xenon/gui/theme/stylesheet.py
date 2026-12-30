@@ -136,6 +136,7 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         /* Buttons */
 
         QPushButton, QToolButton {{
+            qproperty-focusPolicy: TabFocus;
             background-color: {colors.CONTROL};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.CONTROL}px;
@@ -209,6 +210,8 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
 
         QComboBox {{
             padding-right: 30px;
+            /* Use a list popup instead of Fusion's extra menu frame. */
+            combobox-popup: 0;
         }}
 
         QComboBox:enabled:hover {{
@@ -240,6 +243,7 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         QComboBox QAbstractItemView {{
             background-color: {colors.SURFACE};
             border: 1px solid {colors.BORDER};
+            border-radius: {Radius.CONTROL}px;
             selection-background-color: {colors.SELECTED};
             selection-color: {colors.TEXT_PRIMARY};
             outline: none;

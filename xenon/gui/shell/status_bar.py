@@ -76,7 +76,7 @@ class StatusBar(QWidget):
             )
         )
 
-        self._tasks_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._tasks_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._tasks_button.clicked.connect(
             self.tasks_requested.emit
         )

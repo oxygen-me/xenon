@@ -34,7 +34,7 @@ class NavigationItem(QPushButton):
         self.setProperty("navigationItem", True)
         self.setAccessibleName(page_label(page_id))
         self.setCheckable(True)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
         self.setFixedHeight(
             Dimensions.NAVIGATION_ITEM_HEIGHT

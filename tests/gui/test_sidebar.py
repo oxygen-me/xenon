@@ -214,4 +214,4 @@ def test_display_labels_and_accessible_names_are_independent_of_ids(sidebar):
 
 
 def test_toggle_button_is_keyboard_accessible(sidebar):
-    assert sidebar._toggle_button.focusPolicy() == Qt.FocusPolicy.StrongFocus
+    assert sidebar._toggle_button.focusPolicy() == Qt.FocusPolicy.TabFocus
