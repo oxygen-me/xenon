@@ -13,7 +13,7 @@ MIGRATED_RELEASE_ASSET_PREFIX = "xenon"
 RELEASE_ASSET_PREFIX = LEGACY_RELEASE_ASSET_PREFIX
 LAUNCH_SERVER_NAMESPACE = "xenon-122-launch"
 ORGANIZATION_NAME = "oxygen-me"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 RELEASE_CHANNEL = ""
 
 # 1.1.1 is published under the legacy name; the updater prefers the future
