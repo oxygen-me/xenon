@@ -1,8 +1,11 @@
 # Windows installer build
 
 Build on x64 Windows using the project's Python 3.13 virtual environment.
-The initial public alpha is distributed unsigned for manual installation.
-The signed application-update workflow remains available for a future release.
+The existing stable release line uses Ed25519-authenticated release manifests.
+For the 1.0 bridge, retain the embedded public key and existing installer and
+asset names; follow [authenticated unsigned releases](#authenticated-unsigned-releases-recommended-for-this-project).
+The 0.1.0 manual-only and optional Authenticode workflows below are separate
+distribution modes, not the 1.0 release path.
 
 ## Build and test the standalone application
 
@@ -20,7 +23,7 @@ dist/windows/<version>/bundle/xenon-122/xenon-122.exe
 ```
 
 Close any running Xenon instance, launch the EXE directly from the bundle and
-verify startup, SVG icons, Qt, libtorrent, media workflows, settings, and clean
+verify startup, SVG icons, both themes, Qt, libtorrent, media workflows, settings, restart and clean
 shutdown. Keep the entire bundle directory together; the EXE alone is not
 standalone. On a clean Windows account, test the in-app dependency installation
 buttons separately.
@@ -130,8 +133,8 @@ optional for manual releases; in-app installer execution requires release authen
 The Settings workspace checks the public GitHub repository's latest published
 stable release. Set `xenon/metadata.py` VERSION to the new version, build and
 test a fresh bundle and installer, and create a matching stable release tag
-(e.g. `v0.1.1`). Upload the exact
-`xenon-122-0.1.1-win-x64-setup.exe` asset. The API must report its SHA-256
+(e.g. `v1.0.0`). Upload the exact
+`xenon-122-1.0.0-win-x64-setup.exe` asset with its signed manifest and signature. The API must report its SHA-256
 digest and size. The application compares versions, so older releases and
 prereleases are not installed.
 
@@ -147,7 +150,10 @@ Use an encrypted Ed25519 key to authenticate a release without purchasing a
 Windows code-signing certificate. This authenticates the installer bytes to
 Xenon, not to Windows or SmartScreen. UAC and any OS warnings still apply.
 
-One-time setup, in the development environment:
+**For 1.0, reuse the existing private key matching the public key in metadata.**
+Do not run the one-time key generation step below for an already trusted release line.
+
+One-time setup for a new trusted release line, in the development environment:
 
 ```powershell
 python -m pip install -e ".[dev,release]"
@@ -206,7 +212,7 @@ production update delivery. Verify a rejected signature, cancelled update,
 successful version upgrade, normal privileges after relaunch, and preservation
 of settings, library, torrent state, and managed dependencies.
 
-## Finalize an unsigned manual release
+## Finalize an unsigned manual release (historical 0.1.0 workflow)
 
 For manual-only distribution, leave both `UPDATE_SIGNER_SHA256 = ""` and
 `UPDATE_RELEASE_PUBLIC_KEY = ""` in
@@ -255,7 +261,7 @@ a different installer under an already released version. A later trusted
 updater requires recipients to manually install a client with a trusted
 publisher identity configured.
 
-## Finalize a signed release (future workflow)
+## Finalize an Authenticode-signed release (alternative workflow)
 
 The bundle manifest records the publisher certificate pin in effect when
 the bundle was built. Changing the pin requires a new bundle. The development

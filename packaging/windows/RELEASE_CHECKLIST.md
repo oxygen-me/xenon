@@ -3,6 +3,12 @@
 Complete on Windows x64 with Python 3.13 and the actual release artifacts.
 A successful unit test run or build alone is not a release sign-off.
 
+For the 1.0 bridge, complete the common checks and the Ed25519-authenticated
+release path. Keep the existing application ID, data directory, executable
+and installer names, association registrations and embedded public key.
+Increment the version only for the intended 1.0 build; the 0.1.0 manual-only
+and optional Authenticode sections are not prerequisites for this bridge.
+
 ## Build and distribution
 
 - [ ] Full pytest suite passes; record version and test result.
@@ -17,6 +23,13 @@ A successful unit test run or build alone is not a release sign-off.
       dependencies that require source availability. Preserve notices.
 - [ ] Use a fresh build output; confirm the version in the UI and installer.
 - [ ] Smoke-test the standalone bundle before compiling the installer.
+- [ ] Exercise saved restart-bound paths, the restart confirmation, and the
+      packaged application's relaunch; verify the new process owns the same
+      data directory and that staged managed tool replacements activate.
+- [ ] Verify an installation upgrade from the published 0.1.2 build without
+      uninstalling it first. Check saved settings, indexed library, torrent
+      state, managed tools, shortcuts and associations. Confirm no duplicate
+      installation or data directory is created.
 - [ ] If moving from the older per-user development installer, uninstall it
       without deleting the user's data. Install the new all-user build.
 - [ ] On a separate standard Windows account, confirm the application is
@@ -71,15 +84,16 @@ A successful unit test run or build alone is not a release sign-off.
 
 ## Authenticated unsigned release (Ed25519 manifest)
 
-- [ ] Set the public key before building; keep the encrypted private key and
-      passphrase outside Git. Leave the Authenticode pin empty.
+- [ ] Preserve the embedded public key for 1.0; keep the matching encrypted
+      private key and passphrase outside Git. Leave the Authenticode pin empty.
 - [ ] Review cryptography and bundled transitive dependencies and their
       actual wheel/native library notices and source requirements.
 - [ ] Run build_windows.py finalize-keyed-release with the private key.
       Verify the exact installer, release-manifest.json and release-manifest.sig
       match the signed release. Attach all three to the stable v-prefixed tag.
-- [ ] Manually install the first trusted client (v0.1.0 cannot authenticate
-      this new format). Test a later release with the same embedded public key.
+- [ ] Verify the real 0.1.2 trusted client accepts and installs the authenticated
+      1.0 bridge using the same embedded public key. A legacy v0.1.0 client
+      needs the documented manual transition to a trusted client.
 - [ ] Test missing/modified manifest, invalid signature, wrong key, altered
       installer, downgrade, interrupted download, cancelled UAC and failed
       install. No untrusted or corrupt installer should execute.

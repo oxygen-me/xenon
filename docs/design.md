@@ -1,5 +1,10 @@
 # xenon-122 design document
 
+> Historical planning document. It describes the initial vision, not the
+> current product or dependency requirements. The active architecture is
+> [Xenon 1.0](architecture-1.0.md); see [dependencies](dependencies.md) and
+> the [README](../README.md) for current development information.
+
 ### 1. project overview
 
 **xenon-122** is a windows-only desktop media utility built with python. it combines a graphical interface and command-line interface around a shared backend.

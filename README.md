@@ -12,7 +12,7 @@ Xenon brings media inspection, conversion, downloading, torrent management and a
 - **Torrents:** import user-provided torrent files and magnet links, choose files, and manage transfers.
 - **Library:** scan, index, search and filter local media.
 - **Tasks:** monitor activity, progress, errors and cancellation.
-- **Settings:** configure paths, install or update managed FFmpeg/FFprobe and yt-dlp, and check for authenticated application updates.
+- **Settings:** switch between Light and Dark, configure paths, install or update managed FFmpeg/FFprobe and yt-dlp, and check for authenticated application updates. Restart-required changes have an explicit restart action.
 
 ## Installation
 
@@ -35,7 +35,29 @@ python -m xenon
 
 The application is GUI-first; a complete CLI has not been implemented. See [Windows packaging](packaging/windows/README.md) for build and release instructions.
 
-The 1.0 restructuring is tracked on the development branch. See [architecture](docs/architecture-1.0.md) and [module migration inventory](docs/module-migration-1.0.md) on that branch. The published 0.1.x line remains alpha software.
+## Project structure and tests
+
+- `xenon/features/`: feature-owned domain, execution/application, persistence and presentation code.
+- `xenon/shared/`: shared models, events, task contracts and validation.
+- `xenon/infrastructure/`: native media, process, networking, dependency and task adapters.
+- `xenon/application/`: composition, lifecycle, dependency orchestration and cross-feature services.
+- `xenon/gui/`: shell, dashboard, reusable components, platform integration and theme.
+- `tests/`: regression tests grouped by feature and shared responsibility, including architecture and release tests.
+
+Run the whole suite from the repository root on Windows with `python -m pytest`. To focus on a feature or architectural boundaries:
+
+```powershell
+python -m pytest tests/features/conversion
+python -m pytest tests/architecture
+```
+
+For pure-Python boundary checks without importing Qt or running native integrations:
+
+```powershell
+python -m unittest discover -s tests -t . -p "test_*boundaries.py"
+```
+
+See [architecture](docs/architecture-1.0.md), [dependency overview](docs/dependencies.md), and the historical [module migration inventory](docs/module-migration-1.0.md). The 1.0 update bridge retains the existing Windows installation/data identifiers and signed-manifest protocol; review the [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
 
 ## License
 
