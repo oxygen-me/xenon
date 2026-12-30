@@ -69,6 +69,8 @@ def test_recover_invalid_settings(qtbot, tmp_path, monkeypatch):
     page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()))
     qtbot.addWidget(page)
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    assert not page._save_button.isEnabled()
+    assert not page._recover_button.isHidden()
     page._recover_button.click()
     assert service.startup_error is None
     assert service.active == service.saved == ApplicationSettings()
@@ -77,6 +79,7 @@ def test_recover_invalid_settings(qtbot, tmp_path, monkeypatch):
     backup, = tmp_path.glob("*.bak")
     assert backup.read_bytes() == b"broken"
     assert page._recover_button.isHidden()
+    assert page._save_button.isEnabled()
     page.dispose()
 
 
@@ -93,7 +96,9 @@ def test_update_uses_managed_replacement_task(context, tmp_path, monkeypatch, qt
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
     _, install_button, update_button = page._managed_controls["yt-dlp"]
     assert not install_button.isEnabled()
+    assert install_button.isHidden()
     assert update_button.isEnabled()
+    assert not update_button.isHidden()
     update_button.click()
     manager.submit.assert_called_once_with("Update / repair yt-dlp", stage_update, root, "yt-dlp")
     assert not update_button.isEnabled()
@@ -154,7 +159,9 @@ def test_managed_install_progress_and_terminal_state(
     assert page._cancel_install_button.isHidden()
     assert install_button.isEnabled() == (status != 'COMPLETED')
     assert update_button.isEnabled() == (status == 'COMPLETED')
-    assert message in page._feedback.text()
+    assert message in page._install_feedback.text()
+    assert not page._install_feedback.isHidden()
+    assert page._install_target.text() == "FFmpeg / FFprobe"
     page.dispose()
 
 
@@ -208,4 +215,81 @@ def test_theme_switch_failed_write_restores_selection(context, qtbot):
     assert not page._theme_feedback.isHidden()
     assert 'Unable to save appearance' in page._theme_feedback.text()
     assert changed == []
+    page.dispose()
+
+
+
+def test_path_disclosure_preserves_draft_and_distinguishes_saved(context):
+    page, service, store = context
+    assert page._path_editor.isHidden()
+    assert page._notice.isHidden()
+    assert page._draft_notice.isHidden()
+    assert "Automatic discovery" in page._path_summary.text()
+    page._paths_toggle.click()
+    assert not page._path_editor.isHidden()
+    page._ffmpeg_path.setText(r"C:\Tools")
+    assert not page._draft_notice.isHidden()
+    page._paths_toggle.click()
+    assert page._path_editor.isHidden()
+    assert not page._draft_notice.isHidden()
+    store.save.assert_not_called()
+    page._paths_toggle.click()
+    page._save_button.click()
+    assert page._draft_notice.isHidden()
+    assert "Restart required" in page._notice.text()
+    assert "Running configuration" in page._active.text()
+    assert "Saved for next restart" in page._active.text()
+    assert str(service.saved.ffmpeg_directory) in page._active.text()
+    assert "Custom path" in page._path_summary.text()
+    page._defaults_button.click()
+    assert not page._draft_notice.isHidden()
+    assert service.saved.ffmpeg_directory is not None
+    page._revert_button.click()
+    assert page._draft_notice.isHidden()
+
+
+def test_tools_status_and_recheck(context, qtbot, tmp_path):
+    from xenon.application.dependencies.availability import ToolAvailabilityStatus
+    from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpInstallation
+
+    _, service, _ = context
+    ffmpeg = Mock(availability=FFmpegAvailability(ToolAvailabilityStatus.CHECKING))
+    installation = YtDlpInstallation(tmp_path / "yt-dlp.exe", "2026.12.01", "path")
+    ytdlp = Mock(availability=YtDlpAvailability(ToolAvailabilityStatus.AVAILABLE, installation))
+    page = SettingsPage(service, EventBus(), ffmpeg, ytdlp)
+    qtbot.addWidget(page)
+    assert page._ffmpeg_status.text() == "Checking"
+    assert page._ytdlp_status.text() == "Ready"
+    assert page._ytdlp_status.property("textRole") == "success"
+    details = page._tool_rows["yt-dlp"][2]
+    assert "System PATH" in details.text()
+    assert str(installation.executable_path) in details.text()
+    page._check_tools_button.click()
+    ffmpeg.refresh.assert_not_called()
+    ytdlp.refresh.assert_called_once()
+    ytdlp.availability = YtDlpAvailability(ToolAvailabilityStatus.CHECKING)
+    page._availability_changed()
+    assert not page._check_tools_button.isEnabled()
+    page.dispose()
+
+
+def test_pending_replacement_has_no_install_action(context, qtbot, tmp_path, monkeypatch):
+    from xenon.features.settings.presentation import page as ui
+    _, service, _ = context
+
+    def managed_status(root, tool):
+        return (True, True, "installed; replacement pending") if tool == "yt-dlp" else (False, False, "not installed")
+
+    monkeypatch.setattr(ui, "managed_status", managed_status)
+    page = SettingsPage(
+        service, EventBus(), Mock(availability=FFmpegAvailability()),
+        Mock(availability=YtDlpAvailability()), task_manager=Mock(), tools_root=tmp_path,
+    )
+    qtbot.addWidget(page)
+    label, install_button, update_button = page._managed_controls["yt-dlp"]
+    assert "replacement pending" in label.text()
+    assert label.property("textRole") == "warning"
+    assert install_button.isHidden() and update_button.isHidden()
+    assert not install_button.isEnabled() and not update_button.isEnabled()
+    assert "Restart required" in page._notice.text()
     page.dispose()

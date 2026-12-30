@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from PySide6.QtWidgets import QMessageBox
 
-from xenon.shared.events.types import TaskFinished
+from xenon.shared.events.types import TaskFinished, TaskProgressChanged, TaskStateChanged
 from xenon.features.updates.presentation import panel as ui
 from xenon.features.updates.application.service import Release, StagedUpdate
 
@@ -19,11 +19,15 @@ def make_panel(qtbot, tmp_path):
 
 
 def test_check_result_without_signing(qtbot, tmp_path):
-    with patch.object(ui, "install_supported", return_value=False):
+    with patch.object(ui, "install_supported", return_value=False), patch.object(ui, "signing_configured", return_value=False):
         panel, tasks, install, _ = make_panel(qtbot, tmp_path)
         panel._start_check()
         tasks.submit.assert_called_once_with("Check for Xenon updates", ui.check_for_update)
         assert not panel._check.isEnabled()
+        assert not panel._progress.isHidden()
+        assert panel._progress.maximum() == 0
+        panel._progress_changed(TaskProgressChanged("other", 50))
+        assert panel._progress.maximum() == 0
         tasks.get.return_value.result = Release("99.1.2", "setup.exe", "url", 1, "a" * 64)
         panel._finished(TaskFinished("other", "COMPLETED"))
         assert not panel._check.isEnabled()
@@ -32,6 +36,11 @@ def test_check_result_without_signing(qtbot, tmp_path):
         assert panel._check.isEnabled()
         assert not panel._download.isEnabled()
         assert not panel._install.isEnabled()
+        assert panel._download.isHidden()
+        assert panel._install.isHidden()
+        assert panel._progress.isHidden()
+        assert "Installed version:" in panel._installed_version.text()
+        assert "authentication" in panel._capability_notice.text()
         install.assert_not_called()
         panel.dispose()
 
@@ -44,6 +53,8 @@ def test_signed_update_requires_confirmation(qtbot, tmp_path):
         tasks.get.return_value.result = release
         panel._finished(TaskFinished("check-id", "COMPLETED"))
         assert panel._download.isEnabled()
+        assert not panel._download.isHidden()
+        assert panel._install.isHidden()
         tasks.submit.return_value.id = "download-id"
         panel._start_download()
         tasks.submit.assert_called_with("Download Xenon update", ui.download_update, tmp_path, release)
@@ -51,6 +62,10 @@ def test_signed_update_requires_confirmation(qtbot, tmp_path):
         tasks.get.return_value.result = staged
         panel._finished(TaskFinished("download-id", "COMPLETED"))
         assert panel._install.isEnabled()
+        assert not panel._install.isHidden()
+        assert panel._check.isHidden()
+        assert panel._download.isHidden()
+        assert panel._progress.isHidden()
         with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
             panel._install_update()
         install.assert_not_called()
@@ -68,7 +83,43 @@ def test_failed_check_and_disposal(qtbot, tmp_path):
     assert panel._check.isEnabled()
     assert not panel._download.isEnabled()
     panel.dispose()
-    events.subscribe.return_value.cancel.assert_called_once()
+    assert events.subscribe.call_count == len(panel._subscriptions) == 3
+    assert events.subscribe.return_value.cancel.call_count == 3
     panel._start_check()
     tasks.submit.assert_called_once()
     install.assert_not_called()
+
+
+
+def test_update_download_progress_and_cancellation(qtbot, tmp_path):
+    with patch.object(ui, "install_supported", return_value=True):
+        panel, tasks, install, _ = make_panel(qtbot, tmp_path)
+        release = Release("99.1.2", "setup.exe", "url", 2048, "a" * 64)
+        panel._start_check()
+        tasks.get.return_value.result = release
+        panel._finished(TaskFinished("check-id", "COMPLETED"))
+        tasks.submit.return_value.id = "download-id"
+        panel._start_download()
+        panel._progress_changed(TaskProgressChanged("download-id", 45))
+        assert panel._progress.value() == 45
+        panel._state_changed(TaskStateChanged("download-id", "RUNNING", "CANCELLING"))
+        assert "Cancelling update download" in panel._status.text()
+        panel._finished(TaskFinished("download-id", "CANCELLED"))
+        assert panel._status.text() == "Update download cancelled."
+        assert panel._progress.isHidden()
+        assert panel._download.isEnabled()
+        assert panel._install.isHidden()
+        install.assert_not_called()
+        panel.dispose()
+
+
+def test_install_rechecks_support_after_confirmation(qtbot, tmp_path):
+    panel, _, install, _ = make_panel(qtbot, tmp_path)
+    release = Release("99.1.2", "setup.exe", "url", 2048, "a" * 64)
+    panel._staged = StagedUpdate(release, tmp_path / "setup.exe")
+    with patch.object(ui, "install_supported", side_effect=[True, False]), patch.object(
+        QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes
+    ):
+        panel._install_update()
+    install.assert_not_called()
+    panel.dispose()
