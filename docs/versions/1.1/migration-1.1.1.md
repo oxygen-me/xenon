@@ -51,6 +51,9 @@ that validation. Include this caveat in the migration release notes.
 
 ## 1.1.2 — follow-up migration (planned)
 
+Review the application icon independently of the established lettermark and
+wordmark. Keep both wordmarks unchanged unless a small adjustment is needed.
+
 Switch public repository URLs, release filenames and remaining user-visible
 legacy naming. Define and test the executable, install location, shortcuts,
 file associations and per-user data migration before changing their
