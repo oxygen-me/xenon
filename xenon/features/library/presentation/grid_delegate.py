@@ -1,4 +1,4 @@
-"""Fixed-size virtualized Library tiles; no preview decoding or child widgets."""
+"""Responsive virtualized Library tiles; no preview decoding or child widgets."""
 
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen
@@ -11,12 +11,9 @@ from xenon.gui.theme.stylesheet import current_colors
 from xenon.gui.theme.tokens import Radius
 
 
-GRID_SIZE = QSize(164, 140)
-
-
 class LibraryGridDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
-        return QSize(GRID_SIZE)
+        return QSize(self.parent().gridSize())
 
     def paint(self, painter, option, index):
         entry = index.data(ENTRY_ROLE)
@@ -35,6 +32,10 @@ class LibraryGridDelegate(QStyledItemDelegate):
             painter.setPen(QPen(QColor(background if selected else colors.BORDER)))
             painter.setBrush(QColor(background))
             painter.drawRoundedRect(rect.adjusted(0, 0, -1, -1), Radius.PANEL, Radius.PANEL)
+            if self.parent().keyboard_focus and option.state & state.State_HasFocus:
+                painter.setPen(QPen(QColor(colors.FOCUS), 1))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRoundedRect(rect.adjusted(1, 1, -2, -2), Radius.PANEL, Radius.PANEL)
             icon_rect = QRect(rect.center().x() - GRID_ICON_SIZE // 2,
                               rect.top() + 12, GRID_ICON_SIZE, GRID_ICON_SIZE)
             icon = index.data(GRID_ICON_ROLE)

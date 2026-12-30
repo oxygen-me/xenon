@@ -7,13 +7,13 @@ from PySide6.QtCore import Qt, QSize, QTimer, QSignalBlocker, Signal, QItemSelec
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLineEdit,
     QComboBox, QCheckBox, QListView, QTableView, QStackedWidget, QButtonGroup, QAbstractItemView,
-    QFileDialog, QMessageBox, QHeaderView, QSizePolicy, QProgressBar, QApplication, QMenu,
+    QFileDialog, QMessageBox, QHeaderView, QSizePolicy, QProgressBar, QApplication, QMenu, QDialog,
 )
 
 from xenon.shared.errors import ConfigurationError, XenonError, ValidationError
 from xenon.features.library.application.scanning import inspect_path
 from xenon.shared.events.types import TaskFinished, TaskProgressChanged
-from xenon.features.library.domain.models import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort, library_path_key
+from xenon.features.library.domain.models import LibraryQuery, LibraryFilters, LibraryMediaType, LibraryAvailability, LibrarySort, library_path_key
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.theme.tokens import Spacing, Dimensions
 from xenon.gui.theme.events import THEME_CHANGED
@@ -25,7 +25,9 @@ from xenon.features.library.domain.preferences import (
     DetailColumn, LibraryPreferences, LibraryView,
 )
 from xenon.features.library.presentation.model import HEADERS, LibraryResultModel, SORT_COLUMNS, TECHNICAL_COLUMNS
-from xenon.features.library.presentation.grid_delegate import GRID_SIZE, LibraryGridDelegate
+from xenon.features.library.presentation.grid_delegate import LibraryGridDelegate
+from xenon.features.library.presentation.grid_view import LibraryGridView
+from xenon.features.library.presentation.filter_dialog import LibraryFilterDialog
 from xenon.features.library.presentation.list_delegate import LibraryListDelegate
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
 from xenon.gui.components.feedback import FeedbackLabel
@@ -44,6 +46,8 @@ class LibraryPage(WorkspacePage):
         self._disposed = False
         self._updating_selection = False
         self._applying_columns = False
+        self._extra_filters = LibraryFilters()
+        self._query_error = False
         self._preferences_store = preferences_store
         self._preferences = LibraryPreferences()
         preference_error = ""
@@ -165,6 +169,9 @@ class LibraryPage(WorkspacePage):
         self._descending = QCheckBox("Descending")
         advanced.addWidget(self._descending)
         advanced.addStretch()
+        self._more_filters_button = QPushButton("More filters…")
+        self._more_filters_button.clicked.connect(self._edit_filters)
+        advanced.addWidget(self._more_filters_button)
         inventory.body.addWidget(self._advanced_filters)
         self._advanced_filters.hide()
 
@@ -201,7 +208,7 @@ class LibraryPage(WorkspacePage):
         self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._list.setItemDelegate(LibraryListDelegate(self._list))
 
-        self._grid = QListView()
+        self._grid = LibraryGridView()
         self._grid.setObjectName("libraryGrid")
         self._grid.setAccessibleName("Library files, grid view")
         self._grid.setViewMode(QListView.ViewMode.IconMode)
@@ -209,7 +216,6 @@ class LibraryPage(WorkspacePage):
         self._grid.setWrapping(True)
         self._grid.setMovement(QListView.Movement.Static)
         self._grid.setResizeMode(QListView.ResizeMode.Adjust)
-        self._grid.setGridSize(GRID_SIZE)
         self._grid.setUniformItemSizes(True)
         self._grid.setMouseTracking(True)
         self._grid.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
@@ -463,15 +469,34 @@ class LibraryPage(WorkspacePage):
         return LibraryQuery(
             self._search.text(), self._media_type.currentData(),
             self._availability.currentData(), self._sort.currentData(),
-            self._descending.isChecked(),
+            self._descending.isChecked(), self._extra_filters,
         )
+
+    def _edit_filters(self):
+        if self._disposed:
+            return
+        dialog = LibraryFilterDialog(self._extra_filters, self)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self._apply_extra_filters(dialog.filters)
+        finally:
+            dialog.deleteLater()
+
+    def _apply_extra_filters(self, filters):
+        if self._disposed or filters == self._extra_filters:
+            return
+        self._extra_filters = filters
+        self._filter_changed()
 
     def _update_filter_controls(self):
         query = self._query()
         advanced = (
             query.availability is not LibraryAvailability.ALL
             or query.sort is not LibrarySort.NAME or query.descending
+            or query.filters.active_count > 0
         )
+        count = query.filters.active_count
+        self._more_filters_button.setText(f"More filters ({count})…" if count else "More filters…")
         self._filters_button.setText("Filter and sort (active)" if advanced else "Filter and sort")
         self._reset_filters_button.setEnabled(not self._disposed and query != LibraryQuery())
 
@@ -501,6 +526,7 @@ class LibraryPage(WorkspacePage):
             self._availability.setCurrentIndex(self._availability.findData(LibraryAvailability.ALL))
             self._sort.setCurrentIndex(self._sort.findData(LibrarySort.NAME))
             self._descending.setChecked(False)
+        self._extra_filters = LibraryFilters()
         self._update_filter_controls()
         self._schedule_preferences()
         self.reload()
@@ -674,6 +700,7 @@ class LibraryPage(WorkspacePage):
         menu.deleteLater()
 
     def _set_feedback(self, message, tone=FeedbackTone.NEUTRAL, *, tooltip=""):
+        self._query_error = False
         self._feedback.set_feedback(message, tone)
         self._feedback.setToolTip(tooltip)
         self._feedback.setVisible(bool(message))
@@ -706,7 +733,18 @@ class LibraryPage(WorkspacePage):
             stats = self._service.statistics()
         except XenonError as error:
             self.set_operation_error(str(error))
+            self._query_error = True
+            self._replace_results(())
+            self._summary.hide()
+            self._views.hide()
+            self._columns_button.hide()
+            self._empty_state.setText("Unable to load library results.")
+            self._empty_state.show()
+            self._update_actions()
             return
+        if self._query_error:
+            self._query_error = False
+            self._set_feedback("")
         self._replace_results(entries)
         self._update_sort_indicator()
         self._summary.setText(inventory_summary(len(entries), stats))
@@ -843,6 +881,7 @@ class LibraryPage(WorkspacePage):
         self._drop_overlay.deactivate()
         for control in (self._search, self._media_type, self._filters_button,
                         self._availability, self._sort, self._descending, self._columns_button,
+                        self._more_filters_button,
                         self._list_button, self._details_button, self._grid_button):
             control.setEnabled(False)
         for subscription in self._subscriptions:

@@ -589,3 +589,131 @@ def test_grid_context_actions_use_clicked_selection(context, qtbot, monkeypatch)
     page._open_context_menu(page._grid, page._grid.visualRect(page._model.index(2, 0)).center())
     assert page.selected_paths() == (entries[2].path,)
     assert menu.exec.call_count == 2
+
+
+def test_comprehensive_filters_are_shared_and_reset(context):
+    from xenon.features.library.domain.models import LibraryFilters
+
+    page, service, _, _, entry = context
+    page.reload()
+    select_entry(page)
+    filters = LibraryFilters(extensions=(".mp4",), location="C:/Media", codecs=("h264",),
+                             min_size=10, max_duration=60)
+    page._apply_extra_filters(filters)
+    assert service.query.call_args.args[0] == LibraryQuery(filters=filters)
+    assert page.selected_paths() == (entry.path,)
+    assert "active" in page._filters_button.text()
+    assert "(5)" in page._more_filters_button.text()
+    assert page._reset_filters_button.isEnabled()
+    service.query.reset_mock()
+    page._grid_button.click()
+    page._details_button.click()
+    page._list_button.click()
+    service.query.assert_not_called()
+    assert page._query().filters == filters
+    page._reset_filters_button.click()
+    service.query.assert_called_once_with(LibraryQuery())
+    assert page._query().filters == LibraryFilters()
+    assert "active" not in page._filters_button.text()
+
+
+def test_filter_dialog_validates_before_applying(qtbot):
+    from PySide6.QtWidgets import QDialog
+    from xenon.features.library.domain.models import LibraryFilters
+    from xenon.features.library.presentation.filter_dialog import LibraryFilterDialog
+
+    original = LibraryFilters(extensions=(".mp4",))
+    dialog = LibraryFilterDialog(original)
+    qtbot.addWidget(dialog)
+    dialog._fields["min_size"].setText("10 GiB")
+    dialog._fields["max_size"].setText("1 MiB")
+    dialog.accept()
+    assert dialog.result() != QDialog.DialogCode.Accepted
+    assert dialog.filters == original
+    assert not dialog._feedback.isHidden()
+    dialog._fields["min_size"].setText("1 MiB")
+    dialog._fields["max_size"].setText("10 GiB")
+    dialog._fields["codecs"].setText("aac, H264")
+    dialog.accept()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert dialog.filters.min_size == 1024**2
+    assert dialog.filters.max_size == 10 * 1024**3
+    assert dialog.filters.codecs == ("aac", "h264")
+
+
+def test_query_failure_clears_stale_selection_and_recovers(context):
+    page, service, _, _, entry = context
+    page.reload()
+    select_entry(page)
+    service.query.side_effect = FileOperationError("Storage failed")
+    page.reload()
+    assert not page.selected_paths()
+    assert page._views.isHidden()
+    assert not page._remove_button.isEnabled()
+    assert page._empty_state.text() == "Unable to load library results."
+    service.query.side_effect = None
+    page.reload()
+    assert page._model.rowCount() == 1
+    assert not page._views.isHidden()
+    assert page._feedback.isHidden()
+
+
+def test_grid_fills_rows_and_keeps_keyboard_focus(context, qtbot):
+    from xenon.features.library.presentation.grid_view import fitted_grid_size
+
+    page, service, _, _, entry = context
+    service.query.return_value = tuple(
+        LibraryEntry(entry.path.with_name(f"file_{index}.mp4"), 100, 0) for index in range(90)
+    )
+    page.reload()
+    page._grid_button.click()
+    page.show()
+    grid = page._grid
+    for width in (800, 1224):
+        page.resize(width, 680)
+        qtbot.waitUntil(lambda: grid.gridSize() == fitted_grid_size(grid.available_tile_width()))
+        def row_fills():
+            rects = [grid.visualRect(page._model.index(i, 0)) for i in range(12)]
+            first = rects[0]
+            if not first.isValid():
+                return False
+            row = [rect for rect in rects if rect.top() == first.top() and rect.isValid()]
+            remaining = grid.viewport().width() - (row[-1].right() + 1)
+            return 0 <= remaining < 26
+        qtbot.waitUntil(row_fills)
+    # The no-scrollbar layout must not reserve a whole unused column either.
+    service.query.return_value = service.query.return_value[:11]
+    page.resize(1224, 900)
+    page.reload()
+    qtbot.waitUntil(lambda: grid.gridSize() == fitted_grid_size(grid.available_tile_width()))
+    qtbot.waitUntil(row_fills)
+    rect = grid.visualRect(page._model.index(0, 0))
+    qtbot.mouseClick(grid.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    assert not grid.keyboard_focus
+    assert page.selected_paths() == (service.query.return_value[0].path,)
+    qtbot.keyClick(grid, Qt.Key.Key_Right)
+    assert grid.keyboard_focus
+    assert page.selected_paths() == (service.query.return_value[1].path,)
+
+
+@pytest.mark.parametrize("mode,key", [
+    ("list", Qt.Key.Key_Down), ("details", Qt.Key.Key_Down), ("grid", Qt.Key.Key_Right),
+])
+def test_keyboard_multiselect_across_views(context, qtbot, mode, key):
+    page, service, _, _, entry = context
+    records = tuple(LibraryEntry(entry.path.with_name(f"file_{i}.mp4"), 100, 0) for i in range(5))
+    service.query.return_value = records
+    page.resize(1000, 720)
+    page.reload()
+    getattr(page, f"_{mode}_button").click()
+    page.show()
+    view = getattr(page, f"_{mode}")
+    qtbot.waitUntil(lambda: view.visualRect(page._model.index(1, 0)).isValid())
+    qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton,
+                     pos=view.visualRect(page._model.index(0, 0)).center())
+    qtbot.keyClick(view, key, modifier=Qt.KeyboardModifier.ShiftModifier)
+    assert page.selected_paths() == (records[0].path, records[1].path)
+    qtbot.keyClick(view, Qt.Key.Key_A, modifier=Qt.KeyboardModifier.ControlModifier)
+    assert page.selected_paths() == tuple(record.path for record in records)
+    assert page._remove_button.isEnabled()
+    assert not page._inspect_button.isEnabled()

@@ -64,7 +64,14 @@ its own filters or relying on formatted text for numeric comparisons.
 - Filter by category, extension, location/path, codec, availability (including
   missing), file-size bounds, duration bounds and modification-date bounds.
   Location matching respects folder boundaries when used as a directory
-  filter; text search remains substring matching.
+  filter; text search remains substring matching. The advanced location
+  field accepts an absolute local Windows folder (including a drive root)
+  and matches its indexed descendants, even if the folder is currently missing.
+  Extension and codec fields accept comma-separated literal values.
+- Size inputs support decimal values with B, KB/MB/GB/TB, or KiB/MiB/GiB/TiB
+  units (MiB when omitted). Duration accepts seconds or m:ss/h:mm:ss.
+  Modification dates are inclusive local calendar dates (YYYY-MM-DD), not
+  UTC day boundaries. Blank range bounds are unrestricted.
 - Combine different active filters with AND. Multiple choices in one
   categorical filter, where exposed, match any selected value. Validate range
   limits and exclude unknown numeric/date values from an active range rather

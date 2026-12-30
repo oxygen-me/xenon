@@ -9,7 +9,7 @@ from xenon.features.library.domain.categories import file_category
 from xenon.features.library.domain.models import (
     LibraryAvailability, LibraryEntry, LibraryMediaType, LibraryQuery,
     LibrarySort, LibraryStatistics, library_path_key, validate_library_entry,
-    validate_library_query,
+    validate_library_query, extension_filter_key, codec_filter_key, location_filter_prefix,
 )
 
 SCHEMA_VERSION = 1
@@ -96,7 +96,7 @@ class LibraryStore:
         conditions = []
         parameters = []
         if query.search:
-            fields = ("path", "format_name", "video_codec", "audio_codec")
+            fields = ("path_key", "format_name", "video_codec", "audio_codec")
             conditions.append("(" + " OR ".join(
                 f"instr(fold(coalesce({field}, '')), ?) > 0" for field in fields
             ) + ")")
@@ -108,6 +108,32 @@ class LibraryStore:
         if query.availability is not LibraryAvailability.ALL:
             conditions.append("missing = ?")
             parameters.append(int(query.availability is LibraryAvailability.MISSING))
+        filters = query.filters
+        if filters.extensions:
+            extensions = tuple(dict.fromkeys(map(extension_filter_key, filters.extensions)))
+            placeholders = ", ".join("?" for _ in extensions)
+            conditions.append(f"extension(path) IN ({placeholders})")
+            parameters.extend(extensions)
+        if filters.location:
+            conditions.append("instr(fold(path_key), ?) = 1")
+            parameters.append(location_filter_prefix(filters.location))
+        if filters.codecs:
+            codecs = tuple(dict.fromkeys(map(codec_filter_key, filters.codecs)))
+            placeholders = ", ".join("?" for _ in codecs)
+            conditions.append(f"(fold(video_codec) IN ({placeholders}) OR "
+                              f"fold(audio_codec) IN ({placeholders}))")
+            parameters.extend(codecs * 2)
+        for field, low, high in (
+            ("size", filters.min_size, filters.max_size),
+            ("duration", filters.min_duration, filters.max_duration),
+            ("modified_ns", filters.min_modified_ns, filters.max_modified_ns),
+        ):
+            if low is not None:
+                conditions.append(f"{field} >= ?")
+                parameters.append(low)
+            if high is not None:
+                conditions.append(f"{field} <= ?")
+                parameters.append(high)
         order = {
             LibrarySort.NAME: "filename(path)", LibrarySort.PATH: "fold(path)",
             LibrarySort.SIZE: "size", LibrarySort.DURATION: "duration",
@@ -116,7 +142,10 @@ class LibraryStore:
         direction = "DESC" if query.descending else "ASC"
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
         with self._connection() as connection:
-            connection.create_function("fold", 1, str.casefold, deterministic=True)
+            connection.create_function("fold", 1,
+                lambda value: value.casefold() if value is not None else None, deterministic=True)
+            connection.create_function("extension", 1,
+                lambda path: PureWindowsPath(path).suffix.casefold(), deterministic=True)
             connection.create_function("filename", 1,
                 lambda path: PureWindowsPath(path).name.casefold(), deterministic=True)
             connection.create_function("category", 5,

@@ -608,11 +608,14 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         QListView#libraryList:focus,
-        QListView#libraryGrid:focus,
         QTableView#libraryDetails:focus,
         QTreeWidget#torrentList:focus,
         QTreeWidget#taskList:focus {{
             border-color: {colors.FOCUS};
+        }}
+
+        QListView#libraryGrid:focus {{
+            border-color: {colors.BORDER};
         }}
 
         QTreeWidget#recentTaskList {{
