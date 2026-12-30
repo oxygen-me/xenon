@@ -14,7 +14,7 @@ from xenon.gui.platform.windows import (
     start_window_move,
     toggle_maximized,
 )
-from xenon.gui.theme.tokens import Dimensions, Spacing
+from xenon.gui.theme.tokens import Dimensions
 from xenon.metadata import APPLICATION_NAME
 
 
@@ -39,6 +39,8 @@ class TitleBar(QWidget):
         self._title = QLabel("Xe")
         self._title.setObjectName("windowTitle")
         self._title.setAccessibleName(APPLICATION_NAME)
+        self._title.setFixedWidth(Dimensions.SIDEBAR_COLLAPSED)
+        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self._title.setAttribute(
             Qt.WidgetAttribute.WA_TransparentForMouseEvents
@@ -75,12 +77,7 @@ class TitleBar(QWidget):
 
         layout = QHBoxLayout(self)
 
-        layout.setContentsMargins(
-            Spacing.LG,
-            0,
-            0,
-            0,
-        )
+        layout.setContentsMargins(0, 0, 0, 0)
 
         layout.setSpacing(0)
 

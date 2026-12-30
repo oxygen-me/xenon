@@ -183,9 +183,15 @@ def test_thin_scrollbar_retains_full_handle_hit_area(styled_app, qtbot, theme, o
     if vertical:
         painted = QPoint(slider.left() + 2, slider.center().y())
         transparent = QPoint(slider.right() - 1, slider.center().y())
+        rounded_corner = QPoint(
+            slider.left() + Dimensions.SCROLLBAR_THUMB_WIDTH - 1, slider.top()
+        )
     else:
         painted = QPoint(slider.center().x(), slider.top() + 2)
         transparent = QPoint(slider.center().x(), slider.bottom() - 1)
+        rounded_corner = QPoint(
+            slider.left(), slider.top() + Dimensions.SCROLLBAR_THUMB_WIDTH - 1
+        )
     for point in (painted, transparent):
         assert style.hitTestComplexControl(
             QStyle.ComplexControl.CC_ScrollBar, option, point, bar,
@@ -201,6 +207,7 @@ def test_thin_scrollbar_retains_full_handle_hit_area(styled_app, qtbot, theme, o
 
     assert pixel(painted) == QColor(colors_for(theme).SELECTED)
     assert pixel(transparent) != QColor(colors_for(theme).SELECTED)
+    assert pixel(rounded_corner) != QColor(colors_for(theme).SELECTED)
 
 
 @pytest.mark.parametrize("theme", list(Theme))
@@ -211,6 +218,6 @@ def test_lettermark_uses_semibold_accent(styled_app, qtbot, theme):
     qtbot.addWidget(label)
     label.ensurePolished()
     assert label.font().family() == Typography.FAMILY
-    assert label.font().pixelSize() == Typography.HEADING
+    assert label.font().pixelSize() == Typography.LETTERMARK
     assert label.font().weight() == QFont.Weight.DemiBold
     assert label.palette().color(label.foregroundRole()) == QColor(colors_for(theme).ACCENT)

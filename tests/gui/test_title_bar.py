@@ -51,6 +51,14 @@ def test_application_lettermark_retains_accessible_title(bar):
     assert widget._title.accessibleName() == APPLICATION_NAME
 
 
+def test_lettermark_aligns_with_collapsed_sidebar(bar):
+    widget, _ = bar
+
+    assert widget._title.width() == Dimensions.SIDEBAR_COLLAPSED
+    assert widget._title.alignment() == Qt.AlignmentFlag.AlignCenter
+    assert widget.layout().getContentsMargins() == (0, 0, 0, 0)
+
+
 def test_title_mouse_transparency(bar):
     widget, _ = bar
 
