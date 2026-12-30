@@ -36,6 +36,13 @@ class LibraryPresentationTests(unittest.TestCase):
                              video_codec="h264", audio_codec="aac")
         self.assertEqual(technical_summary(entry), "1920 × 1080 · Video: h264 · Audio: aac")
 
+    def test_legacy_audio_artwork_is_not_presented_as_video(self):
+        entry = LibraryEntry(Path("song.mp3"), 100, 0, video_codec="mjpeg",
+                             audio_codec="mp3", width=256, height=256)
+        self.assertEqual(media_type_text(entry), "Audio")
+        self.assertEqual(entry_columns(entry)[5:7], ("—", "mp3"))
+        self.assertEqual(technical_summary(entry), "Audio: mp3")
+
     def test_inventory_summary_retains_indexed_total(self):
         self.assertEqual(inventory_summary(1, LibraryStatistics(2, 1, 2048)),
                          "Showing 1 of 2 files · 1 missing · 2.00 KiB indexed")

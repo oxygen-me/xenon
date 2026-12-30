@@ -25,6 +25,7 @@ class VideoStream(MediaStream):
     frame_rate: float | None = None
     pixel_format: str | None = None
     aspect_ratio: str | None = None
+    attached_pic: bool = False
 
 
 @dataclass(frozen=True)

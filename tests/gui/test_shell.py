@@ -964,3 +964,20 @@ def test_library_dispatch(shell_context, tmp_path, monkeypatch, action):
     assert shell._sidebar.current_page == (PageId.INSPECT if action == "inspect" else PageId.CONVERT)
     if action == "inspect":
         start.assert_called_once_with()
+
+
+def test_shutdown_waits_for_library_preview_workers(shell_context, monkeypatch):
+    shell, *_ = shell_context
+    library = Mock()
+    library.shutdown_previews.return_value = False
+    monkeypatch.setattr(shell, "_library_page", library)
+    first = QCloseEvent()
+    shell.closeEvent(first)
+    assert not first.isAccepted()
+    assert shell._shutdown_timer.isActive()
+    library.dispose.assert_not_called()
+    library.shutdown_previews.return_value = True
+    second = QCloseEvent()
+    shell.closeEvent(second)
+    assert second.isAccepted()
+    library.dispose.assert_called_once_with()

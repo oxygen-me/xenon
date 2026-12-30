@@ -83,6 +83,16 @@ def test_parse_video_stream(raw_media):
     assert stream.frame_rate == pytest.approx(30000 / 1001)
     assert stream.pixel_format == "yuv420p"
     assert stream.aspect_ratio == "16:9"
+    assert not stream.attached_pic
+
+
+def test_parse_attached_picture_disposition(raw_media):
+    raw_media["streams"][0]["disposition"] = {"attached_pic": 1}
+    assert parse_media_info(raw_media).video_streams[0].attached_pic is True
+    raw_media["streams"][0]["disposition"] = {"attached_pic": 0}
+    assert parse_media_info(raw_media).video_streams[0].attached_pic is False
+    raw_media["streams"][0]["disposition"] = "invalid"
+    assert parse_media_info(raw_media).video_streams[0].attached_pic is False
 
 
 def test_parse_audio_stream(raw_media):

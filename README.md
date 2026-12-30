@@ -10,7 +10,7 @@ Xenon brings media inspection, conversion, downloading, torrent management and a
 - **Convert:** configure audio, video and subtitle streams and convert supported formats using FFmpeg.
 - **Download:** retrieve authorized media from supported sources using yt-dlp.
 - **Torrents:** import user-provided torrent files and magnet links, choose files, and manage transfers.
-- **Library:** scan, index, search and filter local media.
+- **Library:** index local files, search filenames and paths, combine filters, and choose List, Details or Grid with optional media thumbnails. Folder imports are media-first by default.
 - **Tasks:** monitor activity, progress, errors and cancellation.
 - **Settings:** switch between Light and Dark, configure paths, install or update managed FFmpeg/FFprobe and yt-dlp, and check for authenticated application updates. Restart-required changes have an explicit restart action.
 
@@ -57,7 +57,7 @@ For pure-Python boundary checks without importing Qt or running native integrati
 python -m unittest discover -s tests -t . -p "test_*boundaries.py"
 ```
 
-See [architecture](docs/architecture-1.0.md), [dependency overview](docs/dependencies.md), and the historical [module migration inventory](docs/module-migration-1.0.md). The 1.0 update bridge retains the existing Windows installation/data identifiers and signed-manifest protocol; review the [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
+See the [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). The 1.0 update bridge retains the existing Windows installation/data identifiers and signed-manifest protocol; review the [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
 
 ## License
 

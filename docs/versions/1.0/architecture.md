@@ -1,6 +1,6 @@
 # Xenon 1.0 — architecture and release gates
 
-Status: feature relocation, shared architecture, workspace redesign, repository cleanup and final visual polish are implemented. Windows regression verification and release acceptance remain. The 1.0 version and release must be prepared from the verified source; the development metadata retains the 0.1.2 baseline until that release step.
+Status: Xenon [1.0.0](https://github.com/oxygen-me/xenon-122/releases/tag/v1.0.0) is released. Feature relocation, shared architecture, workspace redesign, repository cleanup and final visual polish are complete. This document records the 1.0 scope and serves as the architecture baseline for subsequent development. The migration gates below describe the release requirements, not a new verification of each individual check.
 
 ## Goals
 
@@ -90,7 +90,7 @@ xenon/
 └── assets/
 ```
 
-See the historical [module migration inventory](module-migration-1.0.md) for the 0.1.2 baseline and migration destinations. Startup and shutdown coordination remain in the composition root and shell; further lifecycle extraction is optional, not a release requirement. Package subdivision should follow responsibilities. Small features need fewer subpackages; avoid empty layers, abstract classes with no benefit, generic `utils.py` dumping grounds and speculative duplication.
+See the historical [module migration inventory](module-migration.md) for the 0.1.2 baseline and migration destinations. Startup and shutdown coordination remain in the composition root and shell; further lifecycle extraction is optional, not a release requirement. Package subdivision should follow responsibilities. Small features need fewer subpackages; avoid empty layers, abstract classes with no benefit, generic `utils.py` dumping grounds and speculative duplication.
 
 ## Dependency and ownership boundaries
 
@@ -119,7 +119,7 @@ The rewrite should favor usability over the original all-lowercase, monochrome s
 
 ## Migration sequence and gates
 
-The first seven migration milestones are implemented; the final Windows verification and release gate are still required. “Move” means behavior-preserving relocation and import updates, not a simultaneous rewrite.
+The first seven migration milestones were implemented before the 1.0 release. The final gate records the Windows verification and release acceptance criteria. “Move” means behavior-preserving relocation and import updates, not a simultaneous rewrite.
 
 1. **Repository foundations (done):** remove tracked bytecode/IDE metadata, ignore generated files, keep main untouched. Record the working release as baseline.
 2. **Identity contract (implemented):** add separate display/compatibility metadata and centralize existing data-root/release/installer identities. Update branding without changing the version or deployed identifiers. Document the intended 1.0 update bridge and incompatible changes explicitly deferred. Update tests for unchanged data root, asset names, signatures, AppId and associations.
@@ -128,7 +128,7 @@ The first seven migration milestones are implemented; the final Windows verifica
 5. **Theme and shared UI (implemented):** implement semantic palette/token roles, Light/Dark persistence and live switching, feedback and progress components; add theme and state regression tests. Apply to shell and navigation.
 6. **Workspace redesign (implemented):** rewrite each view around the unchanged services; first a smaller page for the reusable layout, then conversion/download, torrents, library, tasks, and settings/updates. Preserve keyboard, drag/drop, file/magnet associations, task semantics, restart and existing workflows. Compare against baseline and keep existing behavior tests unless a UI expectation is deliberately changed.
 7. **Source and tests cleanup (implemented):** retire unused namespace packages and stale documentation; update README to represent implemented features, package identity and build instructions. Reorganize tests by feature and shared integration after functionality is stable; do not discard old regressions. Inspect clean Qt, headless/domain and Windows native test coverage.
-8. **1.0 release gate (pending):** full Windows pytest suite, standalone bundle, clean standard-user install, upgrades preserving existing 0.1.2 settings/library/torrents/managed tools, file associations/forwarding, both themes, restart handling, managed dependency cancellation/recovery, authenticated real in-app update, uninstall preserving user data, fresh notices and corresponding source. Use the existing stable release protocol for the bridge; do not make an unsigned or malformed production update executable. Review actual build/release artifacts before publishing.
+8. **1.0 release gate (historical criteria):** full Windows pytest suite, standalone bundle, clean standard-user install, upgrades preserving existing 0.1.2 settings/library/torrents/managed tools, file associations/forwarding, both themes, restart handling, managed dependency cancellation/recovery, authenticated real in-app update, uninstall preserving user data, fresh notices and corresponding source. Use the existing stable release protocol for the bridge; do not make an unsigned or malformed production update executable. Review actual build/release artifacts before publishing.
 
 For each code-moving batch record the before/after module paths, actual affected imports and tests. Perform static import/compile checks and focused tests, then full Windows tests before merging into the next milestone. No production release or tag is created by the documentation commits.
 
@@ -166,6 +166,5 @@ acceptance. Keep all existing regressions when reorganizing the suite.
 The 1.0 bridge is a user-facing and architectural rewrite, not a new
 media-processing feature release. CLI implementation, new library view modes
 and semantic file icons, additional media operations and physical executable
-renaming are separate future work. Verify final visual polish and the
-[Windows release checklist](../packaging/windows/RELEASE_CHECKLIST.md) before
-publication.
+renaming are separate future work. The final visual polish and
+[Windows release checklist](../../../packaging/windows/RELEASE_CHECKLIST.md) were release requirements.

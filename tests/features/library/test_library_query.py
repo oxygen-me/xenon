@@ -16,7 +16,7 @@ def inventory(tmp_path):
     store = LibraryStore(tmp_path / 'library.sqlite3')
     video = LibraryEntry(Path(r'C:\Z\Alpha%.mp4'), 30, 3, 4, video_codec='H264')
     audio = LibraryEntry(Path(r'C:\A\Beta.mp3'), 20, 2, 2, audio_codec='mp3', missing=True)
-    unknown = LibraryEntry(Path(r'C:\B\Gamma.bin'), 10, 1)
+    unknown = LibraryEntry(Path(r'C:\B\Gamma.unrecognized'), 10, 1)
     for entry in (video, audio, unknown):
         store.save(entry)
     return store, video, audio, unknown

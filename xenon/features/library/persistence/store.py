@@ -5,10 +5,11 @@ from contextlib import contextmanager, closing
 from pathlib import Path, PureWindowsPath
 
 from xenon.shared.errors import FileOperationError, ValidationError
+from xenon.features.library.domain.categories import file_category
 from xenon.features.library.domain.models import (
     LibraryAvailability, LibraryEntry, LibraryMediaType, LibraryQuery,
     LibrarySort, LibraryStatistics, library_path_key, validate_library_entry,
-    validate_library_query,
+    validate_library_query, extension_filter_key, codec_filter_key, location_filter_prefix,
 )
 
 SCHEMA_VERSION = 1
@@ -58,7 +59,7 @@ class LibraryStore:
                 duration=excluded.duration, format_name=excluded.format_name,
                 video_codec=excluded.video_codec, audio_codec=excluded.audio_codec,
                 width=excluded.width, height=excluded.height, missing=excluded.missing""",
-                (library_path_key(entry.path), str(entry.path), entry.size, entry.modified_ns,
+                (entry.path_key, str(entry.path), entry.size, entry.modified_ns,
                  entry.duration, entry.format_name, entry.video_codec, entry.audio_codec,
                  entry.width, entry.height, int(entry.missing)))
 
@@ -69,7 +70,7 @@ class LibraryStore:
             raise ValidationError("Invalid persisted library entry.")
         entry = LibraryEntry(Path(path), size, modified, duration, fmt, video, audio, width, height, bool(missing))
         validate_library_entry(entry)
-        if library_path_key(entry.path) != key:
+        if entry.path_key != key:
             raise ValidationError("Invalid persisted library path key.")
         return entry
 
@@ -95,22 +96,44 @@ class LibraryStore:
         conditions = []
         parameters = []
         if query.search:
-            fields = ("path", "format_name", "video_codec", "audio_codec")
+            fields = ("path_key", "format_name", "video_codec", "audio_codec")
             conditions.append("(" + " OR ".join(
                 f"instr(fold(coalesce({field}, '')), ?) > 0" for field in fields
             ) + ")")
-            parameters.extend([query.search.casefold()] * len(fields))
-        video = "(coalesce(video_codec, '') != '' OR width IS NOT NULL OR height IS NOT NULL)"
-        audio = "(coalesce(audio_codec, '') != '')"
-        if query.media_type is LibraryMediaType.VIDEO:
-            conditions.append(video)
-        elif query.media_type is LibraryMediaType.AUDIO:
-            conditions.append(f"NOT {video} AND {audio}")
-        elif query.media_type is LibraryMediaType.UNKNOWN:
-            conditions.append(f"NOT {video} AND NOT {audio}")
+            search = query.search.casefold()
+            parameters.extend([search.replace("/", "\\"), *([search] * (len(fields) - 1))])
+        if query.media_type is not LibraryMediaType.ALL:
+            conditions.append("category(path, video_codec, audio_codec, width, height) = ?")
+            parameters.append(query.media_type.value)
         if query.availability is not LibraryAvailability.ALL:
             conditions.append("missing = ?")
             parameters.append(int(query.availability is LibraryAvailability.MISSING))
+        filters = query.filters
+        if filters.extensions:
+            extensions = tuple(dict.fromkeys(map(extension_filter_key, filters.extensions)))
+            placeholders = ", ".join("?" for _ in extensions)
+            conditions.append(f"extension(path) IN ({placeholders})")
+            parameters.extend(extensions)
+        if filters.location:
+            conditions.append("instr(fold(path_key), ?) = 1")
+            parameters.append(location_filter_prefix(filters.location))
+        if filters.codecs:
+            codecs = tuple(dict.fromkeys(map(codec_filter_key, filters.codecs)))
+            placeholders = ", ".join("?" for _ in codecs)
+            conditions.append(f"(fold(video_codec) IN ({placeholders}) OR "
+                              f"fold(audio_codec) IN ({placeholders}))")
+            parameters.extend(codecs * 2)
+        for field, low, high in (
+            ("size", filters.min_size, filters.max_size),
+            ("duration", filters.min_duration, filters.max_duration),
+            ("modified_ns", filters.min_modified_ns, filters.max_modified_ns),
+        ):
+            if low is not None:
+                conditions.append(f"{field} >= ?")
+                parameters.append(low)
+            if high is not None:
+                conditions.append(f"{field} <= ?")
+                parameters.append(high)
         order = {
             LibrarySort.NAME: "filename(path)", LibrarySort.PATH: "fold(path)",
             LibrarySort.SIZE: "size", LibrarySort.DURATION: "duration",
@@ -119,9 +142,14 @@ class LibraryStore:
         direction = "DESC" if query.descending else "ASC"
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
         with self._connection() as connection:
-            connection.create_function("fold", 1, str.casefold, deterministic=True)
+            connection.create_function("fold", 1,
+                lambda value: value.casefold() if value is not None else None, deterministic=True)
+            connection.create_function("extension", 1,
+                lambda path: PureWindowsPath(path).suffix.casefold(), deterministic=True)
             connection.create_function("filename", 1,
                 lambda path: PureWindowsPath(path).name.casefold(), deterministic=True)
+            connection.create_function("category", 5,
+                lambda *args: file_category(*args).value, deterministic=True)
             rows = connection.execute(
                 f"SELECT path_key, {_COLUMNS} FROM entries{where} "
                 f"ORDER BY ({order}) IS NULL, {order} {direction}, path_key", parameters)

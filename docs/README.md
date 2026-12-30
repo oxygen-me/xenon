@@ -1,0 +1,41 @@
+# Xenon documentation
+
+Version-specific specifications, scope, migration plans and release records
+live under `versions/<major.minor>/`. Shared reference material lives under
+`reference/`. Keep platform-specific build instructions beside the build
+scripts in [packaging/windows](../packaging/windows/README.md).
+
+## Reference
+
+- [Dependencies](reference/dependencies.md)
+- [Windows build instructions](../packaging/windows/README.md)
+- [Windows release checklist](../packaging/windows/RELEASE_CHECKLIST.md)
+
+## Versions
+
+### 1.1 — release preparation
+
+- [Scope](versions/1.1/scope.md) — Library release boundaries and acceptance.
+- [Library design](versions/1.1/library-design.md) — indexing, views, filters,
+  interaction, preferences, icons and preview architecture.
+- [Release acceptance](versions/1.1/release-checklist.md) — Windows verification
+  specific to the Library and upgrade from 1.0.0.
+- [1.1.0 release notes](versions/1.1/release-notes-1.1.0.md) — draft for publication.
+
+### 1.0 — released
+
+- [Architecture and release gates](versions/1.0/architecture.md) — architectural
+  baseline for subsequent development and the scope of the 1.0 rewrite.
+- [Module migration inventory](versions/1.0/module-migration.md) — historical
+  record of the original module paths and their migration.
+
+### 0.1 — historical
+
+- [Initial design](versions/0.1/initial-design.md) — original project vision,
+  not a current specification.
+- [0.1.0 release notes](versions/0.1/release-notes-0.1.0.md)
+- [0.1.0 public README draft](versions/0.1/public-readme-0.1.0.md)
+
+For subsequent releases, add the version's scope and design records to a new
+directory when that work is defined. Do not carry an old release's planned
+features forward as commitments.

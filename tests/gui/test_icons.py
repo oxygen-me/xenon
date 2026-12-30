@@ -27,6 +27,22 @@ from xenon.gui.icons import _load_svg, get_icon
         "search",
         "settings",
         "tasks",
+        "audio",
+        "video",
+        "image",
+        "subtitle",
+        "document",
+        "code",
+        "archive",
+        "binary",
+        "file",
+        "view-list",
+        "view-details",
+        "view-grid",
+        "copy",
+        "filter",
+        "sort",
+        "delete",
     ],
 )
 def test_bundled_icon_is_valid(name: str) -> None:
@@ -64,3 +80,13 @@ def test_invalid_icon_name(name: str) -> None:
 def test_invalid_icon_size(size: int) -> None:
     with pytest.raises(ValueError):
         get_icon("settings", size=size)
+
+
+def test_category_icon_color_is_preserved_on_selection(qapp):
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QIcon
+
+    icon = get_icon("video", color="#BDA4F0", preserve_selection_color=True)
+    normal = icon.pixmap(QSize(18, 18), QIcon.Mode.Normal).toImage()
+    selected = icon.pixmap(QSize(18, 18), QIcon.Mode.Selected).toImage()
+    assert normal == selected
