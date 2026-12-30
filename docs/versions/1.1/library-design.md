@@ -137,47 +137,52 @@ failure must not prevent catalog access or corrupt the catalog.
 ## Semantic icons
 
 Use bundled Lucide SVGs with the current icon loader and semantic
-Light/Dark color roles. Resolve a category from the extension and inspected
-media classification, not from an installed application's executable or
-file shell-handler icon. Keep the category shape recognizable independently
-of color. Selected/disabled rendering and missing status remain accessible.
-Use the actual extension as an optional rendered format label in Grid,
-including unfamiliar extensions, rather than maintaining extensions as SVG
-assets or adding technology/brand logos. At smaller sizes, the category icon
-and filename convey identity. Missing or unknown items always have a fallback.
+Light/Dark color roles. Use standalone, readily distinguishable category
+glyphs: waveform for audio, clapperboard for video, picture for images and
+so on, rather than the same file outline containing tiny symbols. Reserve
+the generic file outline for other/unknown entries.
+
+Resolve a category from the extension and inspected media classification,
+not from an installed application's executable or file shell-handler icon.
+Keep the category shape recognizable independently of color.
+Selected/disabled rendering and missing status remain accessible. Use the
+actual extension as an optional rendered format label in Grid, including
+unfamiliar extensions, rather than maintaining extensions as SVG assets or
+adding technology/brand logos. At smaller sizes, the category icon and
+filename convey identity. Missing or unknown items always have a fallback.
 
 ### Asset manifest
 
-Save original Lucide SVGs with their canonical names in
-`xenon/assets/icons/lucide/`, retaining `currentColor`, 24px view box, and
-default stroke. Xenon supplies colors and rendered sizes. Keep existing
-Lucide license notices.
+Save original Lucide SVGs in `xenon/assets/icons/lucide/` using the semantic
+filenames below, retaining `currentColor`, 24px view box, and default stroke.
+Xenon supplies colors and rendered sizes. Keep existing Lucide license
+notices.
 
-| SVG | Purpose |
-| --- | --- |
-| [file-music.svg](https://lucide.dev/icons/file-music) | Audio |
-| [file-video-camera.svg](https://lucide.dev/icons/file-video-camera) | Video |
-| [file-image.svg](https://lucide.dev/icons/file-image) | Image |
-| [captions.svg](https://lucide.dev/icons/captions) | Subtitle |
-| [file-text.svg](https://lucide.dev/icons/file-text) | Document |
-| [file-code.svg](https://lucide.dev/icons/file-code) | Code |
-| [file-archive.svg](https://lucide.dev/icons/file-archive) | Archive |
-| [file-cog.svg](https://lucide.dev/icons/file-cog) | Executable, library binary, system file |
-| [file.svg](https://lucide.dev/icons/file) | Other/unknown |
-| [list.svg](https://lucide.dev/icons/list) | List view |
-| [table.svg](https://lucide.dev/icons/table) | Details view |
-| [grid-2x2.svg](https://lucide.dev/icons/grid-2x2) | Grid view |
-| [folder-open.svg](https://lucide.dev/icons/folder-open) | Show in folder |
-| [copy.svg](https://lucide.dev/icons/copy) | Copy path |
-| [list-filter.svg](https://lucide.dev/icons/list-filter) | Filter |
-| [arrow-down-up.svg](https://lucide.dev/icons/arrow-down-up) | Sort |
-| [refresh-cw.svg](https://lucide.dev/icons/refresh-cw) | Refresh |
-| [list-minus.svg](https://lucide.dev/icons/list-minus) | Remove from library (not delete) |
+| Lucide source | Save as | Purpose |
+| --- | --- | --- |
+| [audio-lines](https://lucide.dev/icons/audio-lines) | `audio.svg` | Audio |
+| [clapperboard](https://lucide.dev/icons/clapperboard) | `video.svg` | Video |
+| [image](https://lucide.dev/icons/image) | `image.svg` | Image |
+| [captions](https://lucide.dev/icons/captions) | `subtitle.svg` | Subtitle |
+| [notebook-text](https://lucide.dev/icons/notebook-text) | `document.svg` | Document |
+| [code-xml](https://lucide.dev/icons/code-xml) | `code.svg` | Code |
+| [archive](https://lucide.dev/icons/archive) | `archive.svg` | Archive |
+| [binary](https://lucide.dev/icons/binary) | `binary.svg` | Executable, library binary, system file |
+| [file](https://lucide.dev/icons/file) | `file.svg` | Other/unknown |
+| [list](https://lucide.dev/icons/list) | `view-list.svg` | List view |
+| [table](https://lucide.dev/icons/table) | `view-details.svg` | Details view |
+| [grid-2x2](https://lucide.dev/icons/grid-2x2) | `view-grid.svg` | Grid view |
+| [copy](https://lucide.dev/icons/copy) | `copy.svg` | Copy path |
+| [list-filter](https://lucide.dev/icons/list-filter) | `filter.svg` | Filter |
+| [arrow-down-up](https://lucide.dev/icons/arrow-down-up) | `sort.svg` | Sort |
+| [list-minus](https://lucide.dev/icons/list-minus) | `remove-from-library.svg` | Remove from library (not delete) |
 
-Reuse existing `add.svg`, `search.svg`, `inspect.svg`, `convert.svg`,
-`more.svg` and other common shell assets where appropriate. Prefer visible
-action labels or accessible names and tooltips; icons alone must not be
-the only explanation of ambiguous controls.
+Reuse the existing `library.svg` (folder-open) for Show in folder and
+`convert.svg` (refresh-cw) for Refresh. No duplicate assets are needed.
+Also reuse `add.svg`, `search.svg`, `inspect.svg`, `convert.svg`, `more.svg`
+and other common shell assets where appropriate. Prefer visible action labels
+or accessible names and tooltips; icons alone must not be the only explanation
+of ambiguous controls.
 
 ## Optional Grid thumbnails
 
