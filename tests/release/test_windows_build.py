@@ -245,6 +245,7 @@ class TestWindowsBuild(unittest.TestCase):
         ):
             with self.subTest(name=name):
                 self.assertIn(f"{directive}=artwork\\{name}", setup)
+                self.assertIn(f"{directive}DynamicDark=artwork\\{name}", setup)
                 data = (artwork / name).read_bytes()
                 self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(data[12:16], b"IHDR")

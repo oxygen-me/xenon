@@ -138,6 +138,7 @@ art can be replaced without editing the build script or application.
 
 Inno Setup scales these images for the system DPI. Leave the square mark's
 background transparent so it works with both light and dark system themes.
+Both dynamic appearance modes explicitly reference the same artwork.
 Use the same filenames and proportions when exporting replacement artwork
 from the design source. No artwork tool or extra runtime dependency is needed
 to compile the installer.
