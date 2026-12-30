@@ -139,6 +139,7 @@ class Shell(QMainWindow):
         self._build_ui()
         self._connect_signals()
         self._register_pages()
+        self._root.setFocus(Qt.FocusReason.OtherFocusReason)
     def _configure_window(self) -> None:
         self.setWindowTitle(APPLICATION_NAME)
 

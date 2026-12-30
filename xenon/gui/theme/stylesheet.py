@@ -387,7 +387,7 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         QLabel#windowTitle {{
-            color: {colors.ACCENT};
+            color: {colors.TEXT_PRIMARY};
             font-family: "{Typography.FAMILY}";
             font-size: {Typography.LETTERMARK}px;
             font-weight: 600;
