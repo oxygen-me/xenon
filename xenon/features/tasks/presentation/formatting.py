@@ -1,5 +1,7 @@
 """Presentation helpers for background tasks."""
 
+from enum import Enum, auto
+
 from xenon.shared.tasks.models import Task, TaskStatus
 
 
@@ -29,3 +31,50 @@ def format_task_progress(task: Task) -> str:
 
 def can_cancel_task(task: Task) -> bool:
     return task.status == TaskStatus.RUNNING
+
+
+class TaskFilter(Enum):
+    ALL = auto()
+    ACTIVE = auto()
+    FINISHED = auto()
+    FAILED = auto()
+
+
+def task_matches_filter(task: Task, selection: TaskFilter) -> bool:
+    return {
+        TaskFilter.ALL: True,
+        TaskFilter.ACTIVE: not task.is_finished,
+        TaskFilter.FINISHED: task.is_finished,
+        TaskFilter.FAILED: task.status is TaskStatus.FAILED,
+    }[selection]
+
+
+def task_status_message(task: Task) -> str:
+    return {
+        TaskStatus.PENDING: "Waiting to start.",
+        TaskStatus.RUNNING: "Running.",
+        TaskStatus.CANCELLING: "Cancellation requested. Waiting for the operation to stop.",
+        TaskStatus.COMPLETED: "Task completed.",
+        TaskStatus.FAILED: "Task failed.",
+        TaskStatus.CANCELLED: "Task cancelled.",
+    }[task.status]
+
+
+def finished_runtime(task: Task) -> str:
+    """Only report elapsed run time when both recorded timestamps exist."""
+    if not task.is_finished or task.started_at is None or task.finished_at is None:
+        return ""
+    duration = (task.finished_at - task.started_at).total_seconds()
+    if duration < 0:
+        return ""
+    if duration < 1:
+        return "Run time: Less than 1 second"
+    hours, remainder = divmod(int(duration), 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        text = f"{hours}h {minutes:02d}m {seconds:02d}s"
+    elif minutes:
+        text = f"{minutes}m {seconds:02d}s"
+    else:
+        text = f"{seconds}s"
+    return f"Run time: {text}"

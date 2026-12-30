@@ -570,13 +570,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             padding: {Spacing.SM}px;
         }}
 
-        QLabel#taskErrorMessage {{
-            background-color: {colors.SURFACE};
-            color: {colors.ERROR};
-            border: 1px solid {colors.BORDER};
-            border-radius: {Radius.PANEL}px;
-            padding: {Spacing.MD}px;
-        }}
         
         /* Shared workspace layout */
 

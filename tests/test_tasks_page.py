@@ -1,11 +1,14 @@
 """Tests for the background tasks page."""
 
 import pytest
+from PySide6.QtCore import Qt
 
 from xenon.shared.events.bus import EventBus
+from xenon.shared.events.types import TaskDetailChanged, TaskWorkerReleased
 from xenon.shared.tasks.models import Task, TaskStatus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.features.tasks.presentation.page import TasksPage
+from xenon.features.tasks.presentation.formatting import TaskFilter
 
 
 @pytest.fixture
@@ -54,6 +57,9 @@ def test_initial_state(tasks_page):
     assert not page._cancel_button.isEnabled()
     assert not page._remove_button.isEnabled()
     assert not page._clear_button.isEnabled()
+    assert page._tree.isHidden()
+    assert not page._empty_state.isHidden()
+    assert page._selected_section.isHidden()
 
 
 def test_started_task_appears(tasks_page):
@@ -62,6 +68,8 @@ def test_started_task_appears(tasks_page):
     task = create_task(manager)
 
     assert page._tree.topLevelItemCount() == 1
+    assert not page._tree.isHidden()
+    assert page._empty_state.isHidden()
 
     item = page._items[task.id]
 
@@ -324,3 +332,96 @@ def test_progress_does_not_recalculate_controls(
 
     assert calls == []
     assert page._items[task.id].text(2) == "50%"
+
+
+def test_task_filters_preserve_rows_and_clear_hidden_selection(tasks_page):
+    page, manager = tasks_page
+    running = create_task(manager, "running")
+    completed = create_task(manager, "completed")
+    failed = create_task(manager, "failed")
+    manager.complete(completed.id)
+    manager.fail(failed.id, "failed")
+    completed_item = page._items[completed.id]
+    select_task(page, completed)
+    page._filter.setCurrentIndex(page._filter.findData(TaskFilter.ACTIVE))
+    assert page._items[completed.id] is completed_item
+    assert completed_item.isHidden()
+    assert page._items[failed.id].isHidden()
+    assert not page._items[running.id].isHidden()
+    assert page.selected_task is None
+    assert page._selected_section.isHidden()
+    page._filter.setCurrentIndex(page._filter.findData(TaskFilter.FAILED))
+    assert not page._items[failed.id].isHidden()
+    assert page._items[running.id].isHidden()
+    assert page._failure_summary.text() == "1 failed"
+    select_task(page, failed)
+    page._filter.setCurrentIndex(page._filter.findData(TaskFilter.FINISHED))
+    assert page.selected_task is failed
+    assert not completed_item.isHidden()
+    assert page._summary.text() == "1 active · 2 finished"
+
+
+def test_status_transition_respects_active_filter(tasks_page):
+    page, manager = tasks_page
+    task = create_task(manager)
+    page._filter.setCurrentIndex(page._filter.findData(TaskFilter.ACTIVE))
+    select_task(page, task)
+    manager.complete(task.id)
+    assert page._items[task.id].isHidden()
+    assert page._empty_state.text() == "No active tasks."
+    assert not page._empty_state.isHidden()
+    assert page.selected_task is None
+    assert page._clear_button.isEnabled()
+    page.clear_finished()
+    assert manager.get(task.id) is None
+
+
+def test_selected_progress_and_detail_updates(tasks_page):
+    page, manager = tasks_page
+    task = create_task(manager)
+    other = create_task(manager, "other")
+    select_task(page, task)
+    assert page._selected_progress.minimum() == page._selected_progress.maximum() == 0
+    assert page._progress_label.text() == "Progress not reported yet."
+    manager.set_progress(task.id, 42.5)
+    assert page._selected_progress.value() == 425
+    assert page._progress_label.text() == "42.5% complete"
+    manager._event_bus.publish(TaskDetailChanged(other.id, "Other detail"))
+    assert page._detail_label.isHidden()
+    manager._event_bus.publish(TaskDetailChanged(task.id, "<b>Verifying</b>"))
+    assert page._detail_label.text() == "<b>Verifying</b>"
+    assert page._detail_label.textFormat() == Qt.TextFormat.PlainText
+    assert not page._detail_label.isHidden()
+    manager.set_progress(other.id, 100)
+    assert page._selected_progress.value() == 425
+    select_task(page, other)
+    assert page._detail_label.text() == "Other detail"
+    select_task(page, task)
+    page.cancel_selected()
+    assert page._detail_label.isHidden()
+    assert "Cancellation requested" in page._status_label.text()
+    manager.mark_cancelled(task.id)
+    assert page._selected_progress.isHidden()
+    assert page._detail_label.isHidden()
+    assert task.id not in page._details
+
+
+def test_removal_waits_for_worker_release(tasks_page, monkeypatch):
+    page, manager = tasks_page
+    task = create_task(manager)
+    select_task(page, task)
+    real_can_remove = manager.can_remove
+    monkeypatch.setattr(manager, "can_remove", lambda task_id: False)
+    manager.complete(task.id)
+    assert not page._remove_button.isEnabled()
+    assert not page._remove_button.isHidden()
+    assert not page._clear_button.isEnabled()
+    assert not page._worker_notice.isHidden()
+    assert page._selected_progress.isHidden()
+    page.remove_selected()
+    assert manager.get(task.id) is task
+    monkeypatch.setattr(manager, "can_remove", real_can_remove)
+    manager._event_bus.publish(TaskWorkerReleased(task.id))
+    assert page._remove_button.isEnabled()
+    assert page._clear_button.isEnabled()
+    assert page._worker_notice.isHidden()
