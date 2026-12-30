@@ -3,8 +3,8 @@
 from collections import deque
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QMouseEvent, QShowEvent
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -36,8 +36,7 @@ from xenon.features.inspection.presentation.page import InspectPage
 from xenon.features.tasks.presentation.page import TasksPage
 from xenon.gui.platform.windows import (
     enable_native_window_styles,
-    get_resize_edges,
-    start_window_resize,
+    native_resize_hit_test,
 )
 from xenon.gui.theme.tokens import Dimensions
 from xenon.gui.theme.stylesheet import apply_styles
@@ -162,14 +161,10 @@ class Shell(QMainWindow):
             Dimensions.WINDOW_MIN_HEIGHT,
         )
 
-        self.setMouseTracking(True)
-
     def _build_ui(self) -> None:
         self._root = QWidget(self)
         self._root.setObjectName("shellRoot")
         self._root.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self._root.setMouseTracking(True)
-        self._root.installEventFilter(self)
 
         self._title_bar = TitleBar(self)
 
@@ -193,6 +188,7 @@ class Shell(QMainWindow):
         body_layout.addWidget(self._workspace, 1)
 
         self._root_layout = QVBoxLayout(self._root)
+        self._root_layout.setContentsMargins(0, 0, 0, 0)
         self._root_layout.setSpacing(0)
 
         self._root_layout.addWidget(self._title_bar)
@@ -200,15 +196,6 @@ class Shell(QMainWindow):
         self._root_layout.addWidget(self._status_bar)
 
         self.setCentralWidget(self._root)
-
-        for widget in (
-                self._title_bar,
-                self._body,
-                self._status_bar,
-        ):
-            widget.setCursor(Qt.CursorShape.ArrowCursor)
-
-        self._update_window_margins()
 
     def _connect_signals(self) -> None:
         self._sidebar.page_requested.connect(
@@ -478,118 +465,16 @@ class Shell(QMainWindow):
     def _navigate_to_tasks(self) -> None:
         self.navigate(PageId.TASKS)
 
-    def _update_window_margins(self) -> None:
-        margin = (
-            0
-            if self.isMaximized() or self.isFullScreen()
-            else Dimensions.WINDOW_RESIZE_MARGIN
+    def nativeEvent(self, event_type, message):
+        # Native non-client hit testing keeps resizing available even where
+        # the workspace fills the client area. All non-edge messages still
+        # go through Qt.
+        hit = native_resize_hit_test(
+            self, event_type, message, margin=Dimensions.WINDOW_RESIZE_HIT_WIDTH,
         )
-
-        self._root_layout.setContentsMargins(
-            margin,
-            margin,
-            margin,
-            margin,
-        )
-
-    def _resize_edges_at(
-        self,
-        event: QMouseEvent,
-    ) -> Qt.Edge:
-        if self.isMaximized() or self.isFullScreen():
-            return Qt.Edge(0)
-
-        position = self.mapFromGlobal(
-            event.globalPosition().toPoint()
-        )
-
-        return get_resize_edges(
-            position=position,
-            width=self.width(),
-            height=self.height(),
-            margin=Dimensions.WINDOW_RESIZE_MARGIN,
-        )
-
-    def mousePressEvent(
-        self,
-        event: QMouseEvent,
-    ) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            edges = self._resize_edges_at(event)
-
-            if edges and start_window_resize(self, edges):
-                event.accept()
-                return
-
-        super().mousePressEvent(event)
-
-    def _update_resize_cursor(
-            self,
-            event: QMouseEvent,
-    ) -> None:
-        edges = self._resize_edges_at(event)
-
-        top_left = Qt.Edge.TopEdge | Qt.Edge.LeftEdge
-        bottom_right = Qt.Edge.BottomEdge | Qt.Edge.RightEdge
-
-        top_right = Qt.Edge.TopEdge | Qt.Edge.RightEdge
-        bottom_left = Qt.Edge.BottomEdge | Qt.Edge.LeftEdge
-
-        if edges in (top_left, bottom_right):
-            cursor = Qt.CursorShape.SizeFDiagCursor
-
-        elif edges in (top_right, bottom_left):
-            cursor = Qt.CursorShape.SizeBDiagCursor
-
-        elif edges in (
-                Qt.Edge.LeftEdge,
-                Qt.Edge.RightEdge,
-        ):
-            cursor = Qt.CursorShape.SizeHorCursor
-
-        elif edges in (
-                Qt.Edge.TopEdge,
-                Qt.Edge.BottomEdge,
-        ):
-            cursor = Qt.CursorShape.SizeVerCursor
-
-        else:
-            self._root.unsetCursor()
-            return
-
-        self._root.setCursor(cursor)
-
-    def eventFilter(
-            self,
-            watched: QObject,
-            event: QEvent,
-    ) -> bool:
-        if watched is getattr(self, "_root", None):
-            if event.type() == QEvent.Type.MouseMove:
-                self._update_resize_cursor(event)
-
-            elif event.type() == QEvent.Type.Leave:
-                self._root.unsetCursor()
-
-        return super().eventFilter(watched, event)
-
-    def resizeEvent(self, event) -> None:
-        if hasattr(self, "_root_layout"):
-            self._update_window_margins()
-
-        super().resizeEvent(event)
-
-    def changeEvent(self, event: QEvent) -> None:
-        super().changeEvent(event)
-
-        # Native snap/drag restore can deliver the resize before the
-        # window state changes. Recalculate even if no further resize occurs.
-        if (
-            event.type() == QEvent.Type.WindowStateChange
-            and hasattr(self, "_root_layout")
-        ):
-            self._update_window_margins()
-            self._root.unsetCursor()
+        if hit is not None:
+            return True, hit
+        return super().nativeEvent(event_type, message)
 
     @property
     def is_closing(self) -> bool:

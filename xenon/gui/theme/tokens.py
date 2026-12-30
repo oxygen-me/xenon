@@ -9,7 +9,7 @@ from xenon.shared.appearance import Theme
 @dataclass(frozen=True)
 class ColorPalette:
     BACKGROUND: str
-    CHROME: str
+    SIDEBAR: str
     SURFACE: str
     CONTROL: str
     HOVER: str
@@ -35,7 +35,7 @@ class ColorPalette:
 
 
 DARK_COLORS: Final = ColorPalette(
-    BACKGROUND="#17191D", CHROME="#1E2126", SURFACE="#22262C",
+    BACKGROUND="#17191D", SIDEBAR="#1E2126", SURFACE="#22262C",
     CONTROL="#2A3038", HOVER="#343D47", SELECTED="#304761",
     PRESSED="#3A4858", BORDER="#444D58", FOCUS="#8DBFFF",
     TEXT_PRIMARY="#F0F3F6", TEXT_SECONDARY="#BBC4CF",
@@ -48,7 +48,7 @@ DARK_COLORS: Final = ColorPalette(
 )
 
 LIGHT_COLORS: Final = ColorPalette(
-    BACKGROUND="#F5F7FA", CHROME="#E9EDF3", SURFACE="#FFFFFF",
+    BACKGROUND="#F5F7FA", SIDEBAR="#E9EDF3", SURFACE="#FFFFFF",
     CONTROL="#EDF1F6", HOVER="#DEE6F1", SELECTED="#D4E4FA",
     PRESSED="#C9D9ED", BORDER="#AAB7C5", FOCUS="#245AAB",
     TEXT_PRIMARY="#202A36", TEXT_SECONDARY="#445469",
@@ -119,7 +119,7 @@ class Dimensions:
     ICON_LARGE: Final = 24
 
     SCROLLBAR_WIDTH: Final = 10
-    WINDOW_RESIZE_MARGIN: Final = 6
+    WINDOW_RESIZE_HIT_WIDTH: Final = 4
 
     WINDOW_CONTROL_WIDTH: Final = 46
     WINDOW_CONTROL_ICON: Final = 14

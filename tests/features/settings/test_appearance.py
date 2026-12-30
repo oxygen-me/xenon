@@ -103,7 +103,7 @@ class TestThemeColors(unittest.TestCase):
             colors = colors_for(theme)
             for foreground in ("TEXT_PRIMARY", "TEXT_SECONDARY", "TEXT_MUTED",
                                "SUCCESS", "WARNING", "ERROR", "INFO"):
-                for background in ("BACKGROUND", "SURFACE", "CHROME", "CONTROL"):
+                for background in ("BACKGROUND", "SURFACE", "SIDEBAR", "CONTROL"):
                     with self.subTest(theme=theme, foreground=foreground, background=background):
                         self.assertGreaterEqual(
                             _contrast(getattr(colors, foreground), getattr(colors, background)), 4.5
@@ -116,7 +116,7 @@ class TestThemeColors(unittest.TestCase):
     def test_focus_indicator_contrasts_with_every_interactive_surface(self):
         for theme in Theme:
             colors = colors_for(theme)
-            for background in ("BACKGROUND", "CHROME", "SURFACE", "CONTROL",
+            for background in ("BACKGROUND", "SIDEBAR", "SURFACE", "CONTROL",
                                "HOVER", "SELECTED", "PRESSED"):
                 with self.subTest(theme=theme, background=background):
                     self.assertGreaterEqual(

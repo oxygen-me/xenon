@@ -352,7 +352,7 @@ class ConvertPage(WorkspacePage):
 
         self._input_browse_button = QPushButton("Choose file…")
 
-        self._input_browse_button.setMinimumHeight(
+        self._input_browse_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
         )
 
@@ -388,7 +388,7 @@ class ConvertPage(WorkspacePage):
             "Retry inspection"
         )
 
-        self._retry_probe_button.setMinimumHeight(
+        self._retry_probe_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
         )
 
@@ -448,7 +448,7 @@ class ConvertPage(WorkspacePage):
 
         self._output_browse_button = QPushButton("Change…")
 
-        self._output_browse_button.setMinimumHeight(
+        self._output_browse_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
         )
 
@@ -466,7 +466,7 @@ class ConvertPage(WorkspacePage):
             "Use suggested path"
         )
 
-        self._reset_output_button.setMinimumHeight(
+        self._reset_output_button.setFixedHeight(
             Dimensions.CONTROL_HEIGHT
         )
 
@@ -1563,7 +1563,7 @@ class ConvertPage(WorkspacePage):
             self._convert_button,
             self._cancel_button,
         ):
-            button.setMinimumHeight(
+            button.setFixedHeight(
                 Dimensions.CONTROL_HEIGHT
             )
 
@@ -1649,7 +1649,7 @@ class ConvertPage(WorkspacePage):
                 self._copy_output_path,
             ),
         ):
-            button.setMinimumHeight(
+            button.setFixedHeight(
                 Dimensions.CONTROL_HEIGHT
             )
 

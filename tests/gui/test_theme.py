@@ -5,10 +5,10 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSpinBox, QStyle, QStyleOptionComboBox, QWidget,
+    QComboBox, QLabel, QPushButton, QStyle, QStyleOptionComboBox, QWidget,
 )
 
+from xenon.gui.components.workspace_page import ActionTile
 from xenon.gui.icons import set_themed_icon
 from xenon.gui.shell.navigation import PageId
 from xenon.gui.shell.navigation_item import NavigationItem
@@ -115,13 +115,17 @@ def test_combo_box_uses_themed_chevron_and_native_interaction(styled_app, qtbot,
 
 
 @pytest.mark.parametrize("theme", list(Theme))
-def test_shell_chrome_surfaces_render_as_one_color(styled_app, qtbot, theme):
+def test_shell_surfaces_render_semantic_colors(styled_app, qtbot, theme):
     apply_styles(styled_app, theme)
     colors = colors_for(theme)
-    # Render the same object selectors used by Shell, TitleBar, Sidebar and
-    # StatusBar. QWidget.grab also renders hidden widgets, so this check
-    # doesn't need window activation or a particular monitor scale.
-    for name in ("shellRoot", "titleBar", "sidebar", "statusBar", "workspaceContent"):
+    expected = {
+        "shellRoot": colors.BACKGROUND,
+        "titleBar": colors.SURFACE,
+        "sidebar": colors.SIDEBAR,
+        "statusBar": colors.SURFACE,
+        "workspaceContent": colors.BACKGROUND,
+    }
+    for name, color in expected.items():
         widget = QWidget()
         widget.setObjectName(name)
         widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -129,23 +133,23 @@ def test_shell_chrome_surfaces_render_as_one_color(styled_app, qtbot, theme):
         qtbot.addWidget(widget)
         widget.ensurePolished()
         image = widget.grab().toImage()
-        expected = colors.BACKGROUND if name == "workspaceContent" else colors.CHROME
         assert not image.isNull()
-        assert image.pixelColor(image.width() // 2, image.height() // 2) == QColor(expected)
+        assert image.pixelColor(image.width() // 2, image.height() // 2) == QColor(color)
 
 
-@pytest.mark.parametrize("theme", list(Theme))
-def test_single_line_controls_have_room_for_their_text(styled_app, qtbot, theme):
-    apply_styles(styled_app, theme)
-    parent = QWidget()
-    layout = QHBoxLayout(parent)
-    combo = QComboBox()
-    combo.addItems(["Automatic", "Custom"])
-    controls = (QPushButton("Choose…"), QLineEdit("File"), combo, QSpinBox(), QDoubleSpinBox())
-    for control in controls:
-        layout.addWidget(control)
-    qtbot.addWidget(parent)
-    parent.show()
-    for control in controls:
-        assert control.height() >= Dimensions.CONTROL_HEIGHT
-        assert control.height() > control.fontMetrics().height()
+def test_live_theme_preserves_custom_control_heights(styled_app, qtbot):
+    # A global QPushButton min-height must not overwrite the custom layout
+    # minima when the stylesheet is first applied or switched live.
+    apply_styles(styled_app, Theme.DARK)
+    navigation = NavigationItem(PageId.HOME)
+    tile = ActionTile("Convert media", "Change a file format.", "convert")
+    for widget in (navigation, tile):
+        qtbot.addWidget(widget)
+        widget.show()
+
+    for theme in (Theme.DARK, Theme.LIGHT, Theme.DARK):
+        apply_styles(styled_app, theme)
+        assert navigation.minimumHeight() == Dimensions.NAVIGATION_ITEM_HEIGHT
+        assert navigation.maximumHeight() == Dimensions.NAVIGATION_ITEM_HEIGHT
+        assert tile.minimumHeight() >= Dimensions.ACTION_TILE_HEIGHT
+        assert tile.sizeHint().height() >= Dimensions.ACTION_TILE_HEIGHT

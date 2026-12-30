@@ -84,7 +84,7 @@ class StatusBar(QWidget):
         layout = QHBoxLayout(self)
 
         layout.setContentsMargins(
-            Spacing.LG,
+            Spacing.MD,
             0,
             Spacing.SM,
             0,
