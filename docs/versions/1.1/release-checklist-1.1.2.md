@@ -81,6 +81,20 @@ Windows environment. Source tests alone cannot validate a Windows migration.
       restoration after migration. Check that the legacy root is no longer
       actively used (aside from documented archival/recovery artifacts).
 
+## Permanent skip-version coverage
+
+- [ ] Prove installer detection and startup migration depend on layout/state,
+      not a specific previous or current application version. Exercise the
+      same legacy fixture with a simulated later product version.
+- [ ] Install the candidate over a supported legacy deployment that has
+      never run 1.1.2, including a separate previously unused Windows
+      profile containing legacy data. Its first subsequent launch migrates
+      directly; no intervening releases are required.
+- [ ] Verify repeated launches after migration are cheap and idempotent,
+      including an old backup still present and newer canonical state.
+- [ ] Keep these fixtures and the [permanent compatibility policy](../../reference/legacy-compatibility.md)
+      in the shared release gates for future versions.
+
 ## Publication
 
 - [ ] Test the exact final bundle and installer on Windows; review source

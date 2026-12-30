@@ -83,6 +83,20 @@ not incomplete branding:
 6. Optionally refine the application icon once the migration is stable.
    The established Xe lettermark and full wordmark are not being redesigned.
 
+## Permanent compatibility requirement
+
+The identity migration is not a one-release upgrade routine. It is a
+permanent, version-independent compatibility facility used by every future
+installer and every application startup. Detect the actual legacy layout,
+not an installed version number, and perform each applicable migration
+exactly once per profile. A user may upgrade from a pre-migration release
+straight to a much later release, or first launch a dormant Windows profile
+years after the installer was upgraded.
+
+Retain the migration implementation, legacy discovery identifiers and
+regression fixtures as part of the supported upgrade contract. See the
+[long-term legacy compatibility policy](../../reference/legacy-compatibility.md).
+
 ## Non-goals
 
 - New workspaces, new library features, engine changes or a full UI redesign.

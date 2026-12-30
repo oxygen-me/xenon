@@ -8,6 +8,7 @@ scripts in [packaging/windows](../packaging/windows/README.md).
 ## Reference
 
 - [Dependencies](reference/dependencies.md)
+- [Legacy compatibility policy](reference/legacy-compatibility.md) — permanent installer and startup migration guarantees.
 - [Windows build instructions](../packaging/windows/README.md)
 - [Windows release checklist](../packaging/windows/RELEASE_CHECKLIST.md)
 

@@ -51,7 +51,11 @@ duplicate generated launchers or uninstall an unrelated package.
 ## 2. Machine-wide installation migration
 
 Keep the installer AppId and privilege scope. The installer owns program
-files and Windows integration, not per-user data.
+files and Windows integration, not per-user data. Both installer detection
+and the startup migration are permanent: follow the
+[legacy compatibility policy](../../reference/legacy-compatibility.md), not
+an equality or version-range test on the running or previously installed
+release.
 
 ### Determine the installation target
 
@@ -151,6 +155,30 @@ to refer to the specific managed item that actually moved. Never perform
 arbitrary substring replacement inside settings, SQLite, resume data, or
 user files. Unknown or user-owned content within a legacy directory must be
 preserved, not silently discarded.
+
+### Permanent startup migration
+
+Run a lightweight discovery/preflight before the application creates or
+opens its canonical data root, on every normal launch of every future
+version. The presence and state of the known legacy root and canonical root
+are the inputs. A dormant user profile may need exactly the same migration
+when first launching a 2.x or later build as when first launching 1.1.2.
+No elevated installer activity or global search of other user profiles is
+required. Discover only the known paths for the current Windows account.
+
+Use a durable migration identity (for example, the legacy-name layout
+migration), independent of the product version, and an idempotent completion
+record. Never replay a completed migration over newer canonical state merely
+because a backup or unrelated content remains at the legacy path. If the
+record is missing or inconsistent, or both independent profiles contain
+state, treat it as a recovery/conflict case, not a fresh profile or an
+invitation to overwrite data. Subsequent data schema migrations run after
+identity discovery/migration, in the correct order for the saved schemas.
+
+The normal canonical-only path must remain inexpensive; no full copy or
+recursive scan of an already migrated profile on each launch. Keep the
+legacy implementation and fixtures when introducing new versions or other
+storage migrations.
 
 ### State machine and locking
 
