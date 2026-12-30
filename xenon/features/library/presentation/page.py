@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from xenon.shared.errors import ConfigurationError, XenonError, ValidationError
 from xenon.features.library.application.scanning import inspect_path
-from xenon.shared.events.types import TaskFinished, TaskProgressChanged
+from xenon.shared.events.types import FFmpegAvailabilityChanged, TaskFinished, TaskProgressChanged
 from xenon.features.library.domain.models import LibraryQuery, LibraryFilters, LibraryMediaType, LibraryAvailability, LibrarySort, library_path_key
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.theme.tokens import Spacing, Dimensions
@@ -27,6 +27,7 @@ from xenon.features.library.domain.preferences import (
 from xenon.features.library.presentation.model import HEADERS, LibraryResultModel, SORT_COLUMNS, TECHNICAL_COLUMNS
 from xenon.features.library.presentation.grid_delegate import LibraryGridDelegate
 from xenon.features.library.presentation.grid_view import LibraryGridView
+from xenon.features.library.presentation.preview_controller import GridPreviewController
 from xenon.features.library.presentation.filter_dialog import LibraryFilterDialog
 from xenon.features.library.presentation.list_delegate import LibraryListDelegate
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
@@ -38,7 +39,8 @@ class LibraryPage(WorkspacePage):
     inspect_requested = Signal(object)
     convert_requested = Signal(object)
 
-    def __init__(self, service, event_bus, task_manager, parent=None, *, preferences_store=None):
+    def __init__(self, service, event_bus, task_manager, parent=None, *, preferences_store=None,
+                 preview_generator=None, preview_tools=None):
         super().__init__("Library", parent)
         self._service = service
         self._task_manager = task_manager
@@ -48,6 +50,7 @@ class LibraryPage(WorkspacePage):
         self._applying_columns = False
         self._extra_filters = LibraryFilters()
         self._query_error = False
+        self._preview_controller = None
         self._preferences_store = preferences_store
         self._preferences = LibraryPreferences()
         preference_error = ""
@@ -57,6 +60,12 @@ class LibraryPage(WorkspacePage):
             except ConfigurationError as error:
                 preference_error = str(error)
         self._build_ui()
+        if preview_generator is not None:
+            self._preview_controller = GridPreviewController(
+                self._grid, self._model, preview_generator, preview_tools, parent=self,
+            )
+            self._grid.preview_provider = self._preview_controller.preview_for
+        self._thumbnail_option.setEnabled(self._preview_controller is not None)
         self._preference_timer = QTimer(self)
         self._preference_timer.setSingleShot(True)
         self._preference_timer.setInterval(250)
@@ -69,6 +78,8 @@ class LibraryPage(WorkspacePage):
             event_bus.subscribe(TaskFinished, self._finished),
             event_bus.subscribe(TaskProgressChanged, self._progress),
         )
+        if self._preview_controller is not None:
+            self._subscriptions += (event_bus.subscribe(FFmpegAvailabilityChanged, self._preview_tools_changed),)
         self._update_actions()
 
     def _build_ui(self):
@@ -120,6 +131,11 @@ class LibraryPage(WorkspacePage):
         summary_row = QHBoxLayout()
         summary_row.addWidget(self._summary, 1)
         summary_row.addWidget(self._columns_button)
+        self._thumbnail_option = QCheckBox("Show media thumbnails")
+        self._thumbnail_option.setToolTip("Generate local video frames, embedded audio artwork and still-image previews in Grid only.")
+        self._thumbnail_option.toggled.connect(self._thumbnail_changed)
+        self._thumbnail_option.hide()
+        summary_row.addWidget(self._thumbnail_option)
         inventory.body.addLayout(summary_row)
 
         filters = QHBoxLayout()
@@ -322,6 +338,10 @@ class LibraryPage(WorkspacePage):
         index = (LibraryView.LIST, LibraryView.DETAILS, LibraryView.GRID).index(preferences.view)
         self._view_buttons.button(index).setChecked(True)
         self._views.setCurrentIndex(index)
+        with QSignalBlocker(self._thumbnail_option):
+            self._thumbnail_option.setChecked(preferences.thumbnails)
+        self._grid.set_thumbnail_mode(preferences.thumbnails)
+        self._thumbnail_option.setVisible(index == 2)
         header = self._details.horizontalHeader()
         header.sectionMoved.connect(self._schedule_preferences)
         header.sectionResized.connect(self._remember_column_width)
@@ -358,7 +378,7 @@ class LibraryPage(WorkspacePage):
         return LibraryPreferences(
             view=(LibraryView.LIST, LibraryView.DETAILS, LibraryView.GRID)[self._views.currentIndex()],
             sort=self._sort.currentData(), descending=self._descending.isChecked(),
-            thumbnails=self._preferences.thumbnails, columns=columns,
+            thumbnails=self._thumbnail_option.isChecked(), columns=columns,
         )
 
     def _schedule_preferences(self, *_args):
@@ -396,13 +416,48 @@ class LibraryPage(WorkspacePage):
         self._selection.select(selection, flags.ClearAndSelect | flags.Rows)
         self._views.setCurrentIndex(index)
         self._columns_button.setVisible(index == 1 and self._model.rowCount() > 0)
+        self._thumbnail_option.setVisible(index == 2)
         current = self._selection.currentIndex()
         if current.isValid():
             # A Details cursor may be on a column that List does not display.
             current = current.siblingAtColumn(0)
             self._selection.setCurrentIndex(current, QItemSelectionModel.SelectionFlag.NoUpdate)
             self._views.currentWidget().scrollTo(current)
+        self._sync_previews()
         self._schedule_preferences()
+
+    def _thumbnail_changed(self, enabled):
+        self._grid.set_thumbnail_mode(enabled)
+        self._sync_previews()
+        self._schedule_preferences()
+
+    def _sync_previews(self):
+        controller = self._preview_controller
+        if controller is not None:
+            controller.set_active(self._ready() and self.isVisible()
+                                  and self._views.currentWidget() is self._grid
+                                  and not self._views.isHidden()
+                                  and self._thumbnail_option.isChecked())
+
+    def _preview_tools_changed(self, _event):
+        if self._preview_controller is not None:
+            self._preview_controller.invalidate()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if hasattr(self, "_views"):
+            self._sync_previews()
+
+    def hideEvent(self, event):
+        if getattr(self, "_preview_controller", None) is not None:
+            self._preview_controller.set_active(False)
+        super().hideEvent(event)
+
+    def shutdown_previews(self):
+        if self._preview_controller is None:
+            return True
+        self._grid.preview_provider = None
+        return self._preview_controller.shutdown()
 
     def _toggle_columns(self, expanded: bool) -> None:
         for column in TECHNICAL_COLUMNS:
@@ -554,6 +609,8 @@ class LibraryPage(WorkspacePage):
             self._update_actions()
 
     def _replace_results(self, entries):
+        if self._preview_controller is not None:
+            self._preview_controller.set_active(False)
         selected = {library_path_key(path) for path in self.selected_paths()}
         current = self._model.entry_at(self._selection.currentIndex().row())
         current_key = library_path_key(current.path) if current else None
@@ -616,6 +673,7 @@ class LibraryPage(WorkspacePage):
         self._selection_notice.setVisible(bool(notice))
         self._update_filter_controls()
         self.setAcceptDrops(ready)
+        self._sync_previews()
 
     def _selected_available_path(self, *, for_conversion=False):
         entries = self._selected_entries()
@@ -820,6 +878,10 @@ class LibraryPage(WorkspacePage):
         result = task.result if task is not None else None
         self._task_id = None
         self._index_progress.hide()
+        if self._preview_controller is not None:
+            # Explicit catalog refresh/import is also an opportunity to retry
+            # missing artwork, failed decodes, or unavailable sources.
+            self._preview_controller.invalidate()
         if isinstance(result, LibraryIndexResult):
             failures = len(result.failures)
             message = (
@@ -876,12 +938,13 @@ class LibraryPage(WorkspacePage):
         self._preference_timer.stop()
         self._save_preferences()
         self._disposed = True
+        self.shutdown_previews()
         self._search_timer.stop()
         self._index_progress.hide()
         self._drop_overlay.deactivate()
         for control in (self._search, self._media_type, self._filters_button,
                         self._availability, self._sort, self._descending, self._columns_button,
-                        self._more_filters_button,
+                        self._more_filters_button, self._thumbnail_option,
                         self._list_button, self._details_button, self._grid_button):
             control.setEnabled(False)
         for subscription in self._subscriptions:

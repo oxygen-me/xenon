@@ -204,6 +204,13 @@ category icons and labels. Leaving Grid, disabling previews, changing query
 or closing the app cancels or deprioritizes no-longer-needed generation;
 completed valid cache entries remain reusable.
 
+The persistent **Show media thumbnails** checkbox appears only in Grid.
+Enabled Grid tiles reserve a consistent, aspect-ratio-preserving preview area.
+The implementation starts with two workers, up to 128 visible entries,
+256 × 160 pixel preview bounds, and a disposable `library-thumbnails/`
+cache limited to 128 MiB and 1,024 files. Still image decoding supports
+common raster formats; unsupported files retain their semantic icons.
+
 - Generate previews only for visible Grid entries and, if useful, a small
   bounded adjacent prefetch window. Deduplicate jobs and limit concurrency.
   Keep tasks, GUI interaction and shutdown responsive.

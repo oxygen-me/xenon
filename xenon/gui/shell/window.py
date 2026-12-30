@@ -22,6 +22,7 @@ from xenon.features.settings.presentation.page import SettingsPage
 from xenon.features.settings.application.service import AppearanceService, SettingsService
 from xenon.features.library.application.service import LibraryService
 from xenon.features.library.persistence.preferences import LibraryPreferencesStore
+from xenon.features.library.domain.previews import PreviewTools
 from xenon.features.torrents.presentation.page import TorrentPage
 from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
@@ -79,6 +80,7 @@ class Shell(QMainWindow):
             *, allow_magnets: bool = False,
             library_service: LibraryService | None = None,
             library_preferences_store: LibraryPreferencesStore | None = None,
+            library_preview_generator=None,
             settings_service: SettingsService | None = None,
             appearance_service: AppearanceService | None = None,
             tools_root: Path | None = None,
@@ -126,6 +128,7 @@ class Shell(QMainWindow):
         self._settings_page = None
         self._library_service = library_service
         self._library_preferences_store = library_preferences_store
+        self._library_preview_generator = library_preview_generator
         self._library_page = None
         self._torrent_service = torrent_service
         self._allow_magnets = allow_magnets
@@ -294,6 +297,8 @@ class Shell(QMainWindow):
             self._library_page = LibraryPage(
                 self._library_service, self._event_bus, self._task_manager,
                 preferences_store=self._library_preferences_store,
+                preview_generator=self._library_preview_generator,
+                preview_tools=self._library_preview_tools,
             )
             self._library_page.inspect_requested.connect(self._inspect_library_file)
             self._library_page.convert_requested.connect(self._convert_library_file)
@@ -316,6 +321,13 @@ class Shell(QMainWindow):
             self.register_page(PageId.SETTINGS, self._settings_page)
 
         self.navigate(PageId.HOME)
+
+    def _library_preview_tools(self) -> PreviewTools:
+        availability = self._ffmpeg_availability_service.availability
+        if not availability.is_available:
+            return PreviewTools()
+        installation = availability.installation
+        return PreviewTools(installation.ffmpeg_path, installation.ffprobe_path)
 
     def _apply_theme(self, theme: Theme) -> None:
         apply_styles(QApplication.instance(), theme)
@@ -503,6 +515,8 @@ class Shell(QMainWindow):
 
             self._status_bar.set_tasks_available(False)
 
+        previews_stopped = self._library_page is None or self._library_page.shutdown_previews()
+
         tasks_stopped = self._task_manager.shutdown(
             timeout=0
         )
@@ -526,7 +540,8 @@ class Shell(QMainWindow):
         )
 
         if not (
-                tasks_stopped
+                previews_stopped
+                and tasks_stopped
                 and ffmpeg_discovery_stopped
                 and capabilities_stopped
                 and ytdlp_discovery_stopped

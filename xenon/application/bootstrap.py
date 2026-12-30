@@ -15,6 +15,8 @@ from xenon.features.settings.persistence.store import AppearanceStore, SettingsS
 from xenon.features.settings.application.service import AppearanceService, SettingsService
 from xenon.features.library.persistence.store import LibraryStore
 from xenon.features.library.persistence.preferences import LibraryPreferencesStore
+from xenon.features.library.persistence.preview_cache import PreviewCache
+from xenon.features.library.adapters.preview_generator import PreviewGenerator
 from xenon.features.library.application.service import LibraryService
 from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
 from xenon.features.torrents.persistence.store import TorrentStore
@@ -217,6 +219,7 @@ class XenonApplication:
             allow_magnets=True,
             library_service=self._library_service,
             library_preferences_store=LibraryPreferencesStore(self.data_directory / "library-preferences.json"),
+            library_preview_generator=PreviewGenerator(PreviewCache(self.data_directory / "library-thumbnails")),
             settings_service=self.settings_service,
             appearance_service=self.appearance_service,
             tools_root=self.data_directory / "tools",

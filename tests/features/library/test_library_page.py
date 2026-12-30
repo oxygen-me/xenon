@@ -717,3 +717,86 @@ def test_keyboard_multiselect_across_views(context, qtbot, mode, key):
     assert page.selected_paths() == tuple(record.path for record in records)
     assert page._remove_button.isEnabled()
     assert not page._inspect_button.isEnabled()
+
+
+def test_thumbnails_are_opt_in_visible_grid_only(context, qtbot, tmp_path):
+    from PySide6.QtGui import QColor, QImage
+    from xenon.features.library.persistence.preferences import LibraryPreferencesStore
+
+    _, service, bus, manager, entry = context
+    records = tuple(LibraryEntry(entry.path.with_name(f"video_{i}.mp4"), 100, 0) for i in range(90))
+    service.query.return_value = records
+    service.statistics.return_value = LibraryStatistics(len(records), 0, 9000)
+    calls = []
+
+    def generate(record, key, tools, cancelled):
+        calls.append(record.path)
+        image = QImage(128, 72, QImage.Format.Format_RGB32)
+        image.fill(QColor("#77aaff"))
+        return image
+
+    store = LibraryPreferencesStore(tmp_path / "library-preferences.json")
+    page = LibraryPage(service, bus, manager, preferences_store=store, preview_generator=generate)
+    qtbot.addWidget(page)
+    try:
+        page.resize(1000, 720)
+        page.reload()
+        page.show()
+        assert not page._thumbnail_option.isChecked()
+        page._grid_button.click()
+        assert not page._thumbnail_option.isHidden()
+        qtbot.wait(180)
+        assert not calls
+        page._thumbnail_option.setChecked(True)
+        qtbot.waitUntil(lambda: page._preview_controller.preview_for(records[0]) is not None)
+        assert 0 < len(calls) < len(records)
+        assert all(path in {record.path for record in records} for path in calls)
+        page._details_button.click()
+        assert page._thumbnail_option.isHidden()
+        assert page._thumbnail_option.isChecked()
+        assert page._preview_controller.preview_for(records[0]) is None
+        prior = len(calls)
+        qtbot.wait(180)
+        assert len(calls) == prior
+        page._list_button.click()
+        qtbot.wait(180)
+        assert len(calls) == prior
+        page.dispose()
+        assert store.load().thumbnails
+    finally:
+        page.dispose()
+        qtbot.waitUntil(page.shutdown_previews)
+
+
+def test_preview_jobs_cancel_when_grid_hidden(context, qtbot):
+    from threading import Event
+    from time import sleep
+
+    _, service, bus, manager, _ = context
+    started = Event()
+    stopped = Event()
+
+    def generate(entry, key, tools, cancelled):
+        started.set()
+        try:
+            while not cancelled():
+                sleep(0.01)
+        finally:
+            stopped.set()
+        return None
+
+    page = LibraryPage(service, bus, manager, preview_generator=generate)
+    qtbot.addWidget(page)
+    try:
+        page.resize(1000, 720)
+        page.reload()
+        page.show()
+        page._grid_button.click()
+        page._thumbnail_option.setChecked(True)
+        qtbot.waitUntil(started.is_set)
+        page.hide()
+        qtbot.waitUntil(stopped.is_set)
+        assert not page._preview_controller._active
+    finally:
+        page.dispose()
+        qtbot.waitUntil(page.shutdown_previews)
