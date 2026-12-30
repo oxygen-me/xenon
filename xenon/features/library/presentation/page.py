@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 from xenon.shared.errors import ConfigurationError, XenonError, ValidationError
 from xenon.features.library.application.scanning import inspect_path
 from xenon.shared.events.types import FFmpegAvailabilityChanged, TaskFinished, TaskProgressChanged
-from xenon.features.library.domain.models import LibraryQuery, LibraryFilters, LibraryMediaType, LibraryAvailability, LibrarySort, library_path_key
+from xenon.features.library.domain.models import LibraryQuery, LibraryFilters, LibraryMediaType, LibraryAvailability, LibrarySort
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.theme.tokens import Spacing, Dimensions
 from xenon.gui.theme.events import THEME_CHANGED
@@ -611,9 +611,9 @@ class LibraryPage(WorkspacePage):
     def _replace_results(self, entries):
         if self._preview_controller is not None:
             self._preview_controller.set_active(False)
-        selected = {library_path_key(path) for path in self.selected_paths()}
+        selected = {entry.path_key for entry in self._selected_entries()}
         current = self._model.entry_at(self._selection.currentIndex().row())
-        current_key = library_path_key(current.path) if current else None
+        current_key = current.path_key if current else None
         self._updating_selection = True
         try:
             self._model.replace_entries(entries)

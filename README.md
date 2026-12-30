@@ -10,7 +10,7 @@ Xenon brings media inspection, conversion, downloading, torrent management and a
 - **Convert:** configure audio, video and subtitle streams and convert supported formats using FFmpeg.
 - **Download:** retrieve authorized media from supported sources using yt-dlp.
 - **Torrents:** import user-provided torrent files and magnet links, choose files, and manage transfers.
-- **Library:** scan, index, search and filter local media.
+- **Library:** index local files, search filenames and paths, combine filters, and choose List, Details or Grid with optional media thumbnails. Folder imports are media-first by default.
 - **Tasks:** monitor activity, progress, errors and cancellation.
 - **Settings:** switch between Light and Dark, configure paths, install or update managed FFmpeg/FFprobe and yt-dlp, and check for authenticated application updates. Restart-required changes have an explicit restart action.
 

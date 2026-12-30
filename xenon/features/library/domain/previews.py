@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from xenon.features.library.domain.models import LibraryEntry, LibraryMediaType, library_path_key
+from xenon.features.library.domain.models import LibraryEntry, LibraryMediaType
 
 
 PREVIEW_VERSION = 1
@@ -50,5 +50,5 @@ def preview_key(entry: LibraryEntry) -> PreviewKey | None:
             return None
     elif category not in (LibraryMediaType.VIDEO, LibraryMediaType.AUDIO):
         return None
-    return PreviewKey(library_path_key(entry.path), entry.size, entry.modified_ns,
+    return PreviewKey(entry.path_key, entry.size, entry.modified_ns,
                       category, entry.duration)

@@ -5,7 +5,7 @@ from html import escape
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 
-from xenon.features.library.domain.models import LibrarySort, library_path_key
+from xenon.features.library.domain.models import LibrarySort
 from xenon.features.library.presentation.formatting import entry_columns, technical_summary
 from xenon.features.library.presentation.category_icons import GRID_ICON_SIZE, category_icon
 
@@ -38,7 +38,7 @@ class LibraryResultModel(QAbstractTableModel):
 
     def replace_entries(self, entries):
         entries = tuple(entries)
-        rows_by_key = {library_path_key(entry.path): row for row, entry in enumerate(entries)}
+        rows_by_key = {entry.path_key: row for row, entry in enumerate(entries)}
         self.beginResetModel()
         self._entries = entries
         self._rows_by_key = rows_by_key

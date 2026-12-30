@@ -1,5 +1,6 @@
 """Headless classification, version-1 storage and literal path-search regressions."""
 
+from dataclasses import replace
 from pathlib import Path
 import sqlite3
 import stat
@@ -11,11 +12,12 @@ from unittest.mock import Mock, patch
 
 from xenon.features.library.application import service as library_service
 from xenon.features.library.domain.categories import LibraryMediaType, file_category
+from xenon.features.library.domain import models as library_models
 from xenon.features.library.domain.models import LibraryEntry, LibraryQuery, entry_from_media
 from xenon.features.library.persistence.store import LibraryStore, SCHEMA_VERSION
 from xenon.features.library.presentation.formatting import media_type_text
 from xenon.infrastructure.media.ffprobe.parser import parse_media_info
-from xenon.shared.errors import MediaProbeError
+from xenon.shared.errors import MediaProbeError, ValidationError
 from xenon.shared.tasks.context import TaskContext
 
 
@@ -73,6 +75,32 @@ class LibraryCategoryTests(unittest.TestCase):
         binary = LibraryEntry(Path(r"C:\Media\library.dll"), 1, 1, video_codec="h264")
         self.assertFalse(binary.can_inspect)
         self.assertFalse(binary.can_convert)
+
+    def test_immutable_entry_reuses_validated_identity_and_category(self):
+        entry = LibraryEntry(Path(r"C:\Media\Track.MP3"), 100, 20)
+        with patch.object(library_models, "library_path_key",
+                          wraps=library_models.library_path_key) as key:
+            library_models.validate_library_entry(entry)
+            self.assertEqual(entry.path_key, r"c:\media\track.mp3")
+            self.assertEqual(entry.path_key, r"c:\media\track.mp3")
+            key.assert_called_once_with(entry.path)
+        self.assertIs(entry.category, LibraryMediaType.AUDIO)
+        changed = replace(entry, path=Path(r"C:\Media\Clip.MP4"))
+        self.assertEqual(changed.path_key, r"c:\media\clip.mp4")
+        self.assertIs(changed.category, LibraryMediaType.VIDEO)
+        with self.assertRaises(ValidationError):
+            library_models.validate_library_entry(replace(entry, path=Path("relative.mp3")))
+
+    def test_persisted_path_key_still_requires_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "library.sqlite3"
+            store = LibraryStore(path)
+            store.save(LibraryEntry(Path(r"C:\Media\Track.MP3"), 100, 20))
+            with sqlite3.connect(path) as connection:
+                connection.execute("UPDATE entries SET path_key = ?", (r"c:\media\wrong.mp3",))
+            connection.close()
+            with self.assertRaisesRegex(ValidationError, "path key"):
+                store.load()
 
     def test_original_schema_and_records_are_preserved(self):
         # Use the original 1.0.0 schema, not schema creation from the new store.

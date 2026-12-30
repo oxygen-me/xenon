@@ -2,10 +2,10 @@
 
 Build on x64 Windows using the project's Python 3.13 virtual environment.
 The existing stable release line uses Ed25519-authenticated release manifests.
-For the 1.0 bridge, retain the embedded public key and existing installer and
-asset names; follow [authenticated unsigned releases](#authenticated-unsigned-releases-recommended-for-this-project).
+Retain the embedded public key and existing installer identity and
+asset naming convention; follow [authenticated unsigned releases](#authenticated-unsigned-releases-recommended-for-this-project).
 The 0.1.0 manual-only and optional Authenticode workflows below are separate
-distribution modes, not the 1.0 release path.
+distribution modes, not the current release path.
 
 ## Build and test the standalone application
 
@@ -133,8 +133,8 @@ optional for manual releases; in-app installer execution requires release authen
 The Settings workspace checks the public GitHub repository's latest published
 stable release. Set `xenon/metadata.py` VERSION to the new version, build and
 test a fresh bundle and installer, and create a matching stable release tag
-(e.g. `v1.0.0`). Upload the exact
-`xenon-122-1.0.0-win-x64-setup.exe` asset with its signed manifest and signature. The API must report its SHA-256
+(e.g. `v1.1.0`). Upload the exact
+`xenon-122-1.1.0-win-x64-setup.exe` asset with its signed manifest and signature. The API must report its SHA-256
 digest and size. The application compares versions, so older releases and
 prereleases are not installed.
 
@@ -150,7 +150,7 @@ Use an encrypted Ed25519 key to authenticate a release without purchasing a
 Windows code-signing certificate. This authenticates the installer bytes to
 Xenon, not to Windows or SmartScreen. UAC and any OS warnings still apply.
 
-**For 1.0, reuse the existing private key matching the public key in metadata.**
+**For 1.1 and subsequent releases, reuse the existing private key matching the public key in metadata.**
 Do not run the one-time key generation step below for an already trusted release line.
 
 One-time setup for a new trusted release line, in the development environment:

@@ -1,6 +1,7 @@
 """Searchable local media inventory records."""
 
 from dataclasses import dataclass
+from functools import cached_property
 from math import isfinite
 from enum import Enum
 from pathlib import Path, PureWindowsPath
@@ -24,7 +25,12 @@ class LibraryEntry:
     height: int | None = None
     missing: bool = False
 
-    @property
+    @cached_property
+    def path_key(self) -> str:
+        """Validate the path once per immutable entry and reuse its identity."""
+        return library_path_key(self.path)
+
+    @cached_property
     def category(self) -> LibraryMediaType:
         return file_category(
             self.path, self.video_codec, self.audio_codec, self.width, self.height
@@ -64,7 +70,7 @@ def library_path_key(path: Path) -> str:
 def validate_library_entry(entry: LibraryEntry) -> None:
     if not isinstance(entry, LibraryEntry):
         raise ValidationError("Invalid library entry.")
-    library_path_key(entry.path)
+    _ = entry.path_key
     for value in (entry.size, entry.modified_ns):
         if type(value) is not int or not 0 <= value <= 2**63 - 1:
             raise ValidationError("Invalid library file attributes.")

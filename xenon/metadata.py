@@ -11,7 +11,7 @@ DATA_DIRECTORY_NAME = "xenon-122"
 RELEASE_ASSET_PREFIX = "xenon-122"
 LAUNCH_SERVER_NAMESPACE = "xenon-122-launch"
 ORGANIZATION_NAME = "oxygen-me"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RELEASE_CHANNEL = ""
 
 REPOSITORY_URL = "https://github.com/oxygen-me/xenon-122"

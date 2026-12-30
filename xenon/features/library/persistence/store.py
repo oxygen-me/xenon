@@ -59,7 +59,7 @@ class LibraryStore:
                 duration=excluded.duration, format_name=excluded.format_name,
                 video_codec=excluded.video_codec, audio_codec=excluded.audio_codec,
                 width=excluded.width, height=excluded.height, missing=excluded.missing""",
-                (library_path_key(entry.path), str(entry.path), entry.size, entry.modified_ns,
+                (entry.path_key, str(entry.path), entry.size, entry.modified_ns,
                  entry.duration, entry.format_name, entry.video_codec, entry.audio_codec,
                  entry.width, entry.height, int(entry.missing)))
 
@@ -70,7 +70,7 @@ class LibraryStore:
             raise ValidationError("Invalid persisted library entry.")
         entry = LibraryEntry(Path(path), size, modified, duration, fmt, video, audio, width, height, bool(missing))
         validate_library_entry(entry)
-        if library_path_key(entry.path) != key:
+        if entry.path_key != key:
             raise ValidationError("Invalid persisted library path key.")
         return entry
 
