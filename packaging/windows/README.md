@@ -70,16 +70,17 @@ python packaging/windows/build_windows.py installer --iscc "C:\Program Files\Inn
 The installer is placed at:
 
 ```text
-dist/windows/<version>/installer/xenon-122-<version>-win-x64-setup.exe
+dist/windows/<version>/installer/xenon-<version>-win-x64-setup.exe
 ```
 
 The default install is machine-wide under Program Files\xenon-122.
 The public display name is Xenon, supplied to the installer from
 `xenon/metadata.py`. The existing application ID, executable, install
-directory, shortcut paths, registered application identifiers, data directory
-and release asset names remain unchanged for upgrade compatibility. Do not
-rename these deployment identifiers until the dedicated upgrade migration is
-tested.
+directory, shortcut paths, registered application identifiers and data directory
+remain unchanged until their dedicated migrations are tested. The release
+asset prefix is now `xenon`, independent of the executable name. Do not publish
+an intermediate 1.1.2 development build before the complete
+[identity migration](../../docs/versions/1.1/migration-1.1.2.md) passes.
 Windows requests administrator approval; Xenon itself runs normally without
 elevation. **Before moving from a development per-user installer to this
 machine-wide version, uninstall the old per-user application using Windows
@@ -169,8 +170,10 @@ optional for manual releases; in-app installer execution requires release authen
 The Settings workspace checks the public GitHub repository's latest published
 stable release. Set `xenon/metadata.py` VERSION to the new version, build and
 test a fresh bundle and installer, and create a matching stable release tag
-(e.g. `v1.1.0`). Upload the exact
-`xenon-122-1.1.0-win-x64-setup.exe` asset with its signed manifest and signature. The API must report its SHA-256
+(e.g. `v1.1.2`). Upload the exact
+`xenon-1.1.2-win-x64-setup.exe` asset with its signed manifest and signature.
+Do not attach a second installer with the legacy filename; the 1.1.1 bridge
+rejects such a release as ambiguous. The API must report its SHA-256
 digest and size. The application compares versions, so older releases and
 prereleases are not installed.
 
@@ -214,7 +217,7 @@ python packaging/windows/build_windows.py finalize-keyed-release --key-file "$HO
 Attach these three exact files to the matching v-prefixed stable GitHub
 release, along with required notices/source materials:
 
-- `installer/xenon-122-<version>-win-x64-setup.exe`
+- `installer/xenon-<version>-win-x64-setup.exe`
 - `release-manifest.json`
 - `release-manifest.sig` (raw 64-byte detached signature)
 

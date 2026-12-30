@@ -5,6 +5,9 @@
 #ifndef AppVersion
   #error "AppVersion is required; use build_windows.py."
 #endif
+#ifndef ReleaseAssetPrefix
+  #error "ReleaseAssetPrefix is required; use build_windows.py."
+#endif
 #ifndef FileVersion
   #error "FileVersion is required; use build_windows.py."
 #endif
@@ -20,9 +23,9 @@ AppId=me.oxygen.xenon-122
 AppName={#AppDisplayName}
 AppVersion={#AppVersion}
 AppPublisher=oxygen-me
-AppPublisherURL=https://github.com/oxygen-me/xenon-122
-AppSupportURL=https://github.com/oxygen-me/xenon-122/issues
-AppUpdatesURL=https://github.com/oxygen-me/xenon-122/releases
+AppPublisherURL=https://github.com/oxygen-me/xenon
+AppSupportURL=https://github.com/oxygen-me/xenon/issues
+AppUpdatesURL=https://github.com/oxygen-me/xenon/releases
 VersionInfoVersion={#FileVersion}
 VersionInfoTextVersion={#AppVersion}
 DefaultDirName={autopf}\xenon-122
@@ -40,7 +43,7 @@ ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.17763
 UninstallDisplayIcon={app}\xenon-122.exe
 OutputDir={#InstallerDir}
-OutputBaseFilename=xenon-122-{#AppVersion}-win-x64-setup
+OutputBaseFilename={#ReleaseAssetPrefix}-{#AppVersion}-win-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern dynamic

@@ -236,8 +236,10 @@ each relevant change.
    the Inno script compiles.
 4. Current documentation, final naming audit and optional icon polish.
    Archive existing docs rather than rewriting historical asset names.
-5. Version bump, exact signed build and the
+5. Confirm the candidate version, exact signed build and the
    [1.1.2 release acceptance](release-checklist-1.1.2.md).
 
+Use 1.1.2 as the candidate version once the published asset naming changes:
+the released 1.1.1 bridge accepts the new name beginning at 1.1.2.
 No batch is permission to publish an intermediate build whose migration is
 incomplete. The release candidate must satisfy all gates together.

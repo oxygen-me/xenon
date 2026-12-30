@@ -38,8 +38,8 @@ def make_metadata(root, version, app_id=build.APP_ID):
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "metadata.py").write_text(
         f"APPLICATION_NAME = {build.DISPLAY_NAME!r}\n"
-        f"EXECUTABLE_NAME = {build.NAME!r}\n"
-        f"RELEASE_ASSET_PREFIX = {build.NAME!r}\n"
+        f"EXECUTABLE_NAME = {build.EXECUTABLE_NAME!r}\n"
+        f"RELEASE_ASSET_PREFIX = {build.RELEASE_ASSET_PREFIX!r}\n"
         f"APPLICATION_ID = {app_id!r}\n"
         f"VERSION = {version!r}\n",
         encoding="utf-8",
@@ -89,6 +89,16 @@ class TestWindowsBuild(unittest.TestCase):
                 metadata.write_text(original + f"\n{field} = 'Xenon'\n")
                 build.release_info(self.root)
 
+    def test_release_asset_prefix_independent_of_executable(self):
+        make_metadata(self.root, "1.1.2")
+        self.assertEqual(build.release_info(self.root), ("1.1.2", "1.1.2.0"))
+        self.assertEqual(build.RELEASE_ASSET_PREFIX, "xenon")
+        self.assertEqual(build.EXECUTABLE_NAME, "xenon-122")
+        metadata = self.root / "xenon" / "metadata.py"
+        metadata.write_text(metadata.read_text() + "\nRELEASE_ASSET_PREFIX = 'xenon-122'\n")
+        with self.assertRaises(build.BuildError):
+            build.release_info(self.root)
+
     def test_verify_complete_bundle(self):
         bundle = make_bundle(self.root / "bundle")
         build.verify_bundle(bundle)
@@ -127,7 +137,7 @@ class TestWindowsBuild(unittest.TestCase):
             build.verify_bundle(bundle)
 
     def create_manifest(self):
-        bundle = make_bundle(self.output / "bundle" / build.NAME)
+        bundle = make_bundle(self.output / "bundle" / build.EXECUTABLE_NAME)
         manifest = {
             "version": "0.1.0",
             "app_id": build.APP_ID,
@@ -186,18 +196,18 @@ class TestWindowsBuild(unittest.TestCase):
             self.assertIn("PyInstaller", command)
             self.assertEqual(kwargs["cwd"], build.ROOT)
             self.assertTrue(kwargs["check"])
-            make_bundle(self.output / "bundle" / build.NAME)
+            make_bundle(self.output / "bundle" / build.EXECUTABLE_NAME)
 
         with patch.object(build, "distribution_version", return_value="6.22.3"):
             with patch.object(build.subprocess, "run", side_effect=fake_run):
                 build.build_bundle(self.output, "0.1.0")
         self.assertEqual(
             build.verified_bundle(self.output, "0.1.0"),
-            self.output / "bundle" / build.NAME,
+            self.output / "bundle" / build.EXECUTABLE_NAME,
         )
 
     def test_finalize_existing_completed_bundle(self):
-        bundle = make_bundle(self.output / "bundle" / build.NAME)
+        bundle = make_bundle(self.output / "bundle" / build.EXECUTABLE_NAME)
         native = bundle / "_internal/libtorrent.cp313-win_amd64.pyd"
         package = bundle / "_internal/libtorrent"
         package.mkdir()
@@ -216,7 +226,7 @@ class TestWindowsBuild(unittest.TestCase):
         self.assertEqual((self.output / "bundle-manifest.json").read_bytes(), original)
 
     def test_finalize_rejects_incomplete_bundle(self):
-        bundle = make_bundle(self.output / "bundle" / build.NAME)
+        bundle = make_bundle(self.output / "bundle" / build.EXECUTABLE_NAME)
         (bundle / "_internal/libtorrent.cp313-win_amd64.pyd").unlink()
         with self.assertRaisesRegex(build.BuildError, "libtorrent"):
             build.finalize_bundle(self.output, "0.1.0")
@@ -260,6 +270,7 @@ class TestWindowsBuild(unittest.TestCase):
     def test_installer_flow_contract(self):
         # Static release guard; the Pascal script and the wizard need native tests.
         setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        self.assertIn("OutputBaseFilename={#ReleaseAssetPrefix}-{#AppVersion}-win-x64-setup", setup)
         self.assertIn("DisableDirPage=no", setup)
         self.assertIn("DisableReadyPage=no", setup)
         self.assertIn("UsePreviousAppDir=yes", setup)
@@ -290,12 +301,13 @@ class TestWindowsBuild(unittest.TestCase):
         bundle = self.create_manifest()
         compiler = self.root / "ISCC.exe"
         compiler.touch()
-        installer = self.output / "installer" / "xenon-122-0.1.0-win-x64-setup.exe"
+        installer = self.output / "installer" / "xenon-0.1.0-win-x64-setup.exe"
 
         def fake_run(command, **kwargs):
             self.assertEqual(command[0], str(compiler))
             self.assertIn("--define=AppDisplayName=Xenon", command)
             self.assertIn("--define=AppVersion=0.1.0", command)
+            self.assertIn("--define=ReleaseAssetPrefix=xenon", command)
             self.assertIn("--define=FileVersion=0.1.0.0", command)
             self.assertIn("--define=BundleDir=" + str(bundle), command)
             self.assertTrue(kwargs["check"])

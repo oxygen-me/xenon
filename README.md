@@ -10,7 +10,7 @@ A local-first media toolbox for Windows.
 
 Inspect, convert, download and organize media in one desktop application.
 
-**[Download Xenon for Windows](https://github.com/oxygen-me/xenon-122/releases/latest)**
+**[Download Xenon for Windows](https://github.com/oxygen-me/xenon/releases/latest)**
 
 ## Features
 
@@ -24,13 +24,13 @@ Inspect, convert, download and organize media in one desktop application.
 
 ## Installation
 
-The Windows x64 installer is available on [GitHub Releases](https://github.com/oxygen-me/xenon-122/releases/latest). Windows requests administrator approval for machine-wide installation; Xenon itself runs without elevation.
+The Windows x64 installer is available on [GitHub Releases](https://github.com/oxygen-me/xenon/releases/latest). Windows requests administrator approval for machine-wide installation; Xenon itself runs without elevation.
 
 Choose whether to create Start menu and desktop shortcuts during a fresh installation. Updates retain your existing installation location and shortcut choices.
 
 Supported release baseline: Windows 10 or newer (x64). Python is required for development, not for the packaged application.
 
-The project is transitioning from the legacy `xenon-122` name to Xenon. Update to 1.1.1 before the repository rename so future in-app updates continue to work. If an older version cannot check for updates after the rename, download the latest installer manually. Existing application data is retained.
+The repository has moved to `oxygen-me/xenon`. If an older version cannot check for updates after the rename, download the latest installer manually. Existing application data is retained.
 
 ## Development
 
@@ -41,6 +41,8 @@ python -m pip install -e ".[dev,release]"
 python -m pytest
 python -m xenon
 ```
+
+The local Python distribution and GUI entry point are now `xenon`. When switching an existing development checkout from the old distribution name, use a fresh virtual environment and install from this checkout with the command above to avoid a stale editable installation and launcher.
 
 The application is GUI-first; a complete CLI has not been implemented. See [Windows packaging](packaging/windows/README.md) for build and release instructions.
 

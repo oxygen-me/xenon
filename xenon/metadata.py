@@ -3,24 +3,23 @@
 # Public-facing display name. Never use it for persisted paths or release assets.
 APPLICATION_NAME = "Xenon"
 
-# Compatibility contracts for the installed 0.1.x base. Change independently
-# only with an explicit migration; the previous updater expects the old asset.
+# Stable installer/manifest identity, independent of release asset naming.
 APPLICATION_ID = "me.oxygen.xenon-122"
+
+# Physical deployment and profile names remain legacy until the respective
+# migration implementations are in place.
 EXECUTABLE_NAME = "xenon-122"
 DATA_DIRECTORY_NAME = "xenon-122"
-LEGACY_RELEASE_ASSET_PREFIX = "xenon-122"
-MIGRATED_RELEASE_ASSET_PREFIX = "xenon"
-RELEASE_ASSET_PREFIX = LEGACY_RELEASE_ASSET_PREFIX
 LAUNCH_SERVER_NAMESPACE = "xenon-122-launch"
+
+# 1.1.1's published updater accepts this asset prefix for 1.1.2 and later.
+RELEASE_ASSET_PREFIX = "xenon"
 ORGANIZATION_NAME = "oxygen-me"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 RELEASE_CHANNEL = ""
 
-# 1.1.1 is published under the legacy name; the updater prefers the future
-# repository while both identities remain supported during migration.
-LEGACY_REPOSITORY_SLUG = "oxygen-me/xenon-122"
-MIGRATED_REPOSITORY_SLUG = "oxygen-me/xenon"
-REPOSITORY_URL = f"https://github.com/{LEGACY_REPOSITORY_SLUG}"
+REPOSITORY_SLUG = "oxygen-me/xenon"
+REPOSITORY_URL = f"https://github.com/{REPOSITORY_SLUG}"
 RELEASE_URL = f"{REPOSITORY_URL}/releases"
 
 # SHA-256 of the trusted Authenticode signing certificate (DER).

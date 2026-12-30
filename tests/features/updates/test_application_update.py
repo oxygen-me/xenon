@@ -21,11 +21,11 @@ from tests._paths import REPOSITORY_ROOT
 CONTENT = b"test installer contents"
 DIGEST = hashlib.sha256(CONTENT).hexdigest()
 TAG = "v99.1.2"
-NAME = "xenon-122-99.1.2-win-x64-setup.exe"
-URL = f"https://github.com/oxygen-me/xenon-122/releases/download/{TAG}/{NAME}"
+NAME = "xenon-99.1.2-win-x64-setup.exe"
+URL = f"https://github.com/oxygen-me/xenon/releases/download/{TAG}/{NAME}"
 
 
-def payload(repository="xenon-122", prefix="xenon-122", tag=TAG):
+def payload(repository="xenon", prefix="xenon", tag=TAG):
     name = f"{prefix}-{tag.removeprefix('v')}-win-x64-setup.exe"
     url = f"https://github.com/oxygen-me/{repository}/releases/download/{tag}/{name}"
     return {
@@ -62,23 +62,27 @@ class TestApplicationUpdate(unittest.TestCase):
         raw = json.dumps(manifest).encode()
         return replace(release, manifest=raw, signature=self.key.sign(raw))
 
-    def test_bridge_release_keeps_legacy_installer_name(self):
-        data = payload(tag="v1.1.1")
-        self.assertEqual(update.parse_release(data, installed="1.1.0").name,
-                         "xenon-122-1.1.1-win-x64-setup.exe")
+    def test_legacy_asset_is_not_a_valid_new_release(self):
         with self.assertRaises(OperationError):
-            update.parse_release(payload(prefix="xenon", tag="v1.1.1"), installed="1.1.0")
+            update.parse_release(payload(prefix="xenon-122"))
+        self.assertEqual(update.parse_release(payload(tag="v1.1.2"), installed="1.1.1").name,
+                         "xenon-1.1.2-win-x64-setup.exe")
+
+    def test_current_client_ignores_published_pre_migration_release(self):
+        data = payload(repository="xenon", prefix="xenon-122", tag="v1.1.1")
+        self.assertIsNone(update.parse_release(data, installed="1.1.2"))
 
     def test_both_installer_names_are_ambiguous(self):
         data = payload()
-        data["assets"] += payload(prefix="xenon")["assets"]
+        data["assets"] += payload(prefix="xenon-122")["assets"]
         with self.assertRaisesRegex(OperationError, "exactly one"):
             update.parse_release(data, installed="1.1.1")
 
     def test_only_canonical_repository_asset_urls_accepted(self):
         for url in (
             URL.replace("oxygen-me/", "someone-else/"),
-            URL.replace("xenon-122/releases", "xenon-next/releases"),
+            URL.replace("xenon/releases", "xenon-next/releases"),
+            URL.replace("xenon/releases", "xenon-122/releases"),
             URL.replace("/releases/download/", "/releases/download/extra/"),
             URL.replace("/v99.1.2/", "/v99.1.3/"),
             URL.replace("https://github.com", "https://github.com:443"),
@@ -89,43 +93,24 @@ class TestApplicationUpdate(unittest.TestCase):
                 data["assets"][0]["browser_download_url"] = url
                 update.parse_release(data)
 
-    def test_renamed_release_authentication_uses_asset_repository(self):
-        for repository in ("xenon-122", "xenon"):
-            for prefix in ("xenon-122", "xenon"):
-                with self.subTest(repository=repository, prefix=prefix):
-                    data = payload(repository, prefix)
-                    release = self.signed_release(update.parse_release(data))
-                    root = f"https://github.com/oxygen-me/{repository}/releases/download/{TAG}/"
-                    with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
-                            patch.object(update, "_open", side_effect=[
-                                io.BytesIO(json.dumps(data).encode()),
-                                io.BytesIO(release.manifest), io.BytesIO(release.signature),
-                            ]) as opened:
-                        self.assertEqual(update.check_for_update(self.context), release)
-                        self.assertEqual([call.args[0] for call in opened.call_args_list], [
-                            "https://api.github.com/repos/oxygen-me/xenon/releases/latest",
-                            root + update.MANIFEST_NAME, root + update.SIGNATURE_NAME,
-                        ])
-
-    def test_pre_rename_api_fallback(self):
+    def test_canonical_release_authentication_uses_canonical_repository(self):
         data = payload()
-        release = self.signed_release()
+        release = self.signed_release(update.parse_release(data))
+        root = URL.rsplit("/", 1)[0] + "/"
         with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
                 patch.object(update, "_open", side_effect=[
-                    HTTPError(update.API_URL, 404, "Not Found", {}, None),
                     io.BytesIO(json.dumps(data).encode()),
                     io.BytesIO(release.manifest), io.BytesIO(release.signature),
                 ]) as opened:
             self.assertEqual(update.check_for_update(self.context), release)
-            root = URL.rsplit("/", 1)[0] + "/"
             self.assertEqual([call.args[0] for call in opened.call_args_list], [
                 "https://api.github.com/repos/oxygen-me/xenon/releases/latest",
-                "https://api.github.com/repos/oxygen-me/xenon-122/releases/latest",
                 root + update.MANIFEST_NAME, root + update.SIGNATURE_NAME,
             ])
 
-    def test_non_404_or_invalid_metadata_does_not_fall_back(self):
+    def test_api_failure_does_not_fall_back(self):
         for response in (
+            HTTPError(update.API_URL, 404, "Not Found", {}, None),
             HTTPError(update.API_URL, 403, "Forbidden", {}, None),
             HTTPError(update.API_URL, 503, "Unavailable", {}, None),
             OSError("TLS error"), io.BytesIO(b"invalid JSON"),
@@ -137,30 +122,20 @@ class TestApplicationUpdate(unittest.TestCase):
                     update.check_for_update(self.context)
                 opened.assert_called_once()
 
-    def test_both_repositories_missing(self):
-        with patch.object(update, "_open", side_effect=[
-            HTTPError(url, 404, "Not Found", {}, None)
-            for url in (update.API_URL, update.LEGACY_API_URL)
-        ]) as opened:
-            with self.assertRaisesRegex(OperationError, "No published release"):
-                update.check_for_update(self.context)
-            self.assertEqual(opened.call_count, 2)
-
-    def test_cancelled_before_fallback(self):
-        self.context.raise_if_cancelled.side_effect = [
-            None, OperationCancelledError("Cancelled"),
-        ]
-        with patch.object(update, "_open", side_effect=[
-            HTTPError(update.API_URL, 404, "Not Found", {}, None),
-        ]) as opened:
+    def test_cancelled_before_api_request(self):
+        self.context.raise_if_cancelled.side_effect = OperationCancelledError("Cancelled")
+        with patch.object(update, "_open") as opened:
             with self.assertRaises(OperationCancelledError):
                 update.check_for_update(self.context)
-            opened.assert_called_once()
+            opened.assert_not_called()
 
     def test_manifest_failure_does_not_fall_back(self):
         data = payload(repository="xenon", prefix="xenon")
         # A valid signature over the legacy filename cannot authorize the new filename.
-        legacy = self.signed_release()
+        legacy = self.signed_release(asset={
+            "name": "xenon-122-99.1.2-win-x64-setup.exe",
+            "size": len(CONTENT), "sha256": DIGEST,
+        })
         with patch.object(update, "UPDATE_RELEASE_PUBLIC_KEY", self.public_key), \
                 patch.object(update, "_open", side_effect=[
                     io.BytesIO(json.dumps(data).encode()),
@@ -255,12 +230,12 @@ class TestApplicationUpdate(unittest.TestCase):
                 update.download_update(self.context, self.root, self.signed_release())
 
 
-    def test_public_brand_does_not_change_legacy_release_name(self):
+    def test_public_brand_does_not_change_release_identity(self):
         self.assertEqual(update.APPLICATION_NAME, "Xenon")
-        self.assertEqual(update.installer_names(Version("1.0.0")), ("xenon-122-1.0.0-win-x64-setup.exe",))
+        self.assertEqual(update.installer_name(Version("1.1.2")), "xenon-1.1.2-win-x64-setup.exe")
         self.assertEqual(update.APPLICATION_ID, "me.oxygen.xenon-122")
         with patch.object(update, "APPLICATION_NAME", "Different display name"):
-            self.assertEqual(update.installer_names(Version("1.0.0")), ("xenon-122-1.0.0-win-x64-setup.exe",))
+            self.assertEqual(update.installer_name(Version("1.1.2")), "xenon-1.1.2-win-x64-setup.exe")
 
     def test_newer_version(self):
         self.assertEqual(self.release, update.Release("99.1.2", NAME, URL, len(CONTENT), DIGEST))
