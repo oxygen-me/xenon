@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtCore import QByteArray
 from PySide6.QtSvg import QSvgRenderer
 
-from xenon.gui.icons import _load_svg, get_icon
+from xenon.gui.icons import BRAND_LETTERMARK, _load_svg, application_icon, get_icon
 
 
 @pytest.mark.parametrize(
@@ -43,6 +43,7 @@ from xenon.gui.icons import _load_svg, get_icon
         "filter",
         "sort",
         "delete",
+        BRAND_LETTERMARK,
     ],
 )
 def test_bundled_icon_is_valid(name: str) -> None:
@@ -90,3 +91,15 @@ def test_category_icon_color_is_preserved_on_selection(qapp):
     normal = icon.pixmap(QSize(18, 18), QIcon.Mode.Normal).toImage()
     selected = icon.pixmap(QSize(18, 18), QIcon.Mode.Selected).toImage()
     assert normal == selected
+
+
+def test_application_icon_renders_black_backing_and_white_lettermark(qapp):
+    icon = application_icon()
+    assert not icon.isNull()
+    image = icon.pixmap(64, 64).toImage()
+    assert not image.isNull()
+    colors = {image.pixelColor(x, y).name()
+              for x in range(image.width()) for y in range(image.height())
+              if image.pixelColor(x, y).alpha() == 255}
+    assert {"#000000", "#ffffff"}.issubset(colors)
+    assert image.pixelColor(0, 0).alpha() == 0

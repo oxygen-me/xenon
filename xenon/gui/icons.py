@@ -13,12 +13,9 @@ from xenon.gui.theme.stylesheet import current_colors
 from xenon.gui.theme.tokens import ColorPalette, Dimensions
 
 
-ICON_DIRECTORY = (
-    Path(__file__).resolve().parents[1]
-    / "assets"
-    / "icons"
-    / "lucide"
-)
+ASSET_DIRECTORY = Path(__file__).resolve().parents[1] / "assets"
+ICON_DIRECTORY = ASSET_DIRECTORY / "icons" / "lucide"
+BRAND_LETTERMARK = "xenon-lettermark"
 
 
 @lru_cache(maxsize=256)
@@ -29,12 +26,25 @@ def _load_svg(name: str) -> str:
     ):
         raise ValueError(f"Invalid icon name: {name!r}")
 
-    path = ICON_DIRECTORY / f"{name}.svg"
+    # Branding masters are not Lucide assets. Keep the original white SVG
+    # intact for external use and tint its single monochrome path at runtime.
+    branded = name == BRAND_LETTERMARK
+    path = (ASSET_DIRECTORY if branded else ICON_DIRECTORY) / f"{name}.svg"
 
     if not path.is_file():
         raise FileNotFoundError(f"Icon not found: {path}")
 
-    return path.read_text(encoding="utf-8")
+    svg = path.read_text(encoding="utf-8")
+    return svg.replace('fill="#ffffff"', 'fill="currentColor"') if branded else svg
+
+
+def application_icon() -> QIcon:
+    """Load the same multiresolution icon used by the executable/installer."""
+    icon = QIcon(str(ASSET_DIRECTORY / "xenon.ico"))
+    if icon.isNull() or icon.pixmap(32, 32).isNull():
+        # Retain a vector fallback if the ICO image plugin is unavailable.
+        icon = QIcon(str(ASSET_DIRECTORY / "xenon-icon.svg"))
+    return icon
 
 
 def _render_pixmap(
@@ -51,6 +61,8 @@ def _render_pixmap(
 
     if not renderer.isValid():
         raise ValueError("Invalid SVG icon.")
+
+    renderer.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
 
     pixel_size = size * scale
 

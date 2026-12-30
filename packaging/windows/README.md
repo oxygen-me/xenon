@@ -103,9 +103,14 @@ after modal dialogs close; pending requests are not persisted across shutdown.
 The executable also accepts `--open` plus a single valid magnet URI or local
 .torrent path. Other arguments are rejected.
 
-If you supply a Windows application icon at `xenon/assets/xenon.ico`, the
-build uses it for the application executable and installer. The build works
-without a custom icon too.
+The build uses `xenon/assets/xenon.ico` for the executable and installer.
+The same ICO is loaded at runtime, including source launches. Its editable
+master is `xenon/assets/xenon-icon.svg`; when changing the master, regenerate
+the single multi-resolution ICO (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72,
+80, 96, 128 and 256 pixels). Render each size from the vector and retain
+transparent pixels outside the silhouette. Inkscape and Pillow can do this
+offline; neither is a required application dependency. The title bar uses
+the separate theme-tinted `xenon-lettermark.svg` master.
 
 ## Rebuilding
 

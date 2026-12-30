@@ -47,7 +47,11 @@ def test_title_bar_height(bar):
 def test_application_lettermark_retains_accessible_title(bar):
     widget, _ = bar
 
-    assert widget._title.text() == "Xe"
+    assert not widget._title.text()
+    pixmap = widget._title.pixmap()
+    assert pixmap is not None and not pixmap.isNull()
+    assert pixmap.width() / pixmap.devicePixelRatio() == Dimensions.TITLE_BAR_LETTERMARK
+    assert pixmap.height() / pixmap.devicePixelRatio() == Dimensions.TITLE_BAR_LETTERMARK
     assert widget._title.accessibleName() == APPLICATION_NAME
 
 

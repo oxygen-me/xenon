@@ -32,6 +32,7 @@ from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.features.conversion.execution.service import ConversionService
 from xenon.gui.shell.window import Shell
+from xenon.gui.icons import application_icon
 from xenon.gui.theme.stylesheet import apply_styles
 from xenon.metadata import (
     APPLICATION_NAME,
@@ -302,5 +303,6 @@ class XenonApplication:
         # Qt's technical application name remains stable for platform paths.
         QCoreApplication.setApplicationName(EXECUTABLE_NAME)
         QApplication.setApplicationDisplayName(APPLICATION_NAME)
+        QApplication.setWindowIcon(application_icon())
         QCoreApplication.setApplicationVersion(VERSION)
         QCoreApplication.setOrganizationName(ORGANIZATION_NAME)

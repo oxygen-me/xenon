@@ -386,13 +386,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             background-color: {colors.SURFACE};
         }}
 
-        QLabel#windowTitle {{
-            color: {colors.TEXT_PRIMARY};
-            font-family: "{Typography.FAMILY}";
-            font-size: {Typography.LETTERMARK}px;
-            font-weight: 600;
-        }}
-
         QToolButton[windowControl="true"] {{
             background-color: transparent;
             border: none;

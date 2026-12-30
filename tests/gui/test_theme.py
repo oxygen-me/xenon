@@ -3,7 +3,7 @@
 import pytest
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor, QFont, QPalette, QPixmap
+from PySide6.QtGui import QColor, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QComboBox, QLabel, QLineEdit, QPushButton, QScrollBar, QStyle,
     QStyleOptionComboBox, QStyleOptionSlider, QToolButton, QVBoxLayout, QWidget,
@@ -16,7 +16,7 @@ from xenon.gui.shell.navigation_item import NavigationItem
 from xenon.gui.theme.stylesheet import (
     THEME_PROPERTY, apply_styles, create_palette, create_stylesheet,
 )
-from xenon.gui.theme.tokens import Dimensions, Typography, colors_for
+from xenon.gui.theme.tokens import Dimensions, colors_for
 from xenon.shared.appearance import Theme
 
 from tests._paths import REPOSITORY_ROOT
@@ -247,14 +247,26 @@ def test_thin_scrollbar_retains_full_handle_hit_area(styled_app, qtbot, theme, o
     assert pixel(rounded_corner) != QColor(colors_for(theme).SELECTED)
 
 
-@pytest.mark.parametrize("theme", list(Theme))
-def test_lettermark_uses_semibold_primary(styled_app, qtbot, theme):
-    apply_styles(styled_app, theme)
-    label = QLabel("Xe")
-    label.setObjectName("windowTitle")
-    qtbot.addWidget(label)
-    label.ensurePolished()
-    assert label.font().family() == Typography.FAMILY
-    assert label.font().pixelSize() == Typography.LETTERMARK
-    assert label.font().weight() == QFont.Weight.DemiBold
-    assert label.palette().color(label.foregroundRole()) == QColor(colors_for(theme).TEXT_PRIMARY)
+def test_lettermark_uses_primary_and_refreshes_on_theme_change(styled_app, qtbot):
+    from xenon.gui.shell.title_bar import TitleBar
+
+    window = QWidget()
+    qtbot.addWidget(window)
+    apply_styles(styled_app, Theme.DARK)
+    bar = TitleBar(window)
+
+    def assert_mark(theme):
+        image = bar._title.pixmap().toImage()
+        expected = QColor(colors_for(theme).TEXT_PRIMARY)
+        opaque = [image.pixelColor(x, y)
+                  for x in range(image.width()) for y in range(image.height())
+                  if image.pixelColor(x, y).alpha() == 255]
+        assert opaque and all(pixel == expected for pixel in opaque)
+        assert image.pixelColor(0, 0).alpha() == 0
+        return image
+
+    dark = assert_mark(Theme.DARK)
+    apply_styles(styled_app, Theme.LIGHT)
+    assert assert_mark(Theme.LIGHT) != dark
+    apply_styles(styled_app, Theme.DARK)
+    assert assert_mark(Theme.DARK) == dark

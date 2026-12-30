@@ -77,7 +77,6 @@ class Typography:
     CAPTION: Final = 12
     BODY: Final = 13
     SUBHEADING: Final = 16
-    LETTERMARK: Final = 18
     HEADING: Final = 22
     TITLE: Final = 28
 
@@ -107,6 +106,7 @@ class Dimensions:
     SIDEBAR_COLLAPSED: Final = 56
 
     TITLE_BAR_HEIGHT: Final = 46
+    TITLE_BAR_LETTERMARK: Final = 24
     STATUS_BAR_HEIGHT: Final = 32
 
     NAVIGATION_ITEM_HEIGHT: Final = 40
