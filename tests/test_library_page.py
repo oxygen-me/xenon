@@ -6,8 +6,10 @@ from PySide6.QtWidgets import QMessageBox
 
 from xenon.shared.errors import FileOperationError
 from xenon.shared.events.bus import EventBus
-from xenon.shared.events.types import TaskFinished
-from xenon.features.library.domain.models import LibraryEntry, LibraryStatistics, LibraryQuery
+from xenon.shared.events.types import TaskFinished, TaskProgressChanged
+from xenon.features.library.domain.models import (
+    LibraryEntry, LibraryStatistics, LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort,
+)
 from xenon.shared.tasks.models import Task
 from xenon.features.library.presentation.page import LibraryPage
 from xenon.features.library.application.service import LibraryIndexResult
@@ -32,6 +34,11 @@ def test_inventory(context):
     page.reload()
     service.query.assert_called_once_with(LibraryQuery())
     assert page._tree.topLevelItem(0).text(0) == entry.path.name
+    assert not page._tree.isHidden()
+    assert page._empty_state.isHidden()
+    assert page._selected_section.isHidden()
+    assert all(page._tree.isColumnHidden(col) for col in (5, 6, 7))
+    assert page._tree.topLevelItem(0).text(3) == "100 B"
 
 
 def test_search(context):
@@ -48,10 +55,15 @@ def test_import_completion(context):
     manager.get.return_value = task
     page.import_paths((entry.path,))
     assert not page._buttons[0].isEnabled()
+    assert not page._index_progress.isHidden()
+    bus.publish(TaskProgressChanged(task.id, 45))
+    assert page._index_progress.value() == 45
     task.result = LibraryIndexResult(1, 0, 0, ())
     bus.publish(TaskFinished(task.id, 'COMPLETED'))
     assert page._buttons[0].isEnabled()
     assert page._tree.topLevelItemCount() == 1
+    assert page._index_progress.isHidden()
+    assert page._feedback.property("textRole") == "success"
 
 
 @pytest.mark.parametrize('confirmed', [True, False])
@@ -113,6 +125,10 @@ def test_open_multiple(context):
     page._tree.selectAll()
     assert not page._inspect_button.isEnabled()
     assert not page._convert_button.isEnabled()
+    assert page._inspect_button.isHidden()
+    assert page._convert_button.isHidden()
+    assert page._remove_button.isEnabled()
+    assert page._selected_name.text() == "2 files selected"
 
 
 def test_reload_error_clears_old_tooltip(context):
@@ -133,6 +149,8 @@ def test_cancelled_index_reloads_inventory(context):
     bus.publish(TaskFinished(task.id, 'CANCELLED'))
     assert page._tree.topLevelItemCount() == 1
     assert page._buttons[0].isEnabled()
+    assert page._index_progress.isHidden()
+    assert page._feedback.text() == "Indexing cancelled."
 
 
 def test_double_click_dispatch(context, tmp_path):
@@ -147,3 +165,95 @@ def test_double_click_dispatch(context, tmp_path):
     page.inspect_requested.connect(callback)
     page._tree.itemDoubleClicked.emit(item, 0)
     callback.assert_called_once_with(path)
+
+
+def test_filter_disclosure_and_reset(context):
+    page, service, *_ = context
+    assert page._advanced_filters.isHidden()
+    assert not page._reset_filters_button.isEnabled()
+    page._filters_button.click()
+    assert not page._advanced_filters.isHidden()
+    page._search.setText("example")
+    page._media_type.setCurrentIndex(page._media_type.findData(LibraryMediaType.AUDIO))
+    page._availability.setCurrentIndex(page._availability.findData(LibraryAvailability.MISSING))
+    page._sort.setCurrentIndex(page._sort.findData(LibrarySort.DURATION))
+    page._descending.setChecked(True)
+    assert service.query.call_args.args[0] == LibraryQuery(
+        "example", LibraryMediaType.AUDIO, LibraryAvailability.MISSING, LibrarySort.DURATION, True,
+    )
+    page._filters_button.click()
+    assert page._advanced_filters.isHidden()
+    assert "active" in page._filters_button.text()
+    assert page._reset_filters_button.isEnabled()
+    service.query.reset_mock()
+    page._reset_filters_button.click()
+    service.query.assert_called_once_with(LibraryQuery())
+    assert not page._reset_filters_button.isEnabled()
+    assert "active" not in page._filters_button.text()
+    assert not page._search_timer.isActive()
+
+
+def test_technical_columns_preserve_selection(context):
+    page, service, _, _, entry = context
+    entry = LibraryEntry(entry.path, 2048, 0, duration=91.25,
+                         video_codec="h264", audio_codec="aac", width=1920, height=1080)
+    service.query.return_value = (entry,)
+    page.reload()
+    item = page._tree.topLevelItem(0)
+    item.setSelected(True)
+    assert page._selected_path.text() == str(entry.path)
+    assert "1920 × 1080" in page._selected_technical.text()
+    assert "h264" in page._selected_technical.text()
+    assert item.text(1) == "Video"
+    assert item.text(2) == "1:31"
+    assert item.text(3) == "2.00 KiB"
+    assert item.toolTip(2) == "91.25 seconds"
+    page._columns_button.click()
+    assert all(not page._tree.isColumnHidden(col) for col in (5, 6, 7))
+    assert page.selected_paths() == (entry.path,)
+    page._columns_button.click()
+    assert all(page._tree.isColumnHidden(col) for col in (5, 6, 7))
+    page.reload()
+    assert page.selected_paths() == (entry.path,)
+    assert not page._selected_section.isHidden()
+
+
+def test_empty_and_filtered_states(context):
+    page, service, *_ = context
+    service.query.return_value = ()
+    service.statistics.return_value = LibraryStatistics(0, 0, 0)
+    page.reload()
+    assert page._tree.isHidden()
+    assert not page._empty_state.isHidden()
+    assert "empty" in page._empty_state.text()
+    service.statistics.return_value = LibraryStatistics(1, 0, 100)
+    page._search.setText("no results")
+    page.reload()
+    assert "matches" in page._empty_state.text()
+    assert page._reset_filters_button.isEnabled()
+
+
+def test_missing_selection_explained(context):
+    page, service, _, _, entry = context
+    service.query.return_value = (LibraryEntry(entry.path, 0, 0, missing=True),)
+    page.reload()
+    page._tree.topLevelItem(0).setSelected(True)
+    assert not page._selection_notice.isHidden()
+    assert "Marked missing" in page._selection_notice.text()
+    assert not page._inspect_button.isEnabled()
+    assert not page._convert_button.isEnabled()
+    assert page._remove_button.isEnabled()
+
+
+def test_index_failures_use_plain_text_feedback(context):
+    page, service, bus, manager, entry = context
+    task = Task(name="Import media")
+    service.submit_import.return_value = task
+    manager.get.return_value = task
+    page.import_paths((entry.path,))
+    task.result = LibraryIndexResult(0, 0, 0, ((entry.path, "<b>failed</b>"),))
+    bus.publish(TaskFinished(task.id, "COMPLETED"))
+    assert page._index_progress.isHidden()
+    assert page._feedback.property("textRole") == "warning"
+    assert "1 failure" in page._feedback.text()
+    assert "&lt;b&gt;failed&lt;/b&gt;" in page._feedback.toolTip()
