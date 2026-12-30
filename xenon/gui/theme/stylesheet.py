@@ -643,22 +643,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             border-color: {colors.FOCUS};
         }}
 
-        /* Download workspace */
-
-        QWidget#downloadSection {{
-            background-color: {colors.SURFACE};
-            border: 1px solid {colors.BORDER};
-            border-radius: {Radius.PANEL}px;
-        }}
-
-        QScrollArea#downloadScrollArea {{
-            border: none;
-            background-color: transparent;
-        }}
-
-        QLabel#downloadExtractionStatus[error="true"] {{
-            color: {colors.ERROR};
-        }}
     """
 
 

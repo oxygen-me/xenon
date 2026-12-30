@@ -168,16 +168,18 @@ def test_initial_controls(page):
     )
 
     assert page._extraction_progress.isHidden()
+    assert page._cancel_extraction_button.isHidden()
+    assert page._dependency_status.isHidden()
 
 
 def test_initial_status(page):
     assert page._extraction_status.text() == (
-        "enter a media URL to begin"
+        "Enter a media link to begin."
     )
 
     assert (
-        page._extraction_status.property("error")
-        is False
+        page._extraction_status.property("textRole")
+        != "error"
     )
 
 
@@ -265,7 +267,7 @@ def test_valid_url_enables_extraction(page, url):
     assert page._extract_button.isEnabled()
 
     assert page._extraction_status.text() == (
-        "ready to extract"
+        "Ready to find media."
     )
 
 
@@ -273,8 +275,8 @@ def test_invalid_url_status(page):
     page.set_url("ftp://example.com/media")
 
     assert (
-        page._extraction_status.property("error")
-        is True
+        page._extraction_status.property("textRole")
+        == "error"
     )
 
     assert page._extraction_status.text() == (
@@ -287,8 +289,8 @@ def test_valid_url_clears_validation_error(page):
     page.set_url(URL)
 
     assert (
-        page._extraction_status.property("error")
-        is False
+        page._extraction_status.property("textRole")
+        != "error"
     )
 
 
@@ -297,7 +299,7 @@ def test_clear_url_restores_initial_status(page):
     page.set_url("")
 
     assert page._extraction_status.text() == (
-        "enter a media URL to begin"
+        "Enter a media link to begin."
     )
 
     assert not page._extract_button.isEnabled()
@@ -320,7 +322,7 @@ def test_start_extraction(page, manager, qtbot):
     assert not page._extraction_progress.isHidden()
 
     assert page._extraction_status.text() == (
-        "extracting remote media..."
+        "Finding available media…"
     )
 
     wait_for_idle(qtbot, page, manager)
@@ -380,7 +382,7 @@ def test_successful_extraction(
     assert page._extraction_progress.isHidden()
 
     assert page._extraction_status.text() == (
-        "extraction complete: 1 format available"
+        "Media found: 1 format reported."
     )
 
 
@@ -422,7 +424,7 @@ def test_empty_format_inventory(
     assert page.media_ready
 
     assert page._extraction_status.text() == (
-        "extraction complete: 0 formats available"
+        "No formats were reported."
     )
 
 
@@ -490,8 +492,8 @@ def test_extraction_failure(
     )
 
     assert (
-        page._extraction_status.property("error")
-        is True
+        page._extraction_status.property("textRole")
+        == "error"
     )
 
 
@@ -522,8 +524,8 @@ def test_retry_after_failure(
     assert engine.extract.call_count == 2
 
     assert (
-        page._extraction_status.property("error")
-        is False
+        page._extraction_status.property("textRole")
+        != "error"
     )
 
 
@@ -604,7 +606,7 @@ def test_cancel_extraction(
     )
 
     assert page._extraction_status.text() == (
-        "cancelling extraction..."
+        "Cancelling lookup…"
     )
 
     wait_for_idle(qtbot, page, manager)
@@ -617,8 +619,8 @@ def test_cancel_extraction(
     )
 
     assert (
-        page._extraction_status.property("error")
-        is False
+        page._extraction_status.property("textRole")
+        != "error"
     )
 
 
@@ -657,7 +659,7 @@ def test_edit_url_during_extraction(
     wait_for_idle(qtbot, page, manager)
 
     assert page._extraction_status.text() == (
-        "ready to extract"
+        "Ready to find media."
     )
 
 
@@ -830,7 +832,15 @@ def test_media_sections_shown_after_extraction(
     extract_media(page, manager, qtbot)
 
     assert not page._media_section.isHidden()
+    assert page._formats_section.isHidden()
+    page._details_button.click()
     assert not page._formats_section.isHidden()
+    assert page._details_button.text() == "Hide technical details"
+    assert page._formats_table.rowCount() == 1
+    page._details_button.click()
+    assert page._formats_section.isHidden()
+    assert page._details_button.text() == "Show technical details"
+    assert page._formats_table.rowCount() == 1
 
 
 def test_metadata_presentation(
@@ -1119,7 +1129,8 @@ def test_empty_inventory(
     extract_media(page, manager, qtbot)
 
     assert page._formats_table.rowCount() == 0
-
+    assert page._formats_section.isHidden()
+    page._details_button.click()
     assert not page._formats_section.isHidden()
 
 
@@ -1456,7 +1467,7 @@ def test_selection_pair(page, manager, engine, qtbot):
     page._audio_combo.setCurrentIndex(page._audio_combo.findData("a"))
     assert page.selection is not None
     assert page.selection.format_ids == ("v", "a")
-    assert "~2.00 KiB" in page._selection_summary.text()
+    assert "Estimated source size: 2.00 KiB" in page._selection_summary.text()
 
 
 @pytest.mark.parametrize("index", [1, 2])
@@ -1481,7 +1492,7 @@ def test_selection_remux(page, manager, qtbot):
     page._container_combo.setCurrentIndex(page._container_combo.findData(".mkv"))
     assert page.selection is not None
     assert page.selection.requires_remux
-    assert "remux" in page._selection_summary.text()
+    assert "Repackage into .mkv" in page._selection_summary.text()
 
 
 @pytest.fixture
@@ -1625,7 +1636,10 @@ def test_execution_success(destination_page, manager, qtbot, download_engine):
     assert request is not None
     assert page.download_result.output_path == request.output_path
     assert page._download_progress.value() == 100
-    assert page._download_status.text() == "download complete"
+    assert page._download_progress.isHidden()
+    assert page._cancel_download_button.isHidden()
+    assert page._download_status.property("textRole") == "success"
+    assert page._download_status.text() == "Download complete."
     assert manager.get_all()[0].status == TaskStatus.COMPLETED
     assert download_engine.download.call_count == 1
 
@@ -1679,14 +1693,16 @@ def test_execution_cancellation(destination_page, manager, qtbot, download_engin
         page.dispose()
     else:
         page.cancel_download()
-        assert page._download_status.text() == "cancelling download..."
+        assert page._download_status.text() == "Cancelling download…"
         assert not page._cancel_download_button.isEnabled()
     wait_download(qtbot, page, manager)
     assert manager.get_all()[0].status == TaskStatus.CANCELLED
     assert download_engine.download.call_count == 1
     assert page.download_result is None
     if not dispose:
-        assert page._download_status.text() == "download cancelled"
+        assert page._download_status.text() == "Download cancelled."
+        assert page._download_progress.isHidden()
+        assert page._cancel_download_button.isHidden()
         assert page._url_field.isEnabled()
         assert page._selection_section.isEnabled()
         assert page._destination_section.isEnabled()
@@ -1704,7 +1720,7 @@ def test_execution_late_cancellation(destination_page, manager, qtbot, download_
     destination_page.cancel_download()
     wait_download(qtbot, destination_page, manager)
     assert destination_page.download_result is not None
-    assert destination_page._download_status.text() == "download complete"
+    assert destination_page._download_status.text() == "Download complete."
 
 
 @pytest.fixture
@@ -1810,7 +1826,7 @@ def test_result_desktop_action(completed_page, monkeypatch, action, outcome):
         else:
             assert "Unable" in page._result_message.text()
 
-    assert page._download_status.text() == "download complete"
+    assert page._download_status.text() == "Download complete."
     assert page.download_result is not None
     assert not page._result_section.isHidden()
 
@@ -1828,3 +1844,46 @@ def test_dependency_readiness(page, manager, qtbot, yt_ready, ff_ready):
     assert page.extraction_dependencies_ready == yt_ready
     assert page.download_dependencies_ready == (yt_ready and ff_ready)
     assert page._extract_button.isEnabled() == yt_ready
+    assert page._dependency_status.isHidden() == (yt_ready and ff_ready)
+    assert not page._recheck_dependencies_button.isHidden()
+
+
+
+def test_technical_details_reset_when_source_changes(page, manager, qtbot):
+    extract_media(page, manager, qtbot)
+    page._details_button.click()
+    assert not page._formats_section.isHidden()
+    page.set_url(OTHER_URL)
+    assert page._formats_section.isHidden()
+    assert not page._details_button.isChecked()
+
+
+def test_manual_rows_and_return_to_automatic(destination_page):
+    page = destination_page
+    page._filename_field.setText("custom")
+    assert page._composition_combo.isHidden()
+    assert page._primary_combo.isHidden()
+    assert page._audio_combo.isHidden()
+    page._method_combo.setCurrentIndex(1)
+    assert not page._composition_combo.isHidden()
+    assert not page._primary_combo.isHidden()
+    assert page._audio_combo.isHidden()
+    assert page.selection is None
+    assert page._destination_status.isHidden()
+    page._composition_combo.setCurrentIndex(1)
+    assert not page._audio_combo.isHidden()
+    page._mode_combo.setCurrentIndex(2)
+    assert page._composition_combo.isHidden()
+    assert page._audio_combo.isHidden()
+    assert not page._primary_combo.isHidden()
+    page._mode_combo.setCurrentIndex(0)
+    page._method_combo.setCurrentIndex(0)
+    # Changing content may change the output container, so restore MP4 explicitly.
+    page._container_combo.setCurrentIndex(page._container_combo.findData(".mp4"))
+    assert page.selection is not None
+    assert page.selection.format_ids == ("18",)
+    assert page._filename_field.text() == "custom"
+    assert page.download_ready
+    assert page._composition_combo.isHidden()
+    assert page._primary_combo.isHidden()
+    assert page._audio_combo.isHidden()

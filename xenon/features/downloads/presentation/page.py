@@ -1,5 +1,6 @@
 """Remote media download workspace."""
 
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal, QSignalBlocker, QStandardPaths, QProcess, QUrl
@@ -13,7 +14,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QProgressBar,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
     QAbstractItemView,
@@ -60,12 +60,18 @@ from xenon.features.downloads.presentation.extraction_controller import (
     RemoteExtractionController,
 )
 from xenon.gui.theme.tokens import Dimensions, Spacing
+from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
+from xenon.gui.components.feedback import FeedbackLabel
+from xenon.gui.presentation.feedback import FeedbackTone
+from xenon.features.downloads.presentation.formatting import (
+    describe_format, describe_selection, format_bytes,
+)
 from xenon.features.downloads.execution.extraction_service import (
     RemoteExtractionService,
 )
 
 
-class DownloadPage(QWidget):
+class DownloadPage(WorkspacePage):
     """Configure remote media downloads."""
 
     url_changed = Signal(str)
@@ -82,7 +88,7 @@ class DownloadPage(QWidget):
         ffmpeg_availability_service: FFmpegAvailabilityService | None = None,
         ytdlp_availability_service: YtDlpAvailabilityService | None = None,
     ) -> None:
-        super().__init__(parent)
+        super().__init__("Download media", parent)
 
         self._disposed = False
         self._ffmpeg_availability_service = ffmpeg_availability_service
@@ -139,125 +145,34 @@ class DownloadPage(QWidget):
         )
 
     def _build_ui(self) -> None:
-        outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(0, 0, 0, 0)
-        outer_layout.setSpacing(0)
-
-        self._scroll_area = QScrollArea(self)
-
-        self._scroll_area.setObjectName(
-            "downloadScrollArea"
-        )
-
-        self._scroll_area.setWidgetResizable(True)
-
-        self._scroll_area.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
-
-        content = QWidget()
-        layout = QVBoxLayout(content)
-
-        layout.setContentsMargins(
-            Spacing.XL,
-            Spacing.XL,
-            Spacing.XL,
-            Spacing.XL,
-        )
-
-        layout.setSpacing(Spacing.LG)
-
-        heading = QLabel("download")
-        heading.setProperty("textRole", "heading")
-
-        description = QLabel(
-            "Extract remote media information and "
-            "download selected media formats."
-        )
-
-        description.setProperty(
-            "textRole",
-            "secondary",
-        )
-
-        description.setWordWrap(True)
-
-        layout.addWidget(heading)
-        layout.addWidget(description)
-        layout.addWidget(self._build_dependency_section())
-        layout.addWidget(self._build_source_section())
-
+        self.body.addWidget(self._build_source_section())
         self._media_section = self._build_media_section()
         self._formats_section = self._build_formats_section()
-
-        layout.addWidget(self._media_section)
-        layout.addWidget(self._formats_section)
-
-        self._media_section.hide()
-        self._formats_section.hide()
-
         self._selection_section = self._build_selection_section()
-        layout.addWidget(self._selection_section)
-        self._selection_section.hide()
-
         self._destination_section = self._build_destination_section()
-        layout.addWidget(self._destination_section)
-        self._destination_section.hide()
-
         self._execution_section = self._build_execution_section()
-        layout.addWidget(self._execution_section)
-        self._execution_section.hide()
         self._result_section = self._build_result_section()
-        layout.addWidget(self._result_section)
+
+        for section in (
+            self._media_section, self._formats_section, self._selection_section,
+            self._destination_section, self._execution_section, self._result_section,
+        ):
+            self.body.addWidget(section)
+            section.hide()
         self._refresh_result_presentation()
-        layout.addStretch()
+        self.body.addStretch()
 
-        self._scroll_area.setWidget(content)
+    @staticmethod
+    def _create_section(title: str) -> tuple[WorkspaceSection, QVBoxLayout]:
+        section = WorkspaceSection(title, framed=True)
+        return section, section.body
 
-        outer_layout.addWidget(self._scroll_area)
-
-    def _create_section(
-        self,
-        title: str,
-    ) -> tuple[QWidget, QVBoxLayout]:
-        section = QWidget()
-
-        section.setObjectName("downloadSection")
-
-        section.setAttribute(
-            Qt.WidgetAttribute.WA_StyledBackground,
-            True,
-        )
-
-        layout = QVBoxLayout(section)
-
-        layout.setContentsMargins(
-            Spacing.LG,
-            Spacing.LG,
-            Spacing.LG,
-            Spacing.LG,
-        )
-
-        layout.setSpacing(Spacing.MD)
-
-        heading = QLabel(title)
-        heading.setProperty("textRole", "subheading")
-
-        layout.addWidget(heading)
-
-        return section, layout
-
-    def _build_dependency_section(self) -> QWidget:
-        section, layout = self._create_section("dependencies")
-        self._dependency_status = QLabel()
-        self._dependency_status.setTextFormat(Qt.TextFormat.PlainText)
-        self._dependency_status.setWordWrap(True)
-        self._recheck_dependencies_button = QPushButton("recheck dependencies")
-        self._recheck_dependencies_button.clicked.connect(self._recheck_dependencies)
-        layout.addWidget(self._dependency_status)
-        layout.addWidget(self._recheck_dependencies_button)
-        section.setVisible(any(self._dependency_services()))
-        return section
+    @staticmethod
+    def _feedback_label() -> FeedbackLabel:
+        label = FeedbackLabel()
+        label.setWordWrap(True)
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        return label
 
     def _dependency_services(self):
         return self._ytdlp_availability_service, self._ffmpeg_availability_service
@@ -276,22 +191,33 @@ class DownloadPage(QWidget):
 
     def _refresh_dependencies(self) -> None:
         messages = []
+        errors = []
+        needs_setup = False
         for name, service in zip(("yt-dlp", "FFmpeg / FFprobe"), self._dependency_services()):
             if service is None:
                 continue
             availability = service.availability
             if availability.is_available:
-                message = "available"
-            elif availability.status == ToolAvailabilityStatus.CHECKING:
-                message = "checking..."
+                continue
+            if availability.status == ToolAvailabilityStatus.CHECKING:
+                messages.append(f"Checking {name}…")
             elif availability.status == ToolAvailabilityStatus.UNCHECKED:
-                message = "not checked"
+                messages.append(f"{name} has not been checked. Select Check tools.")
             else:
-                message = "unavailable; install or repair the tools and recheck"
+                needs_setup = True
+                messages.append(f"{name} is unavailable. Install or repair it, then check tools.")
                 if availability.error:
-                    message += f" ({availability.error})"
-            messages.append(f"{name}: {message}")
-        self._dependency_status.setText("\n".join(messages))
+                    errors.append(f"{name}: {availability.error}")
+        self._dependency_status.set_feedback(
+            "\n".join(messages),
+            FeedbackTone.WARNING if needs_setup else FeedbackTone.INFO,
+        )
+        self._dependency_status.setToolTip(
+            "<qt>" + "<br>".join(escape(error) for error in errors) + "</qt>"
+            if errors else ""
+        )
+        self._dependency_status.setVisible(bool(messages))
+        self._recheck_dependencies_button.setVisible(any(self._dependency_services()))
         self._recheck_dependencies_button.setEnabled(
             not self._disposed and not self.is_downloading and not self.is_extracting
             and not any(service is not None and service.availability.status == ToolAvailabilityStatus.CHECKING
@@ -310,86 +236,35 @@ class DownloadPage(QWidget):
                 service.refresh()
 
     def _build_source_section(self) -> QWidget:
-        section, layout = self._create_section("source")
-
-        url_label = QLabel("media URL")
-
-        url_label.setProperty(
-            "textRole",
-            "secondary",
-        )
-
+        section, layout = self._create_section("Media link")
+        self._recheck_dependencies_button = QPushButton("Check tools")
+        self._recheck_dependencies_button.clicked.connect(self._recheck_dependencies)
+        section.header.addWidget(self._recheck_dependencies_button)
         self._url_field = QLineEdit()
-
-        self._url_field.setPlaceholderText(
-            "Enter a media URL..."
-        )
-
-        self._url_field.setAccessibleName(
-            "Remote media URL"
-        )
-
+        self._url_field.setPlaceholderText("Paste a supported media link")
+        self._url_field.setAccessibleName("Remote media URL")
         self._url_field.setClearButtonEnabled(True)
-
-        url_label.setBuddy(self._url_field)
-
-        self._extract_button = QPushButton("extract")
-        self._cancel_extraction_button = QPushButton(
-            "cancel"
-        )
-
-        for control in (
-            self._url_field,
-            self._extract_button,
-            self._cancel_extraction_button,
-        ):
-            control.setFixedHeight(
-                Dimensions.CONTROL_HEIGHT
-            )
-
+        self._extract_button = QPushButton("Find media")
+        self._extract_button.setProperty("primaryAction", True)
+        self._cancel_extraction_button = QPushButton("Cancel lookup")
+        for control in (self._url_field, self._extract_button, self._cancel_extraction_button):
+            control.setFixedHeight(Dimensions.CONTROL_HEIGHT)
         row = QHBoxLayout()
         row.setSpacing(Spacing.SM)
-
         row.addWidget(self._url_field, 1)
         row.addWidget(self._extract_button)
         row.addWidget(self._cancel_extraction_button)
-
-        self._extraction_status = QLabel()
-        self._extraction_status.setObjectName(
-            "downloadExtractionStatus"
-        )
-
-        self._extraction_status.setProperty(
-            "textRole",
-            "secondary",
-        )
-
-        self._extraction_status.setTextFormat(
-            Qt.TextFormat.PlainText
-        )
-
-        self._extraction_status.setWordWrap(True)
-
-        self._extraction_status.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-
+        self._extraction_status = self._feedback_label()
+        self._dependency_status = self._feedback_label()
         self._extraction_progress = QProgressBar()
-
         self._extraction_progress.setRange(0, 0)
         self._extraction_progress.setTextVisible(False)
-
-        self._extraction_progress.setAccessibleName(
-            "Remote media extraction progress"
-        )
-
+        self._extraction_progress.setAccessibleName("Remote media extraction progress")
         self._extraction_progress.hide()
-
-        layout.addWidget(url_label)
         layout.addLayout(row)
         layout.addWidget(self._extraction_status)
         layout.addWidget(self._extraction_progress)
-
+        layout.addWidget(self._dependency_status)
         return section
 
     def _connect_signals(self) -> None:
@@ -479,12 +354,12 @@ class DownloadPage(QWidget):
 
         if self._extraction.is_cancelling:
             self._set_extraction_status(
-                "cancelling extraction..."
+                "Cancelling lookup…", tone=FeedbackTone.INFO
             )
 
         elif self.is_extracting:
             self._set_extraction_status(
-                "extracting remote media..."
+                "Finding available media…", tone=FeedbackTone.INFO
             )
 
         elif self._extraction.error is not None:
@@ -499,13 +374,14 @@ class DownloadPage(QWidget):
             count = len(self._media_info.formats)
 
             self._set_extraction_status(
-                f"extraction complete: {count} "
-                f"{'format' if count == 1 else 'formats'} available"
+                f"Media found: {count} {'format' if count == 1 else 'formats'} reported."
+                if count else "No formats were reported.",
+                tone=FeedbackTone.SUCCESS if count else FeedbackTone.WARNING,
             )
 
         elif not self.url:
             self._set_extraction_status(
-                "enter a media URL to begin"
+                "Enter a media link to begin."
             )
 
         elif (error := self._url_error()) is not None:
@@ -516,7 +392,7 @@ class DownloadPage(QWidget):
 
         else:
             self._set_extraction_status(
-                "ready to extract"
+                "Ready to find media."
             )
 
         self._update_controls()
@@ -548,6 +424,8 @@ class DownloadPage(QWidget):
             and not self._extraction.is_cancelling
         )
 
+        self._extract_button.setVisible(not busy)
+        self._cancel_extraction_button.setVisible(busy)
         self._extraction_progress.setVisible(
             not self._disposed and busy
         )
@@ -557,24 +435,12 @@ class DownloadPage(QWidget):
         self._refresh_dependencies()
 
     def _set_extraction_status(
-        self,
-        message: str,
-        *,
-        error: bool = False,
+        self, message: str, *, error: bool = False,
+        tone: FeedbackTone = FeedbackTone.NEUTRAL,
     ) -> None:
-        self._extraction_status.setText(message)
-
-        self._extraction_status.setProperty(
-            "error",
-            error,
+        self._extraction_status.set_feedback(
+            message, FeedbackTone.ERROR if error else tone
         )
-
-        style = self._extraction_status.style()
-
-        style.unpolish(self._extraction_status)
-        style.polish(self._extraction_status)
-
-        self._extraction_status.update()
 
     def dispose(self) -> None:
         """Release the extraction lifecycle controller."""
@@ -602,63 +468,41 @@ class DownloadPage(QWidget):
         self._update_controls()
 
     def _build_media_section(self) -> QWidget:
-        section, layout = self._create_section(
-            "media information"
-        )
-
-        form = QFormLayout()
-
-        form.setHorizontalSpacing(Spacing.LG)
-        form.setVerticalSpacing(Spacing.SM)
-
-        form.setFieldGrowthPolicy(
-            QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
-        )
+        section, layout = self._create_section("Media found")
+        self._details_button = QPushButton("Show technical details")
+        self._details_button.setCheckable(True)
+        self._details_button.toggled.connect(self._toggle_details)
+        section.header.addWidget(self._details_button)
 
         self._metadata_fields: dict[str, QLabel] = {}
-
-        fields = (
-            ("title", "title"),
-            ("uploader", "uploader"),
-            ("duration", "duration"),
-            ("extractor", "extractor"),
-            ("media_id", "media ID"),
-            ("live_status", "live status"),
-            ("format_count", "available formats"),
-        )
-
-        for key, name in fields:
-            label = QLabel(name)
-
-            label.setProperty(
-                "textRole",
-                "secondary",
-            )
-
-            value = QLabel("unknown")
-
-            value.setTextFormat(
-                Qt.TextFormat.PlainText
-            )
-
-            value.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-            )
-
-            value.setWordWrap(True)
-
-            value.setSizePolicy(
-                QSizePolicy.Policy.Ignored,
-                QSizePolicy.Policy.Preferred,
-            )
-
-            self._metadata_fields[key] = value
-
-            form.addRow(label, value)
-
-        layout.addLayout(form)
-
+        title = self._metadata_value("title", role="subheading")
+        layout.addWidget(title)
+        self._media_form = self._metadata_form()
+        for key, label in (("uploader", "Uploader"), ("duration", "Duration")):
+            self._media_form.addRow(label, self._metadata_value(key))
+        layout.addLayout(self._media_form)
         return section
+
+    def _toggle_details(self, expanded: bool) -> None:
+        self._details_button.setText(
+            "Hide technical details" if expanded else "Show technical details"
+        )
+        self._formats_section.setVisible(expanded and self.media_ready)
+
+    @staticmethod
+    def _metadata_form() -> QFormLayout:
+        form = QFormLayout()
+        form.setHorizontalSpacing(Spacing.LG)
+        form.setVerticalSpacing(Spacing.SM)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        return form
+
+    def _metadata_value(self, key: str, *, role: str = "body") -> QLabel:
+        value = workspace_label("unknown", role)
+        value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._metadata_fields[key] = value
+        return value
 
     @staticmethod
     def _format_duration(
@@ -717,11 +561,20 @@ class DownloadPage(QWidget):
 
         for key, value in values.items():
             self._metadata_fields[key].setText(value)
+        self._media_form.setRowVisible(self._metadata_fields["uploader"], bool(media.uploader))
+        self._media_form.setRowVisible(self._metadata_fields["duration"], media.duration is not None)
 
     def _build_formats_section(self) -> QWidget:
         section, layout = self._create_section(
-            "available formats"
+            "Technical details"
         )
+        form = self._metadata_form()
+        for key, label in (
+            ("extractor", "Extractor"), ("media_id", "Media ID"),
+            ("live_status", "Live status"), ("format_count", "Reported formats"),
+        ):
+            form.addRow(label, self._metadata_value(key))
+        layout.addLayout(form)
 
         self._format_summary = QLabel()
 
@@ -850,34 +703,8 @@ class DownloadPage(QWidget):
         if size is None:
             return "unknown"
 
-        value = float(size)
-
-        units = (
-            "B",
-            "KiB",
-            "MiB",
-            "GiB",
-            "TiB",
-        )
-
-        unit = units[0]
-
-        for unit in units:
-            if value < 1024 or unit == units[-1]:
-                break
-
-            value /= 1024
-
-        if unit == "B":
-            text = f"{size} B"
-
-        else:
-            text = f"{value:.2f} {unit}"
-
-        if format_info.is_size_estimated:
-            return f"~{text}"
-
-        return text
+        text = format_bytes(size)
+        return f"~{text}" if format_info.is_size_estimated else text
 
     @staticmethod
     def _format_drm(
@@ -997,6 +824,7 @@ class DownloadPage(QWidget):
 
             self._format_summary.clear()
 
+            self._details_button.setChecked(False)
             self._media_section.hide()
             self._formats_section.hide()
             self._reset_destination(None)
@@ -1010,7 +838,7 @@ class DownloadPage(QWidget):
         self._populate_formats(media)
 
         self._media_section.show()
-        self._formats_section.show()
+        self._formats_section.setVisible(self._details_button.isChecked())
         self._reset_destination(media)
         self._reset_selection()
         self._selection_section.show()
@@ -1021,41 +849,44 @@ class DownloadPage(QWidget):
         return self._selection
 
     def _build_selection_section(self) -> QWidget:
-        section, layout = self._create_section("download configuration")
+        section, layout = self._create_section("Download options")
         form = QFormLayout()
         form.setHorizontalSpacing(Spacing.LG)
         form.setVerticalSpacing(Spacing.SM)
         self._mode_combo = QComboBox()
         for label, mode in (
-            ("video + audio", DownloadMode.VIDEO_AUDIO),
-            ("video only", DownloadMode.VIDEO_ONLY),
-            ("audio only", DownloadMode.AUDIO_ONLY),
+            ("Video and audio", DownloadMode.VIDEO_AUDIO),
+            ("Video only", DownloadMode.VIDEO_ONLY),
+            ("Audio only", DownloadMode.AUDIO_ONLY),
         ):
             self._mode_combo.addItem(label, mode)
         self._container_combo = QComboBox()
         self._method_combo = QComboBox()
-        for label, value in (("automatic", "auto"), ("manual", "manual")):
+        for label, value in (("Automatic (recommended)", "auto"), ("Choose formats manually", "manual")):
             self._method_combo.addItem(label, value)
         self._composition_combo = QComboBox()
-        self._composition_combo.addItem("combined", "combined")
-        self._composition_combo.addItem("separate streams", "pair")
+        self._composition_combo.addItem("Combined video and audio", "combined")
+        self._composition_combo.addItem("Separate video and audio", "pair")
         self._primary_combo = QComboBox()
         self._audio_combo = QComboBox()
+        for combo in (self._primary_combo, self._audio_combo):
+            # A long format description should not force the entire page wider.
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(20)
         for label, control in (
-            ("mode", self._mode_combo),
-            ("container", self._container_combo),
-            ("selection", self._method_combo),
-            ("stream configuration", self._composition_combo),
-            ("format / video", self._primary_combo),
-            ("audio format", self._audio_combo),
+            ("Content", self._mode_combo),
+            ("Output format", self._container_combo),
+            ("Format selection", self._method_combo),
+            ("Stream configuration", self._composition_combo),
+            ("Source format", self._primary_combo),
+            ("Audio format", self._audio_combo),
         ):
             control.setAccessibleName(label)
             control.setFixedHeight(Dimensions.CONTROL_HEIGHT)
             form.addRow(label, control)
+        self._selection_form = form
         layout.addLayout(form)
-        self._selection_summary = QLabel()
-        self._selection_summary.setTextFormat(Qt.TextFormat.PlainText)
-        self._selection_summary.setWordWrap(True)
+        self._selection_summary = self._feedback_label()
         layout.addWidget(self._selection_summary)
         self._mode_combo.currentIndexChanged.connect(self._rebuild_containers)
         self._container_combo.currentIndexChanged.connect(self._refresh_selection)
@@ -1082,7 +913,7 @@ class DownloadPage(QWidget):
                     continue
                 if mode != DownloadMode.VIDEO_ONLY and not profile.audio.codecs:
                     continue
-                self._container_combo.addItem(extension, extension)
+                self._container_combo.addItem(extension.lstrip(".").upper(), extension)
             preferred = previous if previous is not None else ".mp4"
             index = self._container_combo.findData(preferred)
             if index >= 0:
@@ -1104,22 +935,27 @@ class DownloadPage(QWidget):
         for combo, kind in ((self._primary_combo, primary_type), (self._audio_combo, RemoteFormatType.AUDIO_ONLY)):
             with QSignalBlocker(combo):
                 combo.clear()
-                combo.addItem("select a format", None)
+                combo.addItem("Select a format", None)
                 for item in formats:
                     if item.format_type == kind:
-                        combo.addItem(f"{item.format_id} · {item.extension or 'unknown'} · {self._format_resolution(item)} · {self._format_size(item)}", item.format_id)
+                        combo.addItem(describe_format(item), item.format_id)
         self._composition_combo.setEnabled(manual and combined_mode)
         self._primary_combo.setEnabled(manual)
         self._audio_combo.setEnabled(manual and pair)
+        self._selection_form.setRowVisible(self._composition_combo, manual and combined_mode)
+        self._selection_form.setRowVisible(self._primary_combo, manual)
+        self._selection_form.setRowVisible(self._audio_combo, manual and pair)
         self._refresh_selection()
 
     def _refresh_selection(self) -> None:
+        for combo in (self._primary_combo, self._audio_combo):
+            combo.setToolTip(f"<qt>{escape(combo.currentText())}</qt>" if combo.currentData() else "")
         self._resolve_selection()
         self._refresh_destination()
 
     def _resolve_selection(self) -> None:
         self._selection = None
-        self._selection_summary.clear()
+        self._selection_summary.set_feedback("")
         media = self._media_info
         if self._disposed or media is None:
             return
@@ -1141,16 +977,10 @@ class DownloadPage(QWidget):
                 self.url, media, extension=extension, mode=mode, format_ids=ids,
             )
         except ValidationError as error:
-            self._selection_summary.setText(str(error))
+            self._selection_summary.set_feedback(str(error), FeedbackTone.WARNING)
             return
         self._selection = selection
-        processing = "merge" if selection.requires_merge else "remux" if selection.requires_remux else "direct download"
-        size = selection.estimated_size
-        size_text = "unknown" if size is None else self._format_size(RemoteFormat(format_id="summary", **({"approximate_file_size": size} if selection.is_size_estimated else {"file_size": size})))
-        self._selection_summary.setText(
-            f"formats: {', '.join(selection.format_ids)} · size: {size_text} · {processing}"
-        )
-
+        self._selection_summary.set_feedback(describe_selection(selection))
 
     @staticmethod
     def _validate_filename(filename: str) -> None:
@@ -1178,7 +1008,7 @@ class DownloadPage(QWidget):
         return filename
 
     def _build_destination_section(self) -> QWidget:
-        section, layout = self._create_section("output destination")
+        section, layout = self._create_section("Save as")
         form = QFormLayout()
         form.setHorizontalSpacing(Spacing.LG)
         form.setVerticalSpacing(Spacing.SM)
@@ -1188,28 +1018,28 @@ class DownloadPage(QWidget):
             )
         )
         self._directory_field.setAccessibleName("Output directory")
-        self._browse_directory_button = QPushButton("browse")
+        self._browse_directory_button = QPushButton("Choose folder…")
         directory_row = QHBoxLayout()
         directory_row.addWidget(self._directory_field, 1)
         directory_row.addWidget(self._browse_directory_button)
-        form.addRow("directory", directory_row)
+        form.addRow("Folder", directory_row)
         self._filename_field = QLineEdit()
         self._filename_field.setAccessibleName("Output filename")
         self._extension_label = QLabel()
         filename_row = QHBoxLayout()
         filename_row.addWidget(self._filename_field, 1)
         filename_row.addWidget(self._extension_label)
-        form.addRow("filename", filename_row)
+        form.addRow("File name", filename_row)
         for control in (
             self._directory_field, self._browse_directory_button,
             self._filename_field,
         ):
             control.setFixedHeight(Dimensions.CONTROL_HEIGHT)
-        self._overwrite_checkbox = QCheckBox("overwrite existing file")
+        self._overwrite_checkbox = QCheckBox("Replace existing file")
         layout.addLayout(form)
         layout.addWidget(self._overwrite_checkbox)
-        self._destination_status = QLabel()
-        self._output_path_label = QLabel()
+        self._destination_status = self._feedback_label()
+        self._output_path_label = workspace_label("", "secondary")
         for label in (self._output_path_label, self._destination_status):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
@@ -1288,19 +1118,22 @@ class DownloadPage(QWidget):
 
     def _update_destination_feedback(self) -> None:
         self._output_path_label.clear()
-        self._destination_status.clear()
+        self._output_path_label.hide()
+        self._destination_status.set_feedback("")
+        self._destination_status.hide()
         self._extension_label.setText(
             self._container_combo.currentData() or "" if self.media_ready else ""
         )
-        if self._disposed or self._media_info is None:
+        if self._disposed or self._media_info is None or self.selection is None:
             return
         try:
             request = self._build_download_request()
         except (ValidationError, FileOperationError, OSError, RuntimeError, ValueError) as error:
-            self._destination_status.setText(str(error))
+            self._destination_status.set_feedback(str(error), FeedbackTone.WARNING)
+            self._destination_status.show()
             return
         self._output_path_label.setText(str(request.output_path))
-        self._destination_status.setText("ready to download")
+        self._output_path_label.show()
 
     @property
     def is_downloading(self) -> bool:
@@ -1311,18 +1144,15 @@ class DownloadPage(QWidget):
         return self._download_result
 
     def _build_execution_section(self) -> QWidget:
-        section, layout = self._create_section("download execution")
-        self._download_button = QPushButton("download")
-        self._cancel_download_button = QPushButton("cancel")
-        row = QHBoxLayout()
+        section, layout = self._create_section("Download")
+        self._download_button = QPushButton("Download file")
+        self._download_button.setProperty("primaryAction", True)
+        self._cancel_download_button = QPushButton("Cancel download")
         for button in (self._download_button, self._cancel_download_button):
             button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
-            row.addWidget(button)
-        row.addStretch()
-        layout.addLayout(row)
-        self._download_status = QLabel()
-        self._download_status.setTextFormat(Qt.TextFormat.PlainText)
-        self._download_status.setWordWrap(True)
+            section.header.addWidget(button)
+        self._download_status = self._feedback_label()
+        self._download_status.hide()
         layout.addWidget(self._download_status)
         self._download_progress = QProgressBar()
         self._download_progress.setAccessibleName("Download progress")
@@ -1332,10 +1162,18 @@ class DownloadPage(QWidget):
         self._cancel_download_button.clicked.connect(self.cancel_download)
         return section
 
+    def _set_download_status(
+        self, message: str, tone: FeedbackTone = FeedbackTone.NEUTRAL,
+    ) -> None:
+        self._download_status.set_feedback(message, tone)
+        self._download_status.setVisible(bool(message))
+
     def _refresh_execution_controls(self) -> None:
         task = self._active_download
         self._execution_section.setVisible(not self._disposed and self.media_ready)
         self._download_button.setEnabled(not self._disposed and self.download_ready)
+        self._download_button.setVisible(not self.is_downloading)
+        self._cancel_download_button.setVisible(self.is_downloading)
         self._cancel_download_button.setEnabled(
             not self._disposed and task is not None and task.status == TaskStatus.RUNNING
         )
@@ -1343,7 +1181,7 @@ class DownloadPage(QWidget):
     def _clear_download_feedback(self) -> None:
         self._download_result = None
         self._refresh_result_presentation()
-        self._download_status.clear()
+        self._set_download_status("")
         self._download_progress.hide()
 
     def start_download(self) -> None:
@@ -1355,10 +1193,10 @@ class DownloadPage(QWidget):
         request = self.download_request
         if request is None:
             self._refresh_destination()
-            self._download_status.setText("Configure a valid download first.")
+            self._set_download_status("Configure a valid download first.", FeedbackTone.WARNING)
             return
         self._submitting_download = True
-        self._download_status.setText("starting download...")
+        self._set_download_status("Starting download…", FeedbackTone.INFO)
         self._download_progress.setRange(0, 0)
         self._download_progress.show()
         self._update_controls()
@@ -1370,7 +1208,7 @@ class DownloadPage(QWidget):
                 return
             self._active_download = task
         except Exception as error:
-            self._download_status.setText(str(error) or type(error).__name__)
+            self._set_download_status(str(error) or type(error).__name__, FeedbackTone.ERROR)
             self._download_progress.hide()
         finally:
             self._submitting_download = False
@@ -1401,32 +1239,33 @@ class DownloadPage(QWidget):
             self._download_progress.setRange(0, 100)
             self._download_progress.setValue(int(task.progress))
         if task.status == TaskStatus.CANCELLING:
-            self._download_status.setText("cancelling download...")
+            self._set_download_status("Cancelling download…", FeedbackTone.INFO)
         elif task.status == TaskStatus.RUNNING:
-            self._download_status.setText("downloading...")
+            self._set_download_status("Downloading…", FeedbackTone.INFO)
         elif task.is_finished:
             self._active_download = None
+            self._download_progress.hide()
             if task.status == TaskStatus.COMPLETED and isinstance(task.result, DownloadResult):
                 self._download_result = task.result
-                self._download_status.setText("download complete")
+                self._set_download_status("Download complete.", FeedbackTone.SUCCESS)
             elif task.status == TaskStatus.CANCELLED:
-                self._download_status.setText("download cancelled")
+                self._set_download_status("Download cancelled.")
             else:
-                self._download_status.setText(task.error or "Invalid download result.")
+                self._set_download_status(task.error or "Invalid download result.", FeedbackTone.ERROR)
             self._refresh_result_presentation()
             self._refresh_destination()
         self._update_controls()
 
     def _build_result_section(self) -> QWidget:
-        section, layout = self._create_section("download result")
+        section, layout = self._create_section("Saved file")
         form = QFormLayout()
         self._result_fields: dict[str, QLabel] = {}
 
         for key, name in (
-            ("filename", "filename"),
-            ("size", "file size"),
-            ("elapsed", "elapsed time"),
-            ("path", "output path"),
+            ("filename", "File name"),
+            ("size", "File size"),
+            ("elapsed", "Elapsed time"),
+            ("path", "File path"),
         ):
             label = QLabel(name)
             label.setProperty("textRole", "secondary")
@@ -1445,18 +1284,15 @@ class DownloadPage(QWidget):
 
         layout.addLayout(form)
         row = QHBoxLayout()
-        self._open_output_button = QPushButton("open file")
-        self._reveal_output_button = QPushButton("show in Explorer")
+        self._open_output_button = QPushButton("Open file")
+        self._reveal_output_button = QPushButton("Show in Explorer")
         for button in (self._open_output_button, self._reveal_output_button):
             button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
             row.addWidget(button)
         row.addStretch()
         layout.addLayout(row)
 
-        self._result_message = QLabel()
-        self._result_message.setTextFormat(Qt.TextFormat.PlainText)
-        self._result_message.setWordWrap(True)
-        self._result_message.setProperty("textRole", "secondary")
+        self._result_message = self._feedback_label()
         layout.addWidget(self._result_message)
 
         self._open_output_button.clicked.connect(self._open_output)
@@ -1465,14 +1301,7 @@ class DownloadPage(QWidget):
 
     @staticmethod
     def _format_result_size(size: int) -> str:
-        if size < 1024:
-            return f"{size} B"
-        value = float(size)
-        for unit in ("KiB", "MiB", "GiB", "TiB"):
-            value /= 1024
-            if value < 1024 or unit == "TiB":
-                return f"{value:.2f} {unit}"
-        raise AssertionError("Unreachable size unit.")
+        return format_bytes(size)
 
     def _refresh_result_presentation(self) -> None:
         result = self._download_result
@@ -1489,14 +1318,16 @@ class DownloadPage(QWidget):
         for key, field in self._result_fields.items():
             field.setText(values.get(key, ""))
 
-        self._result_message.clear()
+        self._result_message.set_feedback("")
         self._result_message.hide()
         self._open_output_button.setEnabled(available)
         self._reveal_output_button.setEnabled(available)
         self._result_section.setVisible(available)
 
-    def _set_result_message(self, message: str) -> None:
-        self._result_message.setText(message)
+    def _set_result_message(
+        self, message: str, tone: FeedbackTone = FeedbackTone.NEUTRAL,
+    ) -> None:
+        self._result_message.set_feedback(message, tone)
         self._result_message.show()
 
     def _get_result_output(self) -> Path | None:
@@ -1512,7 +1343,7 @@ class DownloadPage(QWidget):
                     "The downloaded output file is no longer available."
                 )
         except (ValidationError, OSError) as error:
-            self._set_result_message(str(error))
+            self._set_result_message(str(error), FeedbackTone.ERROR)
             return None
         return path
 
@@ -1524,9 +1355,9 @@ class DownloadPage(QWidget):
             if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
                 raise OSError("Unable to open the downloaded file.")
         except OSError as error:
-            self._set_result_message(str(error))
+            self._set_result_message(str(error), FeedbackTone.ERROR)
             return
-        self._set_result_message("output file open requested")
+        self._set_result_message("File open requested.")
 
     def _reveal_output(self) -> None:
         path = self._get_result_output()
@@ -1539,6 +1370,6 @@ class DownloadPage(QWidget):
             if not started:
                 raise OSError("Unable to launch File Explorer.")
         except OSError as error:
-            self._set_result_message(str(error))
+            self._set_result_message(str(error), FeedbackTone.ERROR)
             return
-        self._set_result_message("output location open requested")
+        self._set_result_message("File location open requested.")
