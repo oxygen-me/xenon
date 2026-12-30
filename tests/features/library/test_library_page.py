@@ -2,6 +2,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtWidgets import QMessageBox
 
 from xenon.shared.errors import FileOperationError
@@ -12,13 +13,14 @@ from xenon.features.library.domain.models import (
 )
 from xenon.shared.tasks.models import Task
 from xenon.features.library.presentation.page import LibraryPage
+from xenon.features.library.presentation.model import ENTRY_ROLE, TECHNICAL_COLUMNS
 from xenon.features.library.application.service import LibraryIndexResult
 
 
 @pytest.fixture
 def context(qtbot):
     service = Mock()
-    entry = LibraryEntry(Path(r'C:\Media\example.mp4'), 100, 123)
+    entry = LibraryEntry(Path('C:/Media/example.mp4'), 100, 123)
     service.query.return_value = (entry,)
     service.statistics.return_value = LibraryStatistics(1, 0, 100)
     bus = EventBus()
@@ -29,16 +31,25 @@ def context(qtbot):
     page.dispose()
 
 
+
+def select_entry(page, row=0, *, extend=False):
+    index = page._model.index(row, 0)
+    flags = QItemSelectionModel.SelectionFlag
+    page._selection.select(index, (flags.Select if extend else flags.ClearAndSelect) | flags.Rows)
+    page._selection.setCurrentIndex(index, flags.NoUpdate)
+    return index
+
+
 def test_inventory(context):
     page, service, _, _, entry = context
     page.reload()
     service.query.assert_called_once_with(LibraryQuery())
-    assert page._tree.topLevelItem(0).text(0) == entry.path.name
-    assert not page._tree.isHidden()
+    assert page._model.index(0, 0).data() == entry.path.name
+    assert not page._views.isHidden()
     assert page._empty_state.isHidden()
     assert page._selected_section.isHidden()
-    assert all(page._tree.isColumnHidden(col) for col in (5, 6, 7))
-    assert page._tree.topLevelItem(0).text(3) == "100 B"
+    assert all(page._details.isColumnHidden(col) for col in TECHNICAL_COLUMNS)
+    assert page._model.index(0, 3).data() == "100 B"
 
 
 def test_search(context):
@@ -64,7 +75,7 @@ def test_import_completion(context):
     task.result = LibraryIndexResult(1, 0, 0, ())
     bus.publish(TaskFinished(task.id, 'COMPLETED'))
     assert page._buttons[0].isEnabled()
-    assert page._tree.topLevelItemCount() == 1
+    assert page._model.rowCount() == 1
     assert page._index_progress.isHidden()
     assert page._feedback.property("textRole") == "success"
 
@@ -86,9 +97,8 @@ def test_non_media_selection_has_no_media_actions(context, tmp_path):
     path.touch()
     service.query.return_value = (LibraryEntry(path, 0, 0),)
     page.reload()
-    item = page._tree.topLevelItem(0)
-    item.setSelected(True)
-    assert item.text(1) == "Code"
+    index = select_entry(page)
+    assert index.siblingAtColumn(1).data() == "Code"
     assert not page._inspect_button.isEnabled()
     assert not page._convert_button.isEnabled()
     assert page._inspect_button.isHidden()
@@ -96,7 +106,7 @@ def test_non_media_selection_has_no_media_actions(context, tmp_path):
     assert page._remove_button.isEnabled()
     callback = Mock()
     page.inspect_requested.connect(callback)
-    page._tree.itemDoubleClicked.emit(item, 0)
+    page._list.doubleClicked.emit(index)
     callback.assert_not_called()
 
 
@@ -108,7 +118,7 @@ def test_inspected_image_has_no_conversion_action(context, tmp_path):
         LibraryEntry(path, 0, 0, video_codec="png", width=32, height=32),
     )
     page.reload()
-    page._tree.topLevelItem(0).setSelected(True)
+    select_entry(page)
     assert page._inspect_button.isEnabled()
     assert not page._convert_button.isEnabled()
 
@@ -117,7 +127,7 @@ def test_inspected_image_has_no_conversion_action(context, tmp_path):
 def test_remove(context, monkeypatch, confirmed):
     page, service, _, _, entry = context
     page.reload()
-    page._tree.topLevelItem(0).setSelected(True)
+    select_entry(page)
     service.remove.return_value = 1
     monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Yes if confirmed else QMessageBox.StandardButton.No)
     page.remove_selected()
@@ -142,7 +152,7 @@ def test_open_available(context, tmp_path, action):
     path.touch()
     service.query.return_value = (LibraryEntry(path, 0, 0, video_codec="h264"),)
     page.reload()
-    page._tree.topLevelItem(0).setSelected(True)
+    select_entry(page)
     callback = Mock()
     getattr(page, f"{action}_requested").connect(callback)
     getattr(page, f"_{action}_button").click()
@@ -155,7 +165,7 @@ def test_open_unavailable(context, tmp_path, missing):
     path = tmp_path / "missing.mp4"
     service.query.return_value = (LibraryEntry(path, 0, 0, video_codec="h264", missing=missing),)
     page.reload()
-    page._tree.topLevelItem(0).setSelected(True)
+    select_entry(page)
     callback = Mock()
     page.inspect_requested.connect(callback)
     assert page._inspect_button.isEnabled() == (not missing)
@@ -169,7 +179,7 @@ def test_open_multiple(context):
     page, service, _, _, entry = context
     service.query.return_value = (entry, LibraryEntry(entry.path.with_name("other.mp4"), 0, 0))
     page.reload()
-    page._tree.selectAll()
+    page._list.selectAll()
     assert not page._inspect_button.isEnabled()
     assert not page._convert_button.isEnabled()
     assert page._inspect_button.isHidden()
@@ -194,7 +204,7 @@ def test_cancelled_index_reloads_inventory(context):
     manager.get.return_value = task
     page.import_paths((entry.path,))
     bus.publish(TaskFinished(task.id, 'CANCELLED'))
-    assert page._tree.topLevelItemCount() == 1
+    assert page._model.rowCount() == 1
     assert page._buttons[0].isEnabled()
     assert page._index_progress.isHidden()
     assert page._feedback.text() == "Indexing cancelled."
@@ -206,11 +216,10 @@ def test_double_click_dispatch(context, tmp_path):
     path.touch()
     service.query.return_value = (LibraryEntry(path, 0, 0, video_codec="h264"),)
     page.reload()
-    item = page._tree.topLevelItem(0)
-    item.setSelected(True)
+    index = select_entry(page)
     callback = Mock()
     page.inspect_requested.connect(callback)
-    page._tree.itemDoubleClicked.emit(item, 0)
+    page._list.doubleClicked.emit(index)
     callback.assert_called_once_with(path)
 
 
@@ -246,20 +255,20 @@ def test_technical_columns_preserve_selection(context):
                          video_codec="h264", audio_codec="aac", width=1920, height=1080)
     service.query.return_value = (entry,)
     page.reload()
-    item = page._tree.topLevelItem(0)
-    item.setSelected(True)
+    index = select_entry(page)
     assert page._selected_path.text() == str(entry.path)
     assert "1920 × 1080" in page._selected_technical.text()
     assert "h264" in page._selected_technical.text()
-    assert item.text(1) == "Video"
-    assert item.text(2) == "1:31"
-    assert item.text(3) == "2.00 KiB"
-    assert item.toolTip(2) == "91.25 seconds"
+    assert index.siblingAtColumn(1).data() == "Video"
+    assert index.siblingAtColumn(2).data() == "1:31"
+    assert index.siblingAtColumn(3).data() == "2.00 KiB"
+    assert index.siblingAtColumn(2).data(Qt.ItemDataRole.ToolTipRole) == "91.25 seconds"
+    page._details_button.click()
     page._columns_button.click()
-    assert all(not page._tree.isColumnHidden(col) for col in (5, 6, 7))
+    assert all(not page._details.isColumnHidden(col) for col in TECHNICAL_COLUMNS)
     assert page.selected_paths() == (entry.path,)
     page._columns_button.click()
-    assert all(page._tree.isColumnHidden(col) for col in (5, 6, 7))
+    assert all(page._details.isColumnHidden(col) for col in TECHNICAL_COLUMNS)
     page.reload()
     assert page.selected_paths() == (entry.path,)
     assert not page._selected_section.isHidden()
@@ -270,13 +279,13 @@ def test_empty_and_filtered_states(context):
     service.query.return_value = ()
     service.statistics.return_value = LibraryStatistics(0, 0, 0)
     page.reload()
-    assert page._tree.isHidden()
+    assert page._views.isHidden()
     assert not page._empty_state.isHidden()
     assert "empty" in page._empty_state.text()
     service.statistics.return_value = LibraryStatistics(1, 0, 100)
     page._search.setText("no results")
     page.reload()
-    assert "matches" in page._empty_state.text()
+    assert "No files match" in page._empty_state.text()
     assert page._reset_filters_button.isEnabled()
 
 
@@ -284,7 +293,7 @@ def test_missing_selection_explained(context):
     page, service, _, _, entry = context
     service.query.return_value = (LibraryEntry(entry.path, 0, 0, missing=True),)
     page.reload()
-    page._tree.topLevelItem(0).setSelected(True)
+    select_entry(page)
     assert not page._selection_notice.isHidden()
     assert "Marked missing" in page._selection_notice.text()
     assert not page._inspect_button.isEnabled()
@@ -304,3 +313,104 @@ def test_index_failures_use_plain_text_feedback(context):
     assert page._feedback.property("textRole") == "warning"
     assert "1 failure" in page._feedback.text()
     assert "&lt;b&gt;failed&lt;/b&gt;" in page._feedback.toolTip()
+
+
+
+def test_list_and_details_share_order_selection_and_actions(context):
+    page, service, _, _, entry = context
+    second = LibraryEntry(entry.path.with_name("other.mp4"), 200, 0, video_codec="h264")
+    service.query.return_value = (entry, second)
+    page.reload()
+    assert page._views.currentWidget() is page._list
+    assert page._list_button.isChecked()
+    assert page._columns_button.isHidden()
+    assert page._list.model() is page._details.model() is page._model
+    assert page._list.selectionModel() is page._details.selectionModel()
+    assert page._model.index(1, 0).data(ENTRY_ROLE) == second
+    assert not page._model.index(1, 0).data(Qt.ItemDataRole.DecorationRole).isNull()
+    # List selection may consist of only its displayed column.
+    page._selection.select(page._model.index(1, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+    page._details_button.click()
+    assert page._views.currentWidget() is page._details
+    assert page._details_button.isChecked()
+    assert not page._columns_button.isHidden()
+    assert page.selected_paths() == (second.path,)
+    assert page._selection.isRowSelected(1, page._model.index(1, 0).parent())
+    assert page._inspect_button.isEnabled()
+    assert page._convert_button.isEnabled()
+    select_entry(page, 0, extend=True)
+    page._list_button.click()
+    assert page.selected_paths() == (entry.path, second.path)
+    assert page._remove_button.isEnabled()
+    assert not page._inspect_button.isEnabled()
+    assert page._columns_button.isHidden()
+    service.query.assert_called_once_with(LibraryQuery())
+
+
+def test_reload_restores_canonical_paths_not_old_rows(context):
+    page, service, _, _, entry = context
+    second = LibraryEntry(entry.path.with_name("other.mp4"), 200, 0)
+    service.query.return_value = (entry, second)
+    page.reload()
+    select_entry(page, 0)
+    select_entry(page, 1, extend=True)
+    changed = LibraryEntry(Path(str(second.path).upper()), 300, 0)
+    service.query.return_value = (changed,)
+    page.reload()
+    assert page.selected_paths() == (changed.path,)
+    assert page._selection.currentIndex().row() == 0
+    assert page._selected_name.text() == changed.path.name
+    service.query.return_value = ()
+    page.reload()
+    assert not page.selected_paths()
+    assert page._selected_section.isHidden()
+
+
+def test_details_header_sort_uses_query(context):
+    page, service, *_ = context
+    page.reload()
+    page._details_button.click()
+    header = page._details.horizontalHeader()
+    service.query.reset_mock()
+    header.sectionClicked.emit(3)
+    service.query.assert_called_once_with(LibraryQuery(sort=LibrarySort.SIZE))
+    assert header.sortIndicatorSection() == 3
+    assert header.sortIndicatorOrder() == Qt.SortOrder.AscendingOrder
+    service.query.reset_mock()
+    header.sectionClicked.emit(3)
+    service.query.assert_called_once_with(LibraryQuery(sort=LibrarySort.SIZE, descending=True))
+    assert header.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+    service.query.reset_mock()
+    header.sectionClicked.emit(1)
+    service.query.assert_not_called()
+    assert header.sortIndicatorSection() == 3
+    page._reset_filters_button.click()
+    assert header.sortIndicatorSection() == 0
+    assert header.sortIndicatorOrder() == Qt.SortOrder.AscendingOrder
+
+
+def test_details_columns_and_model_roles(context):
+    from datetime import datetime
+
+    page, service, _, _, entry = context
+    unknown = LibraryEntry(entry.path.with_name("unknown.xyz"), 1234,
+                           1_700_000_000_000_000_000, missing=True)
+    service.query.return_value = (unknown,)
+    page.reload()
+    model = page._model
+    assert model.rowCount() == 1
+    assert model.columnCount() == 9
+    assert model.rowCount(model.index(0, 0)) == 0
+    assert model.data(model.index(1, 0)) is None
+    assert model.index(0, 1).data() == "Unknown"
+    assert model.index(0, 4).data() == "Missing"
+    assert model.index(0, 7).data() == str(unknown.path)
+    assert model.index(0, 8).data() == datetime.fromtimestamp(
+        1_700_000_000).strftime("%Y-%m-%d %H:%M")
+    assert model.index(0, 3).data(Qt.ItemDataRole.ToolTipRole) == "1,234 bytes"
+    assert "Missing" in model.index(0, 0).data(Qt.ItemDataRole.ToolTipRole)
+    assert not model.index(0, 0).data(Qt.ItemDataRole.DecorationRole).isNull()
+    assert model.index(0, 1).data(Qt.ItemDataRole.DecorationRole) is None
+    assert not page._details.isColumnHidden(7)
+    assert not page._details.isColumnHidden(8)
+    assert page._details.horizontalHeader().sectionsMovable()

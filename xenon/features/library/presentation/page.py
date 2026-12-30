@@ -3,21 +3,25 @@ from html import escape
 from pathlib import Path
 import stat
 
-from PySide6.QtCore import Qt, QTimer, QSignalBlocker, Signal
+from PySide6.QtCore import Qt, QSize, QTimer, QSignalBlocker, Signal, QItemSelectionModel, QItemSelection
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLineEdit,
-    QComboBox, QCheckBox, QTreeWidget, QTreeWidgetItem, QAbstractItemView,
+    QComboBox, QCheckBox, QListView, QTableView, QStackedWidget, QButtonGroup, QAbstractItemView,
     QFileDialog, QMessageBox, QHeaderView, QSizePolicy, QProgressBar,
 )
 
 from xenon.shared.errors import XenonError, ValidationError
 from xenon.features.library.application.scanning import inspect_path
 from xenon.shared.events.types import TaskFinished, TaskProgressChanged
-from xenon.features.library.domain.models import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort
+from xenon.features.library.domain.models import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort, library_path_key
 from xenon.gui.components.drop_overlay import DropOverlay
-from xenon.gui.theme.tokens import Spacing
+from xenon.gui.theme.tokens import Spacing, Dimensions
+from xenon.gui.theme.events import THEME_CHANGED
+from xenon.gui.icons import set_themed_icon
 from xenon.features.library.application.service import LibraryIndexResult
-from xenon.features.library.presentation.formatting import CATEGORY_LABELS, entry_columns, inventory_summary, technical_summary
+from xenon.features.library.presentation.formatting import CATEGORY_LABELS, inventory_summary, technical_summary
+from xenon.features.library.presentation.model import LibraryResultModel, SORT_COLUMNS, TECHNICAL_COLUMNS
+from xenon.features.library.presentation.list_delegate import LibraryListDelegate
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
 from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
@@ -33,7 +37,7 @@ class LibraryPage(WorkspacePage):
         self._task_manager = task_manager
         self._task_id = None
         self._disposed = False
-        self._entries = {}
+        self._updating_selection = False
         self._build_ui()
         self._drop_overlay = DropOverlay(self, title="Import files", description="Drop files or folders to add them to the library.")
         self._subscriptions = (
@@ -62,6 +66,21 @@ class LibraryPage(WorkspacePage):
 
         inventory = WorkspaceSection("Indexed files", framed=True)
         inventory.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._list_button = QPushButton("List")
+        self._details_button = QPushButton("Details")
+        self._view_buttons = QButtonGroup(self)
+        for button, name, index in (
+            (self._list_button, "view-list", 0),
+            (self._details_button, "view-details", 1),
+        ):
+            button.setCheckable(True)
+            button.setToolTip(f"{button.text()} view")
+            button.setAccessibleName(f"{button.text()} view")
+            set_themed_icon(button, name)
+            self._view_buttons.addButton(button, index)
+            inventory.header.addWidget(button)
+        self._list_button.setChecked(True)
+        self._view_buttons.idClicked.connect(self._switch_view)
         self._columns_button = QPushButton("Show technical columns")
         self._columns_button.setCheckable(True)
         self._columns_button.toggled.connect(self._toggle_columns)
@@ -142,30 +161,54 @@ class LibraryPage(WorkspacePage):
         self._index_progress.hide()
         inventory.body.addWidget(self._index_progress)
 
-        self._tree = QTreeWidget()
-        self._tree.setObjectName("libraryList")
-        self._tree.setAccessibleName("Library files")
-        self._tree.setHeaderLabels(["Name", "Type", "Duration", "Size", "Status", "Video codec", "Audio codec", "Path"])
-        self._tree.setRootIsDecorated(False)
-        self._tree.setAlternatingRowColors(True)
-        self._tree.setUniformRowHeights(True)
-        self._tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self._tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._tree.setMinimumHeight(144)
-        header = self._tree.header()
-        header.setStretchLastSection(False)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in enumerate((85, 90, 95, 95, 105, 105, 300), 1):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
-            self._tree.setColumnWidth(column, width)
+        self._model = LibraryResultModel(self)
+        self._list = QListView()
+        self._list.setObjectName("libraryList")
+        self._list.setAccessibleName("Library files, list view")
+        self._list.setUniformItemSizes(True)
+        self._list.setResizeMode(QListView.ResizeMode.Adjust)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setItemDelegate(LibraryListDelegate(self._list))
+
+        self._details = QTableView()
+        self._details.setObjectName("libraryDetails")
+        self._details.setAccessibleName("Library files, details view")
+        self._details.setShowGrid(False)
+        self._details.verticalHeader().hide()
+        self._details.verticalHeader().setDefaultSectionSize(32)
+        self._details.setAlternatingRowColors(True)
+
+        self._selection = QItemSelectionModel(self._model, self)
+        self._views = QStackedWidget()
+        self._views.setMinimumHeight(144)
+        for view in (self._list, self._details):
+            view.setModel(self._model)
+            view.setSelectionModel(self._selection)
+            view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+            view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            view.setIconSize(QSize(Dimensions.ICON_MEDIUM, Dimensions.ICON_MEDIUM))
+            view.doubleClicked.connect(self._open_double_clicked)
+            self._views.addWidget(view)
+        self._list.setModelColumn(0)
+        self._selection.selectionChanged.connect(self._selection_changed)
+
+        header = self._details.horizontalHeader()
+        header.setSectionsMovable(True)
+        header.setSectionsClickable(True)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for column, width in enumerate((240, 110, 90, 118, 105, 105, 105, 300, 155)):
+            self._details.setColumnWidth(column, width)
+        # Keep the everyday metadata visible before the long path column.
+        header.moveSection(header.visualIndex(8), header.visualIndex(7))
+        header.sectionClicked.connect(self._sort_details_column)
         self._toggle_columns(False)
-        self._tree.itemSelectionChanged.connect(self._update_actions)
-        self._tree.itemDoubleClicked.connect(self._open_double_clicked)
+        self._update_sort_indicator()
         self._empty_state = workspace_label("Library not loaded yet.", "secondary")
         self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
         inventory.body.addWidget(self._empty_state, 1)
-        inventory.body.addWidget(self._tree, 1)
-        self._tree.hide()
+        inventory.body.addWidget(self._views, 1)
+        self._views.hide()
         self._columns_button.hide()
         self.body.addWidget(inventory, 1)
 
@@ -199,10 +242,51 @@ class LibraryPage(WorkspacePage):
                          self._refresh_button, self._remove_button]
         self._update_filter_controls()
 
+    def event(self, event):
+        if event.type() == THEME_CHANGED and hasattr(self, "_model"):
+            self._model.refresh_icons()
+        return super().event(event)
+
+    def _switch_view(self, index):
+        # List may select only column zero. Normalize to full rows so the
+        # same selection is highlighted across every Details column.
+        selection = QItemSelection()
+        for first, last in self._selected_row_ranges():
+            selection.select(self._model.index(first, 0), self._model.index(last, 0))
+        flags = QItemSelectionModel.SelectionFlag
+        self._selection.select(selection, flags.ClearAndSelect | flags.Rows)
+        self._views.setCurrentIndex(index)
+        self._columns_button.setVisible(index == 1 and self._model.rowCount() > 0)
+        current = self._selection.currentIndex()
+        if current.isValid():
+            # A Details cursor may be on a column that List does not display.
+            current = current.siblingAtColumn(0)
+            self._selection.setCurrentIndex(current, QItemSelectionModel.SelectionFlag.NoUpdate)
+            self._views.currentWidget().scrollTo(current)
+
     def _toggle_columns(self, expanded: bool) -> None:
-        for column in (5, 6, 7):
-            self._tree.setColumnHidden(column, not expanded)
+        for column in TECHNICAL_COLUMNS:
+            self._details.setColumnHidden(column, not expanded)
         self._columns_button.setText("Hide technical columns" if expanded else "Show technical columns")
+
+    def _update_sort_indicator(self):
+        query = self._query()
+        column = next(col for col, sort in SORT_COLUMNS.items() if sort is query.sort)
+        header = self._details.horizontalHeader()
+        header.setSortIndicator(column, Qt.SortOrder.DescendingOrder if query.descending
+                                else Qt.SortOrder.AscendingOrder)
+        header.setSortIndicatorShown(True)
+
+    def _sort_details_column(self, column):
+        sort = SORT_COLUMNS.get(column)
+        if sort is None or not self._ready():
+            self._update_sort_indicator()
+            return
+        descending = not self._descending.isChecked() if self._sort.currentData() is sort else False
+        with QSignalBlocker(self._sort), QSignalBlocker(self._descending):
+            self._sort.setCurrentIndex(self._sort.findData(sort))
+            self._descending.setChecked(descending)
+        self._filter_changed()
 
     def _toggle_filters(self, expanded: bool) -> None:
         self._advanced_filters.setVisible(expanded)
@@ -251,29 +335,75 @@ class LibraryPage(WorkspacePage):
         self._update_filter_controls()
         self.reload()
 
+    def _selected_row_ranges(self):
+        # Use ranges rather than materializing one QModelIndex per selected cell.
+        ranges = []
+        for selection in sorted(self._selection.selection(), key=lambda span: span.top()):
+            first, last = selection.top(), selection.bottom()
+            if ranges and first <= ranges[-1][1] + 1:
+                ranges[-1] = (ranges[-1][0], max(ranges[-1][1], last))
+            else:
+                ranges.append((first, last))
+        return ranges
+
+    def _selected_entries(self):
+        return tuple(self._model.entry_at(row) for first, last in self._selected_row_ranges()
+                     for row in range(first, last + 1))
+
     def selected_paths(self):
-        return tuple(Path(item.data(0, Qt.ItemDataRole.UserRole)) for item in self._tree.selectedItems())
+        return tuple(entry.path for entry in self._selected_entries())
+
+    def _selection_changed(self):
+        if not self._updating_selection:
+            self._update_actions()
+
+    def _replace_results(self, entries):
+        selected = {library_path_key(path) for path in self.selected_paths()}
+        current = self._model.entry_at(self._selection.currentIndex().row())
+        current_key = library_path_key(current.path) if current else None
+        self._updating_selection = True
+        try:
+            self._model.replace_entries(entries)
+            selection = QItemSelection()
+            rows = sorted(index.row() for key in selected
+                          if (index := self._model.index_for_key(key)).isValid())
+            first = last = None
+            for row in rows:
+                if last is not None and row != last + 1:
+                    selection.select(self._model.index(first, 0), self._model.index(last, 0))
+                    first = None
+                if first is None:
+                    first = row
+                last = row
+            if first is not None:
+                selection.select(self._model.index(first, 0), self._model.index(last, 0))
+            flags = QItemSelectionModel.SelectionFlag
+            self._selection.select(selection, flags.ClearAndSelect | flags.Rows)
+            if current_key is not None:
+                index = self._model.index_for_key(current_key)
+                if index.isValid():
+                    self._selection.setCurrentIndex(index, flags.NoUpdate)
+        finally:
+            self._updating_selection = False
 
     def _ready(self):
         return not self._disposed and self._task_id is None and self.isEnabled()
 
     def _update_actions(self):
         ready = self._ready()
-        paths = self.selected_paths()
+        entries = self._selected_entries()
         for button in self._buttons:
             button.setEnabled(ready)
-        self._remove_button.setEnabled(ready and bool(paths))
-        single = len(paths) == 1
-        entry = self._entries.get(paths[0]) if single else None
-        self._inspect_button.setEnabled(ready and self._selected_available_path() is not None)
-        self._convert_button.setEnabled(
-            ready and self._selected_available_path(for_conversion=True) is not None
-        )
+        self._remove_button.setEnabled(ready and bool(entries))
+        entry = entries[0] if len(entries) == 1 else None
+        available = ready and entry is not None and not entry.missing
+        self._inspect_button.setEnabled(available and entry.can_inspect)
+        self._convert_button.setEnabled(available and entry.can_convert)
         self._inspect_button.setVisible(entry is not None and entry.can_inspect)
         self._convert_button.setVisible(entry is not None and entry.can_convert)
-        self._selected_section.setVisible(bool(paths))
+        self._selected_section.setVisible(bool(entries))
         self._selected_name.setText(
-            entry.path.name if entry else f"{len(paths)} files selected" if paths else ""
+            entry.path.name if entry else f"{len(entries)} files selected" if entries else ""
         )
         self._selected_path.setText(str(entry.path) if entry else "")
         self._selected_path.setVisible(entry is not None)
@@ -290,17 +420,18 @@ class LibraryPage(WorkspacePage):
         self.setAcceptDrops(ready)
 
     def _selected_available_path(self, *, for_conversion=False):
-        paths = self.selected_paths()
-        if len(paths) != 1:
+        entries = self._selected_entries()
+        if len(entries) != 1:
             return None
-        entry = self._entries.get(paths[0])
+        entry = entries[0]
         if entry is None or entry.missing:
             return None
         supported = entry.can_convert if for_conversion else entry.can_inspect
         return entry.path if supported else None
 
-    def _open_double_clicked(self, item, column):
-        if item.isSelected():
+    def _open_double_clicked(self, index):
+        if index.isValid() and (self._selection.isRowSelected(index.row(), index.parent())
+                                or self._selection.isSelected(index)):
             self._open_selected(self.inspect_requested)
 
     def _set_feedback(self, message, tone=FeedbackTone.NEUTRAL, *, tooltip=""):
@@ -337,26 +468,12 @@ class LibraryPage(WorkspacePage):
         except XenonError as error:
             self.set_operation_error(str(error))
             return
-        selected = set(self.selected_paths())
-        self._entries = {entry.path: entry for entry in entries}
-        with QSignalBlocker(self._tree):
-            self._tree.clear()
-            for entry in entries:
-                item = QTreeWidgetItem(list(entry_columns(entry)))
-                item.setData(0, Qt.ItemDataRole.UserRole, str(entry.path))
-                item.setData(0, Qt.ItemDataRole.UserRole + 1, entry.missing)
-                path_tooltip = f"<qt>{escape(str(entry.path))}</qt>"
-                item.setToolTip(0, path_tooltip)
-                item.setToolTip(7, path_tooltip)
-                item.setToolTip(3, f"{entry.size:,} bytes")
-                if entry.duration is not None:
-                    item.setToolTip(2, f"{entry.duration} seconds")
-                self._tree.addTopLevelItem(item)
-                item.setSelected(entry.path in selected)
+        self._replace_results(entries)
+        self._update_sort_indicator()
         self._summary.setText(inventory_summary(len(entries), stats))
         self._summary.show()
-        self._tree.setVisible(bool(entries))
-        self._columns_button.setVisible(bool(entries))
+        self._views.setVisible(bool(entries))
+        self._columns_button.setVisible(bool(entries) and self._views.currentIndex() == 1)
         self._empty_state.setText(
             "No files match the current search or filters." if stats.total
             else "Your library is empty. Import files or folders to get started."
@@ -482,7 +599,8 @@ class LibraryPage(WorkspacePage):
         self._index_progress.hide()
         self._drop_overlay.deactivate()
         for control in (self._search, self._media_type, self._filters_button,
-                        self._availability, self._sort, self._descending, self._columns_button):
+                        self._availability, self._sort, self._descending, self._columns_button,
+                        self._list_button, self._details_button):
             control.setEnabled(False)
         for subscription in self._subscriptions:
             subscription.cancel()

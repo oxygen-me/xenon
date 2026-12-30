@@ -595,7 +595,8 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         
         /* Background task list */
 
-        QTreeWidget#libraryList,
+        QListView#libraryList,
+        QTableView#libraryDetails,
         QTreeWidget#torrentList,
         QTreeWidget#taskList {{
             background-color: {colors.BACKGROUND};
@@ -605,7 +606,8 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             outline: none;
         }}
 
-        QTreeWidget#libraryList:focus,
+        QListView#libraryList:focus,
+        QTableView#libraryDetails:focus,
         QTreeWidget#torrentList:focus,
         QTreeWidget#taskList:focus {{
             border-color: {colors.FOCUS};
@@ -618,7 +620,8 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             outline: none;
         }}
 
-        QTreeWidget#libraryList::item,
+        QListView#libraryList::item,
+        QTableView#libraryDetails::item,
         QTreeWidget#torrentList::item,
         QTreeWidget#taskList::item,
         QTreeWidget#recentTaskList::item {{
@@ -626,7 +629,8 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             padding: 2px 8px;
         }}
 
-        QTreeWidget#libraryList::item:selected,
+        QListView#libraryList::item:selected,
+        QTableView#libraryDetails::item:selected,
         QTreeWidget#torrentList::item:selected,
         QTreeWidget#taskList::item:selected,
         QTreeWidget#recentTaskList::item:selected {{
@@ -634,7 +638,11 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             color: {colors.TEXT_PRIMARY};
         }}
 
-        QTreeWidget#libraryList QHeaderView::section,
+        QTableView#libraryDetails QHeaderView {{
+            background-color: {colors.SURFACE};
+        }}
+
+        QTableView#libraryDetails QHeaderView::section,
         QTreeWidget#torrentList QHeaderView::section,
         QTreeWidget#taskList QHeaderView::section,
         QTreeWidget#recentTaskList QHeaderView::section {{
