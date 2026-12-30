@@ -3,24 +3,29 @@ from html import escape
 from pathlib import Path
 import stat
 
-from PySide6.QtCore import Qt, QSize, QTimer, QSignalBlocker, Signal, QItemSelectionModel, QItemSelection
+from PySide6.QtCore import Qt, QSize, QTimer, QSignalBlocker, Signal, QItemSelectionModel, QItemSelection, QProcess
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLineEdit,
     QComboBox, QCheckBox, QListView, QTableView, QStackedWidget, QButtonGroup, QAbstractItemView,
-    QFileDialog, QMessageBox, QHeaderView, QSizePolicy, QProgressBar,
+    QFileDialog, QMessageBox, QHeaderView, QSizePolicy, QProgressBar, QApplication, QMenu,
 )
 
-from xenon.shared.errors import XenonError, ValidationError
+from xenon.shared.errors import ConfigurationError, XenonError, ValidationError
 from xenon.features.library.application.scanning import inspect_path
 from xenon.shared.events.types import TaskFinished, TaskProgressChanged
 from xenon.features.library.domain.models import LibraryQuery, LibraryMediaType, LibraryAvailability, LibrarySort, library_path_key
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.theme.tokens import Spacing, Dimensions
 from xenon.gui.theme.events import THEME_CHANGED
-from xenon.gui.icons import set_themed_icon
+from xenon.gui.icons import get_icon, set_themed_icon
 from xenon.features.library.application.service import LibraryIndexResult
 from xenon.features.library.presentation.formatting import CATEGORY_LABELS, inventory_summary, technical_summary
-from xenon.features.library.presentation.model import LibraryResultModel, SORT_COLUMNS, TECHNICAL_COLUMNS
+from xenon.features.library.domain.preferences import (
+    COLUMN_KEYS, DEFAULT_COLUMNS, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
+    DetailColumn, LibraryPreferences, LibraryView,
+)
+from xenon.features.library.presentation.model import HEADERS, LibraryResultModel, SORT_COLUMNS, TECHNICAL_COLUMNS
+from xenon.features.library.presentation.grid_delegate import GRID_SIZE, LibraryGridDelegate
 from xenon.features.library.presentation.list_delegate import LibraryListDelegate
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
 from xenon.gui.components.feedback import FeedbackLabel
@@ -31,14 +36,30 @@ class LibraryPage(WorkspacePage):
     inspect_requested = Signal(object)
     convert_requested = Signal(object)
 
-    def __init__(self, service, event_bus, task_manager, parent=None):
+    def __init__(self, service, event_bus, task_manager, parent=None, *, preferences_store=None):
         super().__init__("Library", parent)
         self._service = service
         self._task_manager = task_manager
         self._task_id = None
         self._disposed = False
         self._updating_selection = False
+        self._applying_columns = False
+        self._preferences_store = preferences_store
+        self._preferences = LibraryPreferences()
+        preference_error = ""
+        if preferences_store is not None:
+            try:
+                self._preferences = preferences_store.load()
+            except ConfigurationError as error:
+                preference_error = str(error)
         self._build_ui()
+        self._preference_timer = QTimer(self)
+        self._preference_timer.setSingleShot(True)
+        self._preference_timer.setInterval(250)
+        self._preference_timer.timeout.connect(self._save_preferences)
+        self._restore_preferences()
+        self._preference_notice.set_feedback(preference_error, FeedbackTone.WARNING)
+        self._preference_notice.setVisible(bool(preference_error))
         self._drop_overlay = DropOverlay(self, title="Import files", description="Drop files or folders to add them to the library.")
         self._subscriptions = (
             event_bus.subscribe(TaskFinished, self._finished),
@@ -47,6 +68,7 @@ class LibraryPage(WorkspacePage):
         self._update_actions()
 
     def _build_ui(self):
+        self.body.setSpacing(Spacing.LG)
         self.body.removeWidget(self.title_label)
         heading = QHBoxLayout()
         heading.addWidget(self.title_label, 1)
@@ -68,10 +90,12 @@ class LibraryPage(WorkspacePage):
         inventory.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._list_button = QPushButton("List")
         self._details_button = QPushButton("Details")
+        self._grid_button = QPushButton("Grid")
         self._view_buttons = QButtonGroup(self)
         for button, name, index in (
             (self._list_button, "view-list", 0),
             (self._details_button, "view-details", 1),
+            (self._grid_button, "view-grid", 2),
         ):
             button.setCheckable(True)
             button.setToolTip(f"{button.text()} view")
@@ -84,13 +108,15 @@ class LibraryPage(WorkspacePage):
         self._columns_button = QPushButton("Show technical columns")
         self._columns_button.setCheckable(True)
         self._columns_button.toggled.connect(self._toggle_columns)
-        inventory.header.addWidget(self._columns_button)
         self._refresh_button = QPushButton("Refresh library")
         self._refresh_button.clicked.connect(self.refresh)
         inventory.header.addWidget(self._refresh_button)
         self._summary = workspace_label("", "secondary")
         self._summary.hide()
-        inventory.body.addWidget(self._summary)
+        summary_row = QHBoxLayout()
+        summary_row.addWidget(self._summary, 1)
+        summary_row.addWidget(self._columns_button)
+        inventory.body.addLayout(summary_row)
 
         filters = QHBoxLayout()
         self._search = QLineEdit()
@@ -151,6 +177,11 @@ class LibraryPage(WorkspacePage):
             combo.currentIndexChanged.connect(self._filter_changed)
         self._descending.toggled.connect(self._filter_changed)
 
+        self._preference_notice = FeedbackLabel()
+        self._preference_notice.setWordWrap(True)
+        self._preference_notice.hide()
+        inventory.body.addWidget(self._preference_notice)
+
         self._feedback = FeedbackLabel()
         self._feedback.setWordWrap(True)
         self._feedback.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -170,6 +201,22 @@ class LibraryPage(WorkspacePage):
         self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._list.setItemDelegate(LibraryListDelegate(self._list))
 
+        self._grid = QListView()
+        self._grid.setObjectName("libraryGrid")
+        self._grid.setAccessibleName("Library files, grid view")
+        self._grid.setViewMode(QListView.ViewMode.IconMode)
+        self._grid.setFlow(QListView.Flow.LeftToRight)
+        self._grid.setWrapping(True)
+        self._grid.setMovement(QListView.Movement.Static)
+        self._grid.setResizeMode(QListView.ResizeMode.Adjust)
+        self._grid.setGridSize(GRID_SIZE)
+        self._grid.setUniformItemSizes(True)
+        self._grid.setMouseTracking(True)
+        self._grid.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._grid.setSelectionRectVisible(True)
+        self._grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._grid.setItemDelegate(LibraryGridDelegate(self._grid))
+
         self._details = QTableView()
         self._details.setObjectName("libraryDetails")
         self._details.setAccessibleName("Library files, details view")
@@ -181,15 +228,20 @@ class LibraryPage(WorkspacePage):
         self._selection = QItemSelectionModel(self._model, self)
         self._views = QStackedWidget()
         self._views.setMinimumHeight(144)
-        for view in (self._list, self._details):
+        for view in (self._list, self._details, self._grid):
             view.setModel(self._model)
             view.setSelectionModel(self._selection)
             view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
             view.setIconSize(QSize(Dimensions.ICON_MEDIUM, Dimensions.ICON_MEDIUM))
             view.doubleClicked.connect(self._open_double_clicked)
+            view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            view.customContextMenuRequested.connect(
+                lambda point, view=view: self._open_context_menu(view, point)
+            )
             self._views.addWidget(view)
         self._list.setModelColumn(0)
+        self._grid.setModelColumn(0)
         self._selection.selectionChanged.connect(self._selection_changed)
 
         header = self._details.horizontalHeader()
@@ -197,12 +249,14 @@ class LibraryPage(WorkspacePage):
         header.setSectionsClickable(True)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for column, width in enumerate((240, 110, 90, 118, 105, 105, 105, 300, 155)):
-            self._details.setColumnWidth(column, width)
-        # Keep the everyday metadata visible before the long path column.
-        header.moveSection(header.visualIndex(8), header.visualIndex(7))
+        header.setMinimumSectionSize(MIN_COLUMN_WIDTH)
+        header.setMaximumSectionSize(MAX_COLUMN_WIDTH)
         header.sectionClicked.connect(self._sort_details_column)
-        self._toggle_columns(False)
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.setToolTip("Right-click a column header to choose visible columns or reset the layout.")
+        header.customContextMenuRequested.connect(self._open_columns_menu)
+        self._column_widths = {}
+        self._apply_columns(DEFAULT_COLUMNS)
         self._update_sort_indicator()
         self._empty_state = workspace_label("Library not loaded yet.", "secondary")
         self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -212,13 +266,23 @@ class LibraryPage(WorkspacePage):
         self._columns_button.hide()
         self.body.addWidget(inventory, 1)
 
-        self._selected_section = WorkspaceSection("Selection", framed=True)
+        self._selected_section = WorkspaceSection("", framed=True)
+        # Use the selected filename/count as the section heading, not a second
+        # redundant heading above it. Keep the file view large, especially Grid.
+        placeholder = self._selected_section.header.takeAt(0).widget()
+        placeholder.hide()
+        placeholder.deleteLater()
+        self._selected_section.layout().setSpacing(Spacing.XS)
+        self._selected_section.body.setSpacing(Spacing.XS)
         self._selected_name = workspace_label("", "subheading")
         self._selected_path = workspace_label("", "secondary")
         self._selected_technical = workspace_label("", "secondary")
         for label in (self._selected_name, self._selected_path, self._selected_technical):
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._selected_name.setWordWrap(False)
+        self._selected_section.header.addWidget(self._selected_name, 1)
+        for label in (self._selected_path, self._selected_technical):
             self._selected_section.body.addWidget(label)
         self._selection_notice = FeedbackLabel()
         self._selection_notice.setWordWrap(True)
@@ -227,20 +291,89 @@ class LibraryPage(WorkspacePage):
         self._inspect_button.setProperty("primaryAction", True)
         self._convert_button = QPushButton("Convert")
         self._remove_button = QPushButton("Remove from library")
+        self._more_button = QPushButton("More…")
+        self._more_button.setAccessibleName("More file actions")
+        self._more_button.clicked.connect(self._open_selection_menu)
         self._inspect_button.clicked.connect(lambda: self._open_selected(self.inspect_requested))
         self._convert_button.clicked.connect(
             lambda: self._open_selected(self.convert_requested, for_conversion=True)
         )
         self._remove_button.clicked.connect(self.remove_selected)
-        actions = QHBoxLayout()
-        for button in (self._inspect_button, self._convert_button, self._remove_button):
-            actions.addWidget(button)
-        actions.addStretch()
-        self._selected_section.body.addLayout(actions)
+        for button in (self._inspect_button, self._convert_button, self._remove_button, self._more_button):
+            self._selected_section.header.addWidget(button)
         self.body.addWidget(self._selected_section)
         self._buttons = [self._import_files_button, self._import_folder_button, self._include_non_media,
                          self._refresh_button, self._remove_button]
         self._update_filter_controls()
+
+    def _restore_preferences(self):
+        preferences = self._preferences
+        with QSignalBlocker(self._sort), QSignalBlocker(self._descending):
+            self._sort.setCurrentIndex(self._sort.findData(preferences.sort))
+            self._descending.setChecked(preferences.descending)
+        self._apply_columns(preferences.columns)
+        self._update_sort_indicator()
+        index = (LibraryView.LIST, LibraryView.DETAILS, LibraryView.GRID).index(preferences.view)
+        self._view_buttons.button(index).setChecked(True)
+        self._views.setCurrentIndex(index)
+        header = self._details.horizontalHeader()
+        header.sectionMoved.connect(self._schedule_preferences)
+        header.sectionResized.connect(self._remember_column_width)
+
+    def _apply_columns(self, columns):
+        header = self._details.horizontalHeader()
+        self._applying_columns = True
+        try:
+            for visual, column in enumerate(columns):
+                logical = COLUMN_KEYS.index(column.key)
+                header.moveSection(header.visualIndex(logical), visual)
+                # Resize while visible; hidden sections report a width of zero.
+                self._details.setColumnHidden(logical, False)
+                self._details.setColumnWidth(logical, column.width)
+                self._column_widths[logical] = column.width
+                self._details.setColumnHidden(logical, not column.visible)
+        finally:
+            self._applying_columns = False
+        self._sync_columns_button()
+
+    def _remember_column_width(self, logical, _old, width):
+        if not self._applying_columns and MIN_COLUMN_WIDTH <= width <= MAX_COLUMN_WIDTH:
+            self._column_widths[logical] = width
+            self._schedule_preferences()
+
+    def _current_preferences(self):
+        header = self._details.horizontalHeader()
+        columns = tuple(
+            DetailColumn(COLUMN_KEYS[logical], self._column_widths[logical],
+                         not self._details.isColumnHidden(logical))
+            for visual in range(len(COLUMN_KEYS))
+            for logical in (header.logicalIndex(visual),)
+        )
+        return LibraryPreferences(
+            view=(LibraryView.LIST, LibraryView.DETAILS, LibraryView.GRID)[self._views.currentIndex()],
+            sort=self._sort.currentData(), descending=self._descending.isChecked(),
+            thumbnails=self._preferences.thumbnails, columns=columns,
+        )
+
+    def _schedule_preferences(self, *_args):
+        if (self._preferences_store is not None and not self._disposed
+                and not self._applying_columns):
+            self._preference_timer.start()
+
+    def _save_preferences(self):
+        if self._preferences_store is None:
+            return
+        preferences = self._current_preferences()
+        if preferences == self._preferences:
+            return
+        try:
+            self._preferences_store.save(preferences)
+        except ConfigurationError as error:
+            self._preference_notice.set_feedback(str(error), FeedbackTone.WARNING)
+            self._preference_notice.show()
+        else:
+            self._preferences = preferences
+            self._preference_notice.hide()
 
     def event(self, event):
         if event.type() == THEME_CHANGED and hasattr(self, "_model"):
@@ -263,11 +396,46 @@ class LibraryPage(WorkspacePage):
             current = current.siblingAtColumn(0)
             self._selection.setCurrentIndex(current, QItemSelectionModel.SelectionFlag.NoUpdate)
             self._views.currentWidget().scrollTo(current)
+        self._schedule_preferences()
 
     def _toggle_columns(self, expanded: bool) -> None:
         for column in TECHNICAL_COLUMNS:
             self._details.setColumnHidden(column, not expanded)
-        self._columns_button.setText("Hide technical columns" if expanded else "Show technical columns")
+        self._sync_columns_button()
+        self._schedule_preferences()
+
+    def _sync_columns_button(self):
+        visible = any(not self._details.isColumnHidden(col) for col in TECHNICAL_COLUMNS)
+        with QSignalBlocker(self._columns_button):
+            self._columns_button.setChecked(visible)
+        self._columns_button.setText("Hide technical columns" if visible else "Show technical columns")
+
+    def _set_column_visible(self, column, visible):
+        if column == 0:
+            return
+        self._details.setColumnHidden(column, not visible)
+        self._sync_columns_button()
+        self._schedule_preferences()
+
+    def _reset_columns(self):
+        self._apply_columns(DEFAULT_COLUMNS)
+        self._schedule_preferences()
+
+    def _open_columns_menu(self, point):
+        if self._disposed:
+            return
+        header = self._details.horizontalHeader()
+        menu = QMenu(header)
+        for logical, title in enumerate(HEADERS):
+            action = menu.addAction(title)
+            action.setCheckable(True)
+            action.setChecked(not self._details.isColumnHidden(logical))
+            action.setEnabled(logical != 0)
+            action.toggled.connect(lambda checked, col=logical: self._set_column_visible(col, checked))
+        menu.addSeparator()
+        menu.addAction("Reset columns").triggered.connect(self._reset_columns)
+        menu.exec(header.viewport().mapToGlobal(point))
+        menu.deleteLater()
 
     def _update_sort_indicator(self):
         query = self._query()
@@ -318,6 +486,7 @@ class LibraryPage(WorkspacePage):
             return
         self._search_timer.stop()
         self._update_filter_controls()
+        self._schedule_preferences()
         self.reload()
 
     def _reset_filters(self):
@@ -333,6 +502,7 @@ class LibraryPage(WorkspacePage):
             self._sort.setCurrentIndex(self._sort.findData(LibrarySort.NAME))
             self._descending.setChecked(False)
         self._update_filter_controls()
+        self._schedule_preferences()
         self.reload()
 
     def _selected_row_ranges(self):
@@ -395,6 +565,7 @@ class LibraryPage(WorkspacePage):
         for button in self._buttons:
             button.setEnabled(ready)
         self._remove_button.setEnabled(ready and bool(entries))
+        self._more_button.setEnabled(not self._disposed and bool(entries))
         entry = entries[0] if len(entries) == 1 else None
         available = ready and entry is not None and not entry.missing
         self._inspect_button.setEnabled(available and entry.can_inspect)
@@ -405,6 +576,7 @@ class LibraryPage(WorkspacePage):
         self._selected_name.setText(
             entry.path.name if entry else f"{len(entries)} files selected" if entries else ""
         )
+        self._selected_name.setToolTip(self._selected_name.text())
         self._selected_path.setText(str(entry.path) if entry else "")
         self._selected_path.setVisible(entry is not None)
         technical = technical_summary(entry) if entry else ""
@@ -433,6 +605,73 @@ class LibraryPage(WorkspacePage):
         if index.isValid() and (self._selection.isRowSelected(index.row(), index.parent())
                                 or self._selection.isSelected(index)):
             self._open_selected(self.inspect_requested)
+
+    def copy_selected_paths(self):
+        paths = self.selected_paths()
+        if not self._disposed and paths:
+            QApplication.clipboard().setText("\n".join(map(str, paths)))
+
+    def show_in_folder(self):
+        entries = self._selected_entries()
+        if not self._ready() or len(entries) != 1 or entries[0].missing:
+            return
+        path = entries[0].path
+        try:
+            if not stat.S_ISREG(inspect_path(path).st_mode):
+                raise ValidationError("Expected a regular file.")
+            started, _ = QProcess.startDetached("explorer.exe", ["/select,", str(path)])
+            if not started:
+                raise OSError("Unable to launch File Explorer.")
+        except (OSError, XenonError) as error:
+            self.set_operation_error(f"Unable to show file in folder: {error}")
+            return
+        self.set_operation_error("")
+
+    def _selection_menu(self):
+        menu = QMenu(self)
+        entries = self._selected_entries()
+        single = entries[0] if len(entries) == 1 else None
+        ready = self._ready()
+        available = ready and single is not None and not single.missing
+        def add_action(icon, label, callback, enabled):
+            action = menu.addAction(get_icon(icon), label)
+            action.triggered.connect(callback)
+            action.setEnabled(enabled)
+
+        if single is not None and single.can_inspect:
+            add_action("inspect", "Inspect", self._inspect_button.click, available)
+        if single is not None and single.can_convert:
+            add_action("convert", "Convert", self._convert_button.click, available)
+        if menu.actions():
+            menu.addSeparator()
+        add_action("library", "Show in folder", self.show_in_folder, available)
+        add_action("copy", "Copy path" if single else "Copy paths",
+                   self.copy_selected_paths, bool(entries) and not self._disposed)
+        menu.addSeparator()
+        add_action("delete", "Remove from library", self.remove_selected, ready and bool(entries))
+        return menu
+
+    def _open_context_menu(self, view, point):
+        if self._disposed:
+            return
+        index = view.indexAt(point)
+        if not index.isValid():
+            return
+        # Right-clicking an unselected row selects it; selected rows retain a
+        # multi-selection so copy and catalog removal apply to the whole set.
+        if not self._selection.isSelected(index):
+            flags = QItemSelectionModel.SelectionFlag
+            self._selection.setCurrentIndex(index, flags.ClearAndSelect | flags.Rows)
+        menu = self._selection_menu()
+        menu.exec(view.viewport().mapToGlobal(point))
+        menu.deleteLater()
+
+    def _open_selection_menu(self):
+        if self._disposed or not self.selected_paths():
+            return
+        menu = self._selection_menu()
+        menu.exec(self._more_button.mapToGlobal(self._more_button.rect().bottomLeft()))
+        menu.deleteLater()
 
     def _set_feedback(self, message, tone=FeedbackTone.NEUTRAL, *, tooltip=""):
         self._feedback.set_feedback(message, tone)
@@ -594,13 +833,17 @@ class LibraryPage(WorkspacePage):
         self.import_paths(paths)
 
     def dispose(self):
+        if self._disposed:
+            return
+        self._preference_timer.stop()
+        self._save_preferences()
         self._disposed = True
         self._search_timer.stop()
         self._index_progress.hide()
         self._drop_overlay.deactivate()
         for control in (self._search, self._media_type, self._filters_button,
                         self._availability, self._sort, self._descending, self._columns_button,
-                        self._list_button, self._details_button):
+                        self._list_button, self._details_button, self._grid_button):
             control.setEnabled(False)
         for subscription in self._subscriptions:
             subscription.cancel()

@@ -78,6 +78,7 @@ def _create_icon(
     color: str,
     size: int,
     colors: ColorPalette,
+    preserve_selection_color: bool,
 ) -> QIcon:
     svg = _load_svg(name)
     icon = QIcon()
@@ -85,7 +86,7 @@ def _create_icon(
     modes = (
         (QIcon.Mode.Normal, color),
         (QIcon.Mode.Active, colors.TEXT_PRIMARY),
-        (QIcon.Mode.Selected, colors.TEXT_PRIMARY),
+        (QIcon.Mode.Selected, color if preserve_selection_color else colors.TEXT_PRIMARY),
         (QIcon.Mode.Disabled, colors.TEXT_DISABLED),
     )
 
@@ -111,6 +112,8 @@ def get_icon(
     name: str,
     color: str | None = None,
     size: int = Dimensions.ICON_MEDIUM,
+    *,
+    preserve_selection_color: bool = False,
 ) -> QIcon:
     """Return a monochrome icon with interaction states."""
 
@@ -119,7 +122,8 @@ def get_icon(
 
     colors = current_colors()
     return QIcon(_create_icon(
-        name, colors.TEXT_SECONDARY if color is None else color, size, colors
+        name, colors.TEXT_SECONDARY if color is None else color, size, colors,
+        preserve_selection_color,
     ))
 
 

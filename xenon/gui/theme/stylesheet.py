@@ -596,6 +596,7 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         /* Background task list */
 
         QListView#libraryList,
+        QListView#libraryGrid,
         QTableView#libraryDetails,
         QTreeWidget#torrentList,
         QTreeWidget#taskList {{
@@ -607,6 +608,7 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         QListView#libraryList:focus,
+        QListView#libraryGrid:focus,
         QTableView#libraryDetails:focus,
         QTreeWidget#torrentList:focus,
         QTreeWidget#taskList:focus {{

@@ -14,6 +14,7 @@ from xenon.features.updates.application.service import StagedUpdate, launch_upda
 from xenon.features.settings.persistence.store import AppearanceStore, SettingsStore
 from xenon.features.settings.application.service import AppearanceService, SettingsService
 from xenon.features.library.persistence.store import LibraryStore
+from xenon.features.library.persistence.preferences import LibraryPreferencesStore
 from xenon.features.library.application.service import LibraryService
 from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
 from xenon.features.torrents.persistence.store import TorrentStore
@@ -215,6 +216,7 @@ class XenonApplication:
             torrent_service=self._torrent_service,
             allow_magnets=True,
             library_service=self._library_service,
+            library_preferences_store=LibraryPreferencesStore(self.data_directory / "library-preferences.json"),
             settings_service=self.settings_service,
             appearance_service=self.appearance_service,
             tools_root=self.data_directory / "tools",

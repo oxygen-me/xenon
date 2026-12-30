@@ -414,3 +414,178 @@ def test_details_columns_and_model_roles(context):
     assert not page._details.isColumnHidden(7)
     assert not page._details.isColumnHidden(8)
     assert page._details.horizontalHeader().sectionsMovable()
+
+
+def test_grid_shares_results_and_selection(context):
+    from xenon.features.library.presentation.model import GRID_ICON_ROLE
+
+    page, service, _, _, entry = context
+    entries = (entry, LibraryEntry(entry.path.with_name("notes.py"), 10, 0))
+    service.query.return_value = entries
+    page.reload()
+    select_entry(page, 0)
+    select_entry(page, 1, extend=True)
+    page._grid_button.click()
+    assert page._views.currentWidget() is page._grid
+    assert page._grid.model() is page._model
+    assert page._grid.selectionModel() is page._selection
+    assert page.selected_paths() == tuple(record.path for record in entries)
+    assert not page._model.index(1, 0).data(GRID_ICON_ROLE).isNull()
+    assert page._columns_button.isHidden()
+    page._details_button.click()
+    assert page.selected_paths() == tuple(record.path for record in entries)
+    page._list_button.click()
+    assert page.selected_paths() == tuple(record.path for record in entries)
+    service.query.assert_called_once_with(LibraryQuery())
+
+
+def test_preferences_restore_view_sort_width_order_and_visibility(context, qtbot, tmp_path):
+    from xenon.features.library.domain.preferences import LibraryView
+    from xenon.features.library.persistence.preferences import LibraryPreferencesStore
+
+    _, service, bus, manager, entry = context
+    store = LibraryPreferencesStore(tmp_path / "library-preferences.json")
+    page = LibraryPage(service, bus, manager, preferences_store=store)
+    qtbot.addWidget(page)
+    page.reload()
+    page._details_button.click()
+    header = page._details.horizontalHeader()
+    header.moveSection(header.visualIndex(3), 1)
+    page._details.setColumnWidth(3, 170)
+    page._set_column_visible(3, False)
+    page._set_column_visible(5, True)
+    page._sort.setCurrentIndex(page._sort.findData(LibrarySort.SIZE))
+    page._descending.setChecked(True)
+    page._search.setText("session only")
+    page._grid_button.click()
+    page.dispose()  # flush pending debounce immediately on shutdown
+    preferences = store.load()
+    assert preferences.view is LibraryView.GRID
+    assert preferences.sort is LibrarySort.SIZE and preferences.descending
+    assert preferences.columns[1].key == "size"
+    assert preferences.columns[1].width == 170 and not preferences.columns[1].visible
+
+    reopened = LibraryPage(service, bus, manager, preferences_store=store)
+    qtbot.addWidget(reopened)
+    reopened.reload()
+    assert reopened._views.currentWidget() is reopened._grid
+    assert reopened._grid_button.isChecked()
+    assert service.query.call_args.args[0] == LibraryQuery(sort=LibrarySort.SIZE, descending=True)
+    header = reopened._details.horizontalHeader()
+    assert header.visualIndex(3) == 1
+    assert reopened._details.isColumnHidden(3)
+    assert not reopened._details.isColumnHidden(5)
+    reopened._set_column_visible(3, True)
+    assert reopened._details.columnWidth(3) == 170
+    assert not reopened._search.text()
+    reopened._reset_columns()
+    assert header.visualIndex(3) == 3
+    assert reopened._details.columnWidth(3) == 118
+    assert reopened._details.isColumnHidden(5)
+    reopened.dispose()
+
+
+def test_preference_failure_does_not_block_catalog(context, qtbot):
+    from xenon.shared.errors import ConfigurationError
+
+    _, service, bus, manager, _ = context
+    store = Mock()
+    store.load.side_effect = ConfigurationError("Unable to read Library preferences.")
+    store.save.side_effect = ConfigurationError("Unable to save Library preferences.")
+    page = LibraryPage(service, bus, manager, preferences_store=store)
+    qtbot.addWidget(page)
+    assert not page._preference_notice.isHidden()
+    page.reload()
+    assert page._model.rowCount() == 1
+    page._grid_button.click()
+    page._save_preferences()
+    assert page._views.currentWidget() is page._grid
+    assert "Unable to save" in page._preference_notice.text()
+    page.dispose()
+
+
+def test_copy_paths_including_missing(context, monkeypatch):
+    from xenon.features.library.presentation import page as library_page
+
+    page, service, _, _, entry = context
+    missing = LibraryEntry(entry.path.with_name("missing.xyz"), 0, 0, missing=True)
+    service.query.return_value = (entry, missing)
+    page.reload()
+    page._grid_button.click()
+    select_entry(page, 0)
+    select_entry(page, 1, extend=True)
+    clipboard = Mock()
+    monkeypatch.setattr(library_page.QApplication, "clipboard", lambda: clipboard)
+    page.copy_selected_paths()
+    clipboard.setText.assert_called_once_with(f"{entry.path}\n{missing.path}")
+    menu = page._selection_menu()
+    actions = {action.text(): action for action in menu.actions()}
+    assert not actions["Show in folder"].isEnabled()
+    assert actions["Copy paths"].isEnabled()
+    assert actions["Remove from library"].isEnabled()
+    menu.deleteLater()
+
+
+def test_show_in_folder_revalidates_without_opening_file(context, tmp_path, monkeypatch):
+    from xenon.features.library.presentation import page as library_page
+
+    page, service, *_ = context
+    path = tmp_path / "example.dll"
+    path.touch()
+    service.query.return_value = (LibraryEntry(path, 0, 0),)
+    page.reload()
+    select_entry(page)
+    launcher = Mock(return_value=(True, 42))
+    monkeypatch.setattr(library_page.QProcess, "startDetached", launcher)
+    page.show_in_folder()
+    launcher.assert_called_once_with("explorer.exe", ["/select,", str(path)])
+    path.unlink()
+    launcher.reset_mock()
+    page.show_in_folder()
+    launcher.assert_not_called()
+    assert "Unable to show file in folder" in page._feedback.text()
+
+
+
+def test_grid_icon_palette_tracks_light_and_dark(monkeypatch):
+    from xenon.features.library.presentation import category_icons
+    from xenon.gui.theme.tokens import DARK_COLORS, LIGHT_COLORS
+
+    render = Mock()
+    monkeypatch.setattr(category_icons, "get_icon", render)
+    for category in LibraryMediaType:
+        if category is LibraryMediaType.ALL:
+            continue
+        monkeypatch.setattr(category_icons, "current_colors", lambda: DARK_COLORS)
+        category_icons.category_icon(category)
+        dark_call = render.call_args
+        monkeypatch.setattr(category_icons, "current_colors", lambda: LIGHT_COLORS)
+        category_icons.category_icon(category)
+        light_call = render.call_args
+        expected = "file" if category is LibraryMediaType.UNKNOWN else category.value
+        assert dark_call.args == light_call.args == (expected,)
+        assert dark_call.kwargs["color"] != light_call.kwargs["color"]
+        assert dark_call.kwargs["preserve_selection_color"]
+
+
+def test_grid_context_actions_use_clicked_selection(context, qtbot, monkeypatch):
+    page, service, _, _, entry = context
+    entries = (
+        entry, LibraryEntry(entry.path.with_name("other.mp4"), 10, 0),
+        LibraryEntry(entry.path.with_name("document.txt"), 20, 0),
+    )
+    service.query.return_value = entries
+    page.resize(1000, 680)
+    page.reload()
+    page._grid_button.click()
+    page.show()
+    qtbot.waitUntil(lambda: page._grid.visualRect(page._model.index(2, 0)).isValid())
+    select_entry(page, 0)
+    select_entry(page, 1, extend=True)
+    menu = Mock()
+    monkeypatch.setattr(page, "_selection_menu", lambda: menu)
+    page._open_context_menu(page._grid, page._grid.visualRect(page._model.index(1, 0)).center())
+    assert page.selected_paths() == (entries[0].path, entries[1].path)
+    page._open_context_menu(page._grid, page._grid.visualRect(page._model.index(2, 0)).center())
+    assert page.selected_paths() == (entries[2].path,)
+    assert menu.exec.call_count == 2

@@ -5,9 +5,9 @@ from html import escape
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 
-from xenon.features.library.domain.models import LibraryMediaType, LibrarySort, library_path_key
+from xenon.features.library.domain.models import LibrarySort, library_path_key
 from xenon.features.library.presentation.formatting import entry_columns, technical_summary
-from xenon.gui.icons import get_icon
+from xenon.features.library.presentation.category_icons import GRID_ICON_SIZE, category_icon
 
 
 HEADERS = ("Name", "Type", "Duration", "Size", "Status", "Video codec",
@@ -17,11 +17,8 @@ SORT_COLUMNS = {
     0: LibrarySort.NAME, 2: LibrarySort.DURATION, 3: LibrarySort.SIZE,
     7: LibrarySort.PATH, 8: LibrarySort.MODIFIED,
 }
-_CATEGORY_ICONS = {
-    category: category.value for category in LibraryMediaType
-    if category not in (LibraryMediaType.ALL, LibraryMediaType.UNKNOWN)
-}
 ENTRY_ROLE = Qt.ItemDataRole.UserRole + 1
+GRID_ICON_ROLE = Qt.ItemDataRole.UserRole + 2
 
 
 def _modified_text(entry):
@@ -71,7 +68,9 @@ class LibraryResultModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return _modified_text(entry) if column == 8 else entry_columns(entry)[column]
         if role == Qt.ItemDataRole.DecorationRole and column == 0:
-            return get_icon(_CATEGORY_ICONS.get(entry.category, "file"))
+            return category_icon(entry.category)
+        if role == GRID_ICON_ROLE and column == 0:
+            return category_icon(entry.category, size=GRID_ICON_SIZE)
         if role == Qt.ItemDataRole.ToolTipRole:
             if column in (0, 7):
                 path = escape(str(entry.path))
@@ -94,4 +93,4 @@ class LibraryResultModel(QAbstractTableModel):
     def refresh_icons(self):
         if self._entries:
             self.dataChanged.emit(self.index(0, 0), self.index(len(self._entries) - 1, 0),
-                                  [Qt.ItemDataRole.DecorationRole])
+                                  [Qt.ItemDataRole.DecorationRole, GRID_ICON_ROLE])
