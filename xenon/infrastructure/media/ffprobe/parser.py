@@ -107,6 +107,11 @@ def _parse_stream(data: dict[str, Any]) -> MediaStream:
     }
 
     if codec_type == "video":
+        disposition = data.get("disposition")
+        attached_pic = (
+            isinstance(disposition, dict)
+            and _parse_int(disposition.get("attached_pic")) == 1
+        )
         frame_rate = _parse_fraction(data.get("avg_frame_rate"))
 
         if frame_rate is None or frame_rate <= 0:
@@ -124,6 +129,7 @@ def _parse_stream(data: dict[str, Any]) -> MediaStream:
             aspect_ratio=_parse_string(
                 data.get("display_aspect_ratio")
             ),
+            attached_pic=attached_pic,
         )
 
     if codec_type == "audio":

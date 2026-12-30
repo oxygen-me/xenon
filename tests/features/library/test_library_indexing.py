@@ -3,7 +3,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from xenon.shared.errors import FileOperationError, MediaProbeError, OperationCancelledError
+from xenon.shared.errors import (
+    FileOperationError, MediaProbeError, OperationCancelledError, ValidationError,
+)
+from xenon.features.library.domain.models import LibraryMediaType
 from xenon.features.library.persistence.store import LibraryStore
 from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.shared.tasks.context import TaskContext
@@ -38,11 +41,76 @@ def test_recursive_import(tmp_path, indexing):
 
 
 def test_explicit_unknown_extension(tmp_path, indexing):
-    service, store, _, _, context = indexing
+    service, store, probe, _, context = indexing
     path = tmp_path / 'media.custom'
     path.write_bytes(b'media')
     assert service._import(context, (path,)).indexed == 1
     assert store.get(path) is not None
+    probe.probe.assert_called_once()
+
+
+def test_explicit_unknown_probe_failure_keeps_basic_record(tmp_path, indexing):
+    service, store, probe, _, context = indexing
+    path = tmp_path / 'unrecognized.custom'
+    path.write_bytes(b'not media')
+    probe.probe.side_effect = MediaProbeError('unsupported')
+    result = service._import(context, (path,))
+    assert result.indexed == 1 and not result.failures
+    entry = store.get(path)
+    assert entry.category is LibraryMediaType.UNKNOWN
+    assert not entry.has_media_metadata
+
+
+def test_mixed_folder_import_is_opt_in(tmp_path, indexing):
+    service, store, probe, _, context = indexing
+    folder = tmp_path / 'mixed'
+    folder.mkdir()
+    video = folder / 'movie.mkv'
+    image = folder / 'cover.png'
+    code = folder / 'sample.py'
+    binary = folder / 'library.dll'
+    unknown = folder / 'data.custom'
+    for path in (video, image, code, binary, unknown):
+        path.write_bytes(b'example')
+    result = service._import(context, (folder,))
+    assert result.indexed == 2 and not result.failures
+    assert {entry.path for entry in store.load()} == {video, image}
+    assert {call.args[0] for call in probe.probe.call_args_list} == {video, image}
+    probe.reset_mock()
+    result = service._import(context, (folder,), include_non_media=True)
+    assert result.indexed == 3 and result.skipped == 2 and not result.failures
+    assert store.get(code).category is LibraryMediaType.CODE
+    assert store.get(binary).category is LibraryMediaType.BINARY
+    assert store.get(unknown).category is LibraryMediaType.UNKNOWN
+    assert not store.get(binary).has_media_metadata
+    probe.probe.assert_not_called()
+
+
+def test_explicit_non_media_and_refresh_without_probe(tmp_path, indexing):
+    service, store, probe, _, context = indexing
+    path = tmp_path / 'notes.txt'
+    path.write_bytes(b'notes')
+    probe.probe.side_effect = MediaProbeError('unavailable')
+    assert service._import(context, (path,)).indexed == 1
+    assert store.get(path).category is LibraryMediaType.DOCUMENT
+    path.write_bytes(b'new notes')
+    assert service._refresh(context).indexed == 1
+    assert store.get(path).size == 9
+    assert not store.get(path).has_media_metadata
+    path.unlink()
+    assert service._refresh(context).missing == 1
+    assert store.get(path).missing
+    probe.probe.assert_not_called()
+
+
+def test_ambiguous_extension_can_be_explicitly_indexed(tmp_path, indexing):
+    service, store, probe, _, context = indexing
+    path = tmp_path / 'source.ts'
+    path.write_text('export const value = 1;')
+    probe.probe.side_effect = MediaProbeError('not a transport stream')
+    assert service._import(context, (path,)).indexed == 1
+    assert store.get(path).category is LibraryMediaType.UNKNOWN
+    assert not store.get(path).has_media_metadata
 
 
 def test_unchanged_and_modified(tmp_path, indexing):
@@ -95,7 +163,16 @@ def test_cancel_before_import(tmp_path, indexing):
 def test_submit(tmp_path, indexing):
     service, _, _, manager, _ = indexing
     assert service.submit_import((tmp_path,)) is manager.submit.return_value
-    manager.submit.assert_called_once_with('Import media', service._import, (tmp_path,))
+    manager.submit.assert_called_once_with(
+        'Import files', service._import, (tmp_path,), include_non_media=False
+    )
+    manager.reset_mock()
+    service.submit_import((tmp_path,), include_non_media=True)
+    manager.submit.assert_called_once_with(
+        'Import files', service._import, (tmp_path,), include_non_media=True
+    )
+    with pytest.raises(ValidationError):
+        service.submit_import((tmp_path,), include_non_media=1)
 
 
 def test_changed_during_probe(tmp_path, indexing):

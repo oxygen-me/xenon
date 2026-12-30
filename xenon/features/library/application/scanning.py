@@ -5,11 +5,7 @@ from pathlib import Path
 
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
-
-MEDIA_EXTENSIONS = frozenset(
-    '.mp4 .mkv .mov .avi .webm .m4v .mpg .mpeg .ts .m2ts .wmv .flv '
-    '.mp3 .wav .flac .aac .m4a .ogg .opus .wma .aiff .ac3 .mka'.split()
-)
+from xenon.features.library.domain.categories import MEDIA_EXTENSIONS
 
 
 def inspect_path(path: Path):
@@ -27,7 +23,7 @@ def inspect_path(path: Path):
     return result
 
 
-def discover_files(paths, *, check_cancelled, on_error):
+def discover_files(paths, *, check_cancelled, on_error, include_non_media=False):
     """Yield candidates without following directory links."""
     stack = [(path, True) for path in reversed(paths)]
     seen = set()
@@ -47,7 +43,7 @@ def discover_files(paths, *, check_cancelled, on_error):
                     children.append((child, False))
                 stack.extend(reversed(children))
             elif stat.S_ISREG(result.st_mode):
-                if explicit or path.suffix.lower() in MEDIA_EXTENSIONS:
+                if explicit or include_non_media or path.suffix.lower() in MEDIA_EXTENSIONS:
                     seen.add(key)
                     yield path
             elif explicit:

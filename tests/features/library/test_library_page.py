@@ -54,6 +54,9 @@ def test_import_completion(context):
     service.submit_import.return_value = task
     manager.get.return_value = task
     page.import_paths((entry.path,))
+    service.submit_import.assert_called_once_with(
+        (entry.path,), include_non_media=False
+    )
     assert not page._buttons[0].isEnabled()
     assert not page._index_progress.isHidden()
     bus.publish(TaskProgressChanged(task.id, 45))
@@ -64,6 +67,50 @@ def test_import_completion(context):
     assert page._tree.topLevelItemCount() == 1
     assert page._index_progress.isHidden()
     assert page._feedback.property("textRole") == "success"
+
+
+def test_folder_import_preference(context):
+    page, service, _, _, entry = context
+    assert not page._include_non_media.isChecked()
+    page._include_non_media.setChecked(True)
+    page.import_paths((entry.path.parent,))
+    service.submit_import.assert_called_once_with(
+        (entry.path.parent,), include_non_media=True
+    )
+    assert not page._include_non_media.isEnabled()
+
+
+def test_non_media_selection_has_no_media_actions(context, tmp_path):
+    page, service, *_ = context
+    path = tmp_path / "notes.py"
+    path.touch()
+    service.query.return_value = (LibraryEntry(path, 0, 0),)
+    page.reload()
+    item = page._tree.topLevelItem(0)
+    item.setSelected(True)
+    assert item.text(1) == "Code"
+    assert not page._inspect_button.isEnabled()
+    assert not page._convert_button.isEnabled()
+    assert page._inspect_button.isHidden()
+    assert page._convert_button.isHidden()
+    assert page._remove_button.isEnabled()
+    callback = Mock()
+    page.inspect_requested.connect(callback)
+    page._tree.itemDoubleClicked.emit(item, 0)
+    callback.assert_not_called()
+
+
+def test_inspected_image_has_no_conversion_action(context, tmp_path):
+    page, service, *_ = context
+    path = tmp_path / "cover.png"
+    path.touch()
+    service.query.return_value = (
+        LibraryEntry(path, 0, 0, video_codec="png", width=32, height=32),
+    )
+    page.reload()
+    page._tree.topLevelItem(0).setSelected(True)
+    assert page._inspect_button.isEnabled()
+    assert not page._convert_button.isEnabled()
 
 
 @pytest.mark.parametrize('confirmed', [True, False])
@@ -93,7 +140,7 @@ def test_open_available(context, tmp_path, action):
     page, service, *_ = context
     path = tmp_path / "media.mp4"
     path.touch()
-    service.query.return_value = (LibraryEntry(path, 0, 0),)
+    service.query.return_value = (LibraryEntry(path, 0, 0, video_codec="h264"),)
     page.reload()
     page._tree.topLevelItem(0).setSelected(True)
     callback = Mock()
@@ -106,7 +153,7 @@ def test_open_available(context, tmp_path, action):
 def test_open_unavailable(context, tmp_path, missing):
     page, service, *_ = context
     path = tmp_path / "missing.mp4"
-    service.query.return_value = (LibraryEntry(path, 0, 0, missing=missing),)
+    service.query.return_value = (LibraryEntry(path, 0, 0, video_codec="h264", missing=missing),)
     page.reload()
     page._tree.topLevelItem(0).setSelected(True)
     callback = Mock()
@@ -157,7 +204,7 @@ def test_double_click_dispatch(context, tmp_path):
     page, service, *_ = context
     path = tmp_path / 'media.mp4'
     path.touch()
-    service.query.return_value = (LibraryEntry(path, 0, 0),)
+    service.query.return_value = (LibraryEntry(path, 0, 0, video_codec="h264"),)
     page.reload()
     item = page._tree.topLevelItem(0)
     item.setSelected(True)

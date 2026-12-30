@@ -5,6 +5,7 @@ from contextlib import contextmanager, closing
 from pathlib import Path, PureWindowsPath
 
 from xenon.shared.errors import FileOperationError, ValidationError
+from xenon.features.library.domain.categories import file_category
 from xenon.features.library.domain.models import (
     LibraryAvailability, LibraryEntry, LibraryMediaType, LibraryQuery,
     LibrarySort, LibraryStatistics, library_path_key, validate_library_entry,
@@ -99,15 +100,11 @@ class LibraryStore:
             conditions.append("(" + " OR ".join(
                 f"instr(fold(coalesce({field}, '')), ?) > 0" for field in fields
             ) + ")")
-            parameters.extend([query.search.casefold()] * len(fields))
-        video = "(coalesce(video_codec, '') != '' OR width IS NOT NULL OR height IS NOT NULL)"
-        audio = "(coalesce(audio_codec, '') != '')"
-        if query.media_type is LibraryMediaType.VIDEO:
-            conditions.append(video)
-        elif query.media_type is LibraryMediaType.AUDIO:
-            conditions.append(f"NOT {video} AND {audio}")
-        elif query.media_type is LibraryMediaType.UNKNOWN:
-            conditions.append(f"NOT {video} AND NOT {audio}")
+            search = query.search.casefold()
+            parameters.extend([search.replace("/", "\\"), *([search] * (len(fields) - 1))])
+        if query.media_type is not LibraryMediaType.ALL:
+            conditions.append("category(path, video_codec, audio_codec, width, height) = ?")
+            parameters.append(query.media_type.value)
         if query.availability is not LibraryAvailability.ALL:
             conditions.append("missing = ?")
             parameters.append(int(query.availability is LibraryAvailability.MISSING))
@@ -122,6 +119,8 @@ class LibraryStore:
             connection.create_function("fold", 1, str.casefold, deterministic=True)
             connection.create_function("filename", 1,
                 lambda path: PureWindowsPath(path).name.casefold(), deterministic=True)
+            connection.create_function("category", 5,
+                lambda *args: file_category(*args).value, deterministic=True)
             rows = connection.execute(
                 f"SELECT path_key, {_COLUMNS} FROM entries{where} "
                 f"ORDER BY ({order}) IS NULL, {order} {direction}, path_key", parameters)

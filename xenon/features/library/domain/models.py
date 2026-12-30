@@ -8,6 +8,7 @@ from pathlib import Path, PureWindowsPath
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
 from xenon.shared.media.models import MediaInfo
+from xenon.features.library.domain.categories import LibraryMediaType, file_category
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,32 @@ class LibraryEntry:
     width: int | None = None
     height: int | None = None
     missing: bool = False
+
+    @property
+    def category(self) -> LibraryMediaType:
+        return file_category(
+            self.path, self.video_codec, self.audio_codec, self.width, self.height
+        )
+
+    @property
+    def has_media_metadata(self) -> bool:
+        return any(value is not None for value in (
+            self.format_name, self.duration, self.video_codec, self.audio_codec,
+            self.width, self.height,
+        ))
+
+    @property
+    def can_inspect(self) -> bool:
+        return self.has_media_metadata and self.category in (
+            LibraryMediaType.VIDEO, LibraryMediaType.AUDIO, LibraryMediaType.IMAGE
+        )
+
+    @property
+    def can_convert(self) -> bool:
+        return self.category in (LibraryMediaType.VIDEO, LibraryMediaType.AUDIO) and (
+            bool(self.video_codec or self.audio_codec)
+            or self.width is not None or self.height is not None
+        )
 
 
 def library_path_key(path: Path) -> str:
@@ -58,7 +85,7 @@ def validate_library_entry(entry: LibraryEntry) -> None:
 
 def entry_from_media(path: Path, info: MediaInfo, *, size: int, modified_ns: int) -> LibraryEntry:
     """Project inspection metadata into the searchable inventory."""
-    video = next(iter(info.video_streams), None)
+    video = next((stream for stream in info.video_streams if not stream.attached_pic), None)
     audio = next(iter(info.audio_streams), None)
     entry = LibraryEntry(
         path=path, size=size, modified_ns=modified_ns,
@@ -69,13 +96,6 @@ def entry_from_media(path: Path, info: MediaInfo, *, size: int, modified_ns: int
     )
     validate_library_entry(entry)
     return entry
-
-
-class LibraryMediaType(Enum):
-    ALL = "all"
-    VIDEO = "video"
-    AUDIO = "audio"
-    UNKNOWN = "unknown"
 
 
 class LibraryAvailability(Enum):

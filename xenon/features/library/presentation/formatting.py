@@ -1,16 +1,26 @@
 """Readable library inventory summaries, without Qt dependencies."""
 
 from xenon.features.library.domain.models import LibraryEntry, LibraryStatistics
+from xenon.features.library.domain.categories import LibraryMediaType
 from xenon.gui.presentation.formatting import format_file_size, format_resolution
 
 
+CATEGORY_LABELS = {
+    LibraryMediaType.ALL: "All files",
+    LibraryMediaType.VIDEO: "Video",
+    LibraryMediaType.AUDIO: "Audio",
+    LibraryMediaType.IMAGE: "Image",
+    LibraryMediaType.SUBTITLE: "Subtitle",
+    LibraryMediaType.DOCUMENT: "Document",
+    LibraryMediaType.CODE: "Code",
+    LibraryMediaType.ARCHIVE: "Archive",
+    LibraryMediaType.BINARY: "Binary / system",
+    LibraryMediaType.UNKNOWN: "Unknown",
+}
+
+
 def media_type_text(entry: LibraryEntry) -> str:
-    # Match the existing library query's video/audio/unknown classification.
-    if entry.video_codec or entry.width is not None or entry.height is not None:
-        return "Video"
-    if entry.audio_codec:
-        return "Audio"
-    return "Unknown"
+    return CATEGORY_LABELS[entry.category]
 
 
 def duration_text(seconds: float | None) -> str:
@@ -27,17 +37,28 @@ def entry_columns(entry: LibraryEntry) -> tuple[str, ...]:
     return (
         entry.path.name, media_type_text(entry), duration_text(entry.duration),
         format_file_size(entry.size), "Missing" if entry.missing else "Available",
-        entry.video_codec or "—", entry.audio_codec or "—", str(entry.path),
+        (entry.video_codec or "—") if _show_video_metadata(entry) else "—",
+        (entry.audio_codec or "—") if _show_audio_metadata(entry) else "—", str(entry.path),
     )
+
+
+def _show_video_metadata(entry: LibraryEntry) -> bool:
+    return entry.category in (LibraryMediaType.VIDEO, LibraryMediaType.IMAGE)
+
+
+def _show_audio_metadata(entry: LibraryEntry) -> bool:
+    return entry.category in (LibraryMediaType.VIDEO, LibraryMediaType.AUDIO)
 
 
 def technical_summary(entry: LibraryEntry) -> str:
     parts = []
-    if entry.width is not None and entry.height is not None:
+    show_video = _show_video_metadata(entry)
+    if show_video and entry.width is not None and entry.height is not None:
         parts.append(format_resolution(entry.width, entry.height))
-    if entry.video_codec:
-        parts.append(f"Video: {entry.video_codec}")
-    if entry.audio_codec:
+    if show_video and entry.video_codec:
+        label = "Image" if entry.category is LibraryMediaType.IMAGE else "Video"
+        parts.append(f"{label}: {entry.video_codec}")
+    if _show_audio_metadata(entry) and entry.audio_codec:
         parts.append(f"Audio: {entry.audio_codec}")
     return " · ".join(parts)
 

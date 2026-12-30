@@ -13,8 +13,10 @@ search/filter attribute, not another level of navigation.
 - Retain the library's SQLite storage, background import/refresh task
   orchestration, metadata reconciliation, duplicate handling and missing-file
   status. Existing library entries and canonical path keys are retained on
-  upgrade; schema migrations, if needed, must be transactional and tested
-  against a real version-1 database. Do not silently recreate an incompatible
+  upgrade; categories are derived from existing paths and metadata, so the
+  initial implementation retains schema version 1. Later schema migrations,
+  if needed, must be transactional and tested against a real version-1
+  database. Do not silently recreate an incompatible
   or invalid database.
 - Explicitly selected regular local files can enter the catalog regardless of
   their extension. Importing other files does not grant any permission to
@@ -32,6 +34,8 @@ search/filter attribute, not another level of navigation.
   FFprobe. Unfamiliar explicit files can be indexed safely with basic metadata;
   probing failures for recognized media must not be conflated with successful
   inspection or a missing file.
+  Ambiguous extensions such as `.ts` can receive a basic unknown-file record
+  on explicit or opt-in mixed-folder imports if probing fails.
 - Recognize media using a maintained extension mapping and successfully probed
   stream metadata when available. An attached picture alone does not make an
   audio file a video. Still images remain a separate category even if a media
@@ -116,7 +120,8 @@ and Windows visual verification, not fixed in this document.
 - **Copy path:** copy selected path(s) as text, including missing entries.
 - **Remove from library:** explicit catalog-only removal with the existing
   confirmation and safety behavior, including multiple entries. No
-  filesystem deletion, and no trash-bin icon that suggests deletion.
+  filesystem deletion. The shared trash icon may be used only with the explicit
+  catalog-removal label and confirmation.
 - Preserve file/folder selection, drag and drop, refresh, indexing progress,
   task cancellation and feedback. Disable conflicting mutations during
   indexing as appropriate without losing the current view or query.
@@ -175,7 +180,7 @@ notices.
 | [copy](https://lucide.dev/icons/copy) | `copy.svg` | Copy path |
 | [list-filter](https://lucide.dev/icons/list-filter) | `filter.svg` | Filter |
 | [arrow-down-up](https://lucide.dev/icons/arrow-down-up) | `sort.svg` | Sort |
-| [list-minus](https://lucide.dev/icons/list-minus) | `remove-from-library.svg` | Remove from library (not delete) |
+| [trash](https://lucide.dev/icons/trash) | `delete.svg` | Remove from library (not delete) |
 
 Reuse the existing `library.svg` (folder-open) for Show in folder and
 `convert.svg` (refresh-cw) for Refresh. No duplicate assets are needed.

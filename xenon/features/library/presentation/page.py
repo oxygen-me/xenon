@@ -17,7 +17,7 @@ from xenon.features.library.domain.models import LibraryQuery, LibraryMediaType,
 from xenon.gui.components.drop_overlay import DropOverlay
 from xenon.gui.theme.tokens import Spacing
 from xenon.features.library.application.service import LibraryIndexResult
-from xenon.features.library.presentation.formatting import entry_columns, inventory_summary, technical_summary
+from xenon.features.library.presentation.formatting import CATEGORY_LABELS, entry_columns, inventory_summary, technical_summary
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
 from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
@@ -35,7 +35,7 @@ class LibraryPage(WorkspacePage):
         self._disposed = False
         self._entries = {}
         self._build_ui()
-        self._drop_overlay = DropOverlay(self, title="Import media", description="Drop files or folders to add them to the library.")
+        self._drop_overlay = DropOverlay(self, title="Import files", description="Drop files or folders to add them to the library.")
         self._subscriptions = (
             event_bus.subscribe(TaskFinished, self._finished),
             event_bus.subscribe(TaskProgressChanged, self._progress),
@@ -54,8 +54,13 @@ class LibraryPage(WorkspacePage):
         heading.addWidget(self._import_files_button)
         heading.addWidget(self._import_folder_button)
         self.body.insertLayout(0, heading)
+        self._include_non_media = QCheckBox("Include non-media files in folder imports")
+        self._include_non_media.setToolTip(
+            "Applies to imported or dropped folders. Individually selected files are always included."
+        )
+        self.body.insertWidget(1, self._include_non_media)
 
-        inventory = WorkspaceSection("Media files", framed=True)
+        inventory = WorkspaceSection("Indexed files", framed=True)
         inventory.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._columns_button = QPushButton("Show technical columns")
         self._columns_button.setCheckable(True)
@@ -70,16 +75,13 @@ class LibraryPage(WorkspacePage):
 
         filters = QHBoxLayout()
         self._search = QLineEdit()
-        self._search.setPlaceholderText("Search media…")
+        self._search.setPlaceholderText("Search files…")
         self._search.setAccessibleName("Search library")
         self._search.setClearButtonEnabled(True)
         filters.addWidget(self._search, 1)
         self._media_type = QComboBox()
-        self._media_type.setAccessibleName("Media type")
-        for label, option in (
-            ("All media", LibraryMediaType.ALL), ("Video", LibraryMediaType.VIDEO),
-            ("Audio", LibraryMediaType.AUDIO), ("Unknown type", LibraryMediaType.UNKNOWN),
-        ):
+        self._media_type.setAccessibleName("File type")
+        for option, label in CATEGORY_LABELS.items():
             self._media_type.addItem(label, option)
         filters.addWidget(self._media_type)
         self._filters_button = QPushButton("Filter and sort")
@@ -142,7 +144,7 @@ class LibraryPage(WorkspacePage):
 
         self._tree = QTreeWidget()
         self._tree.setObjectName("libraryList")
-        self._tree.setAccessibleName("Library media")
+        self._tree.setAccessibleName("Library files")
         self._tree.setHeaderLabels(["Name", "Type", "Duration", "Size", "Status", "Video codec", "Audio codec", "Path"])
         self._tree.setRootIsDecorated(False)
         self._tree.setAlternatingRowColors(True)
@@ -183,7 +185,9 @@ class LibraryPage(WorkspacePage):
         self._convert_button = QPushButton("Convert")
         self._remove_button = QPushButton("Remove from library")
         self._inspect_button.clicked.connect(lambda: self._open_selected(self.inspect_requested))
-        self._convert_button.clicked.connect(lambda: self._open_selected(self.convert_requested))
+        self._convert_button.clicked.connect(
+            lambda: self._open_selected(self.convert_requested, for_conversion=True)
+        )
         self._remove_button.clicked.connect(self.remove_selected)
         actions = QHBoxLayout()
         for button in (self._inspect_button, self._convert_button, self._remove_button):
@@ -191,7 +195,7 @@ class LibraryPage(WorkspacePage):
         actions.addStretch()
         self._selected_section.body.addLayout(actions)
         self.body.addWidget(self._selected_section)
-        self._buttons = [self._import_files_button, self._import_folder_button,
+        self._buttons = [self._import_files_button, self._import_folder_button, self._include_non_media,
                          self._refresh_button, self._remove_button]
         self._update_filter_controls()
 
@@ -259,14 +263,15 @@ class LibraryPage(WorkspacePage):
         for button in self._buttons:
             button.setEnabled(ready)
         self._remove_button.setEnabled(ready and bool(paths))
-        available = ready and self._selected_available_path() is not None
-        self._inspect_button.setEnabled(available)
-        self._convert_button.setEnabled(available)
         single = len(paths) == 1
-        self._inspect_button.setVisible(single)
-        self._convert_button.setVisible(single)
-        self._selected_section.setVisible(bool(paths))
         entry = self._entries.get(paths[0]) if single else None
+        self._inspect_button.setEnabled(ready and self._selected_available_path() is not None)
+        self._convert_button.setEnabled(
+            ready and self._selected_available_path(for_conversion=True) is not None
+        )
+        self._inspect_button.setVisible(entry is not None and entry.can_inspect)
+        self._convert_button.setVisible(entry is not None and entry.can_convert)
+        self._selected_section.setVisible(bool(paths))
         self._selected_name.setText(
             entry.path.name if entry else f"{len(paths)} files selected" if paths else ""
         )
@@ -284,11 +289,15 @@ class LibraryPage(WorkspacePage):
         self._update_filter_controls()
         self.setAcceptDrops(ready)
 
-    def _selected_available_path(self):
-        items = self._tree.selectedItems()
-        if len(items) != 1 or items[0].data(0, Qt.ItemDataRole.UserRole + 1):
+    def _selected_available_path(self, *, for_conversion=False):
+        paths = self.selected_paths()
+        if len(paths) != 1:
             return None
-        return Path(items[0].data(0, Qt.ItemDataRole.UserRole))
+        entry = self._entries.get(paths[0])
+        if entry is None or entry.missing:
+            return None
+        supported = entry.can_convert if for_conversion else entry.can_inspect
+        return entry.path if supported else None
 
     def _open_double_clicked(self, item, column):
         if item.isSelected():
@@ -302,10 +311,10 @@ class LibraryPage(WorkspacePage):
     def set_operation_error(self, message):
         self._set_feedback(message, FeedbackTone.ERROR if message else FeedbackTone.NEUTRAL)
 
-    def _open_selected(self, signal):
+    def _open_selected(self, signal, *, for_conversion=False):
         if not self._ready():
             return
-        path = self._selected_available_path()
+        path = self._selected_available_path(for_conversion=for_conversion)
         if path is None:
             return
         try:
@@ -349,7 +358,7 @@ class LibraryPage(WorkspacePage):
         self._tree.setVisible(bool(entries))
         self._columns_button.setVisible(bool(entries))
         self._empty_state.setText(
-            "No media matches the current search or filters." if stats.total
+            "No files match the current search or filters." if stats.total
             else "Your library is empty. Import files or folders to get started."
         )
         self._empty_state.setVisible(not entries)
@@ -357,32 +366,35 @@ class LibraryPage(WorkspacePage):
 
     def _choose_files(self):
         if self._ready():
-            paths, _ = QFileDialog.getOpenFileNames(self, "Import media files")
+            paths, _ = QFileDialog.getOpenFileNames(self, "Import files")
             self.import_paths(tuple(map(Path, paths)))
 
     def _choose_folder(self):
         if self._ready():
-            path = QFileDialog.getExistingDirectory(self, "Import media folder")
+            path = QFileDialog.getExistingDirectory(self, "Import folder")
             if path:
                 self.import_paths((Path(path),))
 
-    def _submit(self, callback, *args):
+    def _submit(self, callback, *args, **kwargs):
         if not self._ready():
             return
         try:
-            task = callback(*args)
+            task = callback(*args, **kwargs)
         except XenonError as error:
             self.set_operation_error(str(error))
             return
         self._task_id = task.id
-        self._set_feedback("Indexing media…", FeedbackTone.INFO)
+        self._set_feedback("Indexing files…", FeedbackTone.INFO)
         self._index_progress.setRange(0, 0)
         self._index_progress.show()
         self._update_actions()
 
     def import_paths(self, paths):
         if paths:
-            self._submit(self._service.submit_import, paths)
+            self._submit(
+                self._service.submit_import, paths,
+                include_non_media=self._include_non_media.isChecked(),
+            )
 
     def refresh(self):
         self._submit(self._service.submit_refresh)
