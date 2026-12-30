@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -234,6 +235,55 @@ class TestWindowsBuild(unittest.TestCase):
         compiler.touch()
         with patch.dict(os.environ, {"ProgramFiles": str(self.root)}, clear=True):
             self.assertEqual(build.find_iscc(), compiler)
+
+    def test_installer_artwork(self):
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        artwork = build.WINDOWS / "artwork"
+        for directive, name in (
+            ("WizardImageFile", "wizard-banner.png"),
+            ("WizardSmallImageFile", "wizard-mark.png"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(f"{directive}=artwork\\{name}", setup)
+                data = (artwork / name).read_bytes()
+                self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(data[12:16], b"IHDR")
+                width, height = struct.unpack(">II", data[16:24])
+                if name == "wizard-banner.png":
+                    self.assertGreaterEqual(width, 202)
+                    self.assertAlmostEqual(width / height, 164 / 314, delta=0.003)
+                else:
+                    self.assertGreaterEqual(width, 58)
+                    self.assertEqual(width, height)
+
+    def test_installer_flow_contract(self):
+        # Static release guard; the Pascal script and the wizard need native tests.
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        self.assertIn("DisableDirPage=no", setup)
+        self.assertIn("DisableReadyPage=no", setup)
+        self.assertIn("UsePreviousAppDir=yes", setup)
+        self.assertIn("PrivilegesRequired=admin", setup)
+        self.assertIn("AppId=me.oxygen.xenon-122", setup)
+        start_task = next(line for line in setup.splitlines()
+                          if line.startswith('Name: "startmenuicon";'))
+        desktop_task = next(line for line in setup.splitlines()
+                            if line.startswith('Name: "desktopicon";'))
+        self.assertNotIn("unchecked", start_task)
+        self.assertIn("unchecked", desktop_task)
+        self.assertIn('Tasks: startmenuicon', setup)
+        self.assertIn('Tasks: desktopicon', setup)
+        self.assertIn('me.oxygen.xenon-122_is1', setup)
+        self.assertIn('RegQueryStringValue(HKLM64', setup)
+        self.assertIn("FileExists(AddBackslash(PreviousDir) + 'xenon-122.exe')", setup)
+        self.assertIn('WizardForm.DirEdit.Text := PreviousDir', setup)
+        self.assertIn("PreserveShortcut('startmenuicon', '{autoprograms}\\xenon-122.lnk')", setup)
+        self.assertIn("PreserveShortcut('desktopicon', '{autodesktop}\\xenon-122.lnk')", setup)
+        skip = setup.split("function ShouldSkipPage(", 1)[1].split("end;", 1)[0]
+        for page in ("wpWelcome", "wpSelectDir", "wpSelectTasks"):
+            self.assertIn(page, skip)
+        for page in ("wpReady", "wpPreparing", "wpInstalling", "wpFinished"):
+            self.assertNotIn(page, skip)
+        self.assertIn("Result := ExistingInstallation and", skip)
 
     def test_installer_stage_uses_verified_bundle(self):
         bundle = self.create_manifest()

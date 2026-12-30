@@ -15,6 +15,11 @@ rather than breaking updates to the installed base.
 - Keep `xenon-122-<version>-win-x64-setup.exe` as the only accepted installer
   name before 1.1.2. From 1.1.2 onward accept that name or the new
   `xenon-<version>-win-x64-setup.exe`, but reject ambiguous releases with both.
+- Customize the installer with the new artwork. On fresh installations both
+  Start menu and desktop shortcuts are optional. On existing machine-wide
+  installs preserve the actual shortcut choices and installation directory,
+  skip the welcome/destination/tasks pages and require an explicit Install
+  confirmation after elevation. The update launcher remains unchanged.
 - Preserve the existing trust model: pinned release key, manifest schema and
   application ID, version, architecture, asset name, size, SHA-256 and
   installer verification before launch. No fallback on authentication,
