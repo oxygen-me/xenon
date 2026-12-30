@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from xenon import metadata
-from xenon.application.paths import user_data_directory
+from xenon.application.paths import legacy_user_data_directory, user_data_directory
 
 
 class TestApplicationIdentity(unittest.TestCase):
@@ -12,9 +12,10 @@ class TestApplicationIdentity(unittest.TestCase):
         self.assertEqual(metadata.APPLICATION_NAME, "Xenon")
         self.assertEqual(metadata.APPLICATION_ID, "me.oxygen.xenon-122")
         self.assertEqual(metadata.EXECUTABLE_NAME, "xenon-122")
-        self.assertEqual(metadata.DATA_DIRECTORY_NAME, "xenon-122")
+        self.assertEqual(metadata.DATA_DIRECTORY_NAME, "Xenon")
+        self.assertEqual(metadata.LEGACY_DATA_DIRECTORY_NAME, "xenon-122")
         self.assertEqual(metadata.RELEASE_ASSET_PREFIX, "xenon")
-        self.assertEqual(metadata.LAUNCH_SERVER_NAMESPACE, "xenon-122-launch")
+        self.assertEqual(metadata.LAUNCH_SERVER_NAMESPACE, "xenon-launch")
         self.assertEqual(metadata.REPOSITORY_SLUG, "oxygen-me/xenon")
         self.assertEqual(metadata.REPOSITORY_URL, "https://github.com/oxygen-me/xenon")
 
@@ -33,4 +34,7 @@ class TestApplicationIdentity(unittest.TestCase):
         with patch("xenon.application.paths.user_data_dir", return_value=str(expected)) as resolve, \
                 patch.object(metadata, "APPLICATION_NAME", "Different display name"):
             self.assertEqual(user_data_directory(), expected)
+            resolve.assert_called_once_with("Xenon", "oxygen-me")
+            resolve.reset_mock()
+            self.assertEqual(legacy_user_data_directory(), expected)
             resolve.assert_called_once_with("xenon-122", "oxygen-me")

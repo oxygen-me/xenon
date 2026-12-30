@@ -6,11 +6,13 @@ APPLICATION_NAME = "Xenon"
 # Stable installer/manifest identity, independent of release asset naming.
 APPLICATION_ID = "me.oxygen.xenon-122"
 
-# Physical deployment and profile names remain legacy until the respective
-# migration implementations are in place.
+# The executable remains legacy until installer migration is in place.
 EXECUTABLE_NAME = "xenon-122"
-DATA_DIRECTORY_NAME = "xenon-122"
-LAUNCH_SERVER_NAMESPACE = "xenon-122-launch"
+DATA_DIRECTORY_NAME = "Xenon"
+LAUNCH_SERVER_NAMESPACE = "xenon-launch"
+
+# Permanent pre-migration profile discovery, independent of release version.
+LEGACY_DATA_DIRECTORY_NAME = "xenon-122"
 
 # 1.1.1's published updater accepts this asset prefix for 1.1.2 and later.
 RELEASE_ASSET_PREFIX = "xenon"

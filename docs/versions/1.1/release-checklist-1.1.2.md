@@ -81,6 +81,19 @@ Windows environment. Source tests alone cannot validate a Windows migration.
       restoration after migration. Check that the legacy root is no longer
       actively used (aside from documented archival/recovery artifacts).
 
+## Startup update prompts
+
+- [ ] A primary launch runs one background application update check; a
+      secondary launch only forwards. Current releases, offline startup
+      and failed verification produce no startup update prompt.
+- [ ] Simulate a newer authenticated release on a packaged Windows build:
+      decline and confirm the prompt, confirm/decline the installation
+      after verification, and check cancellation and failure paths.
+      Settings reflect the same task state and manual updates remain usable.
+- [ ] A pending association import or another modal dialog defers the
+      update prompt. Closing Xenon stops pending prompts and safely
+      cancels background work; no installer launches without consent.
+
 ## Permanent skip-version coverage
 
 - [ ] Prove installer detection and startup migration depend on layout/state,

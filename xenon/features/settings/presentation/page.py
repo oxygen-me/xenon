@@ -73,6 +73,10 @@ class SettingsPage(WorkspacePage):
         self.revert()
         self._availability_changed()
 
+    @property
+    def application_updates(self):
+        return self._application_updates
+
     def _build_restart_notice(self):
         self._restart_notice_row = QWidget()
         row = QHBoxLayout(self._restart_notice_row)

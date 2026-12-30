@@ -62,7 +62,7 @@ def _info(path: Path, *, directory: bool | None = None):
     return info
 
 
-def _check_roots(legacy: Path, canonical: Path) -> None:
+def validate_profile_roots(legacy: Path, canonical: Path) -> None:
     if (not legacy.is_absolute() or not canonical.is_absolute()
             or legacy == canonical or legacy.parent != canonical.parent
             or ".." in legacy.parts or ".." in canonical.parts):
@@ -133,7 +133,7 @@ def _check_marker(root: Path) -> bool:
 def inspect_profile(legacy: Path, canonical: Path) -> ProfileState:
     """Discover the layout without creating, deleting or recursively scanning it."""
     try:
-        _check_roots(legacy, canonical)
+        validate_profile_roots(legacy, canonical)
         canonical_exists = _info(canonical, directory=True) is not None
         if canonical_exists and _check_marker(canonical):
             # The source is now a backup, not a second active profile.

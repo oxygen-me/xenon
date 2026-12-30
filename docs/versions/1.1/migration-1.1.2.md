@@ -194,6 +194,13 @@ source but is never opened as a profile; if it is the only remaining
 potential recovery copy, stop instead of initializing an empty profile.
 The caller must acquire the startup and legacy locks before invoking the
 engine; the transaction is not a replacement for single-instance locking.
+`application/startup/profile.py` owns the sibling startup guard and profile
+locks, and `application/startup/notifications.py` owns startup dialogs. A
+primary holds the legacy profile lock while its recovery copy remains; a
+subsequent new-client launch forwards to the canonical IPC address. A
+running legacy client blocks migration with an explicit close-and-retry
+message. The startup guard is released after canonical ownership has been
+established, before opening services.
 
 ### State machine and locking
 
@@ -234,6 +241,21 @@ the single canonical primary process once migrated. Older binaries launched
 manually after a migration are unsupported as a rollback method; do not
 pretend a previously shipped binary can understand the new profile. Provide
 a documented recovery/backup path instead.
+
+### Update checks and startup notifications
+
+Once the primary shell is shown, start one background check through the
+existing Settings update panel and task manager. The same panel owns the
+check, download and verified installer state; manual checks never create
+a second simultaneous update check. No automatic installer execution or
+consent bypass is introduced. Offer a newer installable release only after
+the authenticated check succeeds; defer the prompt while an association
+request or another modal dialog is active. Accepting starts the existing
+download/verification task and reveals its progress in Settings. Confirm
+installation using the same Settings confirmation and orderly shutdown
+path. A declined prompt leaves the manual update controls usable. Current
+versions, connectivity failures and development builds that cannot install
+in-app updates do not produce an intrusive startup dialog.
 
 ## 4. Implementation sequence
 

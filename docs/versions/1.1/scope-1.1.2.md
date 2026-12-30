@@ -12,7 +12,8 @@ directories, and release links.
 bridge for authenticated upgrades to the new asset name.
 
 This is a patch release. Deployment and migration work may be substantial,
-but this release does not introduce new feature work.
+with one small startup usability improvement: check for application updates
+automatically and offer the existing authenticated update flow.
 
 ## Target identity
 
@@ -80,7 +81,11 @@ not incomplete branding:
 5. Update current README, packaging instructions, project notices and tests.
    Review every remaining legacy reference and classify it as a documented
    compatibility or historical exception.
-6. Optionally refine the application icon once the migration is stable.
+6. Check for a newer stable application release once per primary startup.
+   Keep the manual Settings check, use the same update state and
+   authentication, and ask before downloading and before closing the app
+   to install. No popup on an unsuccessful or up-to-date check.
+7. Optionally refine the application icon once the migration is stable.
    The established Xe lettermark and full wordmark are not being redesigned.
 
 ## Permanent compatibility requirement

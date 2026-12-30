@@ -123,3 +123,59 @@ def test_install_rechecks_support_after_confirmation(qtbot, tmp_path):
         panel._install_update()
     install.assert_not_called()
     panel.dispose()
+
+
+def test_startup_check_and_download_share_manual_state(qtbot, tmp_path):
+    with patch.object(ui, "install_supported", return_value=True):
+        panel, tasks, install, _ = make_panel(qtbot, tmp_path)
+        available = Mock()
+        ready = Mock()
+        panel.startup_update_available.connect(available)
+        panel.startup_update_ready.connect(ready)
+        panel.start_startup_check()
+        panel.start_startup_check()
+        panel._start_check()
+        tasks.submit.assert_called_once_with("Check for Xenon updates", ui.check_for_update)
+        release = Release("99.1.2", "setup.exe", "url", 2048, "a" * 64)
+        tasks.get.return_value.result = release
+        panel._finished(TaskFinished("check-id", "COMPLETED"))
+        available.assert_called_once_with(release)
+        assert panel._download.isEnabled()
+        install.assert_not_called()
+
+        tasks.submit.return_value.id = "download-id"
+        panel.start_startup_download(release)
+        panel._start_download()
+        assert tasks.submit.call_count == 2
+        staged = StagedUpdate(release, tmp_path / "setup.exe")
+        tasks.get.return_value.result = staged
+        panel._finished(TaskFinished("download-id", "COMPLETED"))
+        ready.assert_called_once_with(staged)
+        install.assert_not_called()
+        panel.dispose()
+
+
+def test_startup_check_failure_or_current_never_prompts(qtbot, tmp_path):
+    for status in ("FAILED", "CANCELLED", "COMPLETED"):
+        panel, tasks, install, _ = make_panel(qtbot, tmp_path)
+        available = Mock()
+        panel.startup_update_available.connect(available)
+        panel.start_startup_check()
+        tasks.get.return_value.result = None
+        panel._finished(TaskFinished("check-id", status))
+        available.assert_not_called()
+        install.assert_not_called()
+        panel.dispose()
+
+
+def test_manual_check_does_not_trigger_startup_prompt(qtbot, tmp_path):
+    panel, tasks, _, _ = make_panel(qtbot, tmp_path)
+    available = Mock()
+    panel.startup_update_available.connect(available)
+    panel._start_check()
+    panel.start_startup_check()
+    tasks.get.return_value.result = Release("99.1.2", "setup.exe", "url", 1, "a" * 64)
+    panel._finished(TaskFinished("check-id", "COMPLETED"))
+    available.assert_not_called()
+    tasks.submit.assert_called_once()
+    panel.dispose()

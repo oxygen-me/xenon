@@ -1,6 +1,6 @@
 """Settings controls for explicit application updates."""
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QProgressBar, QPushButton
 
@@ -17,6 +17,9 @@ from xenon.gui.presentation.formatting import format_file_size
 
 
 class ApplicationUpdatePanel(WorkspaceSection):
+    startup_update_available = Signal(object)
+    startup_update_ready = Signal(object)
+
     def __init__(self, event_bus, task_manager, root, request_install, parent=None):
         super().__init__("Application updates", parent, framed=True)
         self._tasks = task_manager
@@ -27,6 +30,8 @@ class ApplicationUpdatePanel(WorkspaceSection):
         self._release = None
         self._staged = None
         self._disposed = False
+        self._startup_checked = False
+        self._startup_task_id = None
 
         self._installed_version = workspace_label(f"Installed version: {VERSION}", "secondary")
         self.body.addWidget(self._installed_version)
@@ -115,6 +120,35 @@ class ApplicationUpdatePanel(WorkspaceSection):
         self._action = "check"
         self._begin_progress("Checking for updates…")
 
+    def start_startup_check(self):
+        """Share the manual check state; never submit a second check."""
+        if self._startup_checked:
+            return
+        self._startup_checked = True
+        if self._task_id is not None or self._release is not None:
+            return
+        self._start_check()
+        self._startup_task_id = self._task_id
+
+    def can_start_update(self, release):
+        return (
+            not self._disposed and self.isEnabled() and self._task_id is None
+            and self._release is release and self._staged is None
+            and install_supported()
+        )
+
+    def start_startup_download(self, release):
+        if not self.can_start_update(release):
+            return
+        self._start_download()
+        self._startup_task_id = self._task_id
+
+    def can_install_update(self, staged):
+        return (
+            not self._disposed and self.isEnabled() and self._task_id is None
+            and self._staged is staged and staged is not None and install_supported()
+        )
+
     def _start_download(self):
         if (self._disposed or not self.isEnabled() or self._task_id is not None
                 or self._release is None or self._staged is not None or not install_supported()):
@@ -140,6 +174,8 @@ class ApplicationUpdatePanel(WorkspaceSection):
             return
         task = self._tasks.get(event.task_id)
         action = self._action
+        startup = self._startup_task_id == event.task_id
+        self._startup_task_id = None
         self._task_id = None
         self._action = None
         self._progress.hide()
@@ -169,14 +205,20 @@ class ApplicationUpdatePanel(WorkspaceSection):
         else:
             self._set_status("Invalid update download result.", FeedbackTone.ERROR)
         self._refresh()
+        if startup and event.status == "COMPLETED" and task is not None:
+            if action == "check" and isinstance(task.result, Release):
+                self.startup_update_available.emit(task.result)
+            elif action == "download" and isinstance(task.result, StagedUpdate):
+                self.startup_update_ready.emit(task.result)
 
     def _install_update(self):
-        if (self._disposed or not self.isEnabled() or self._task_id is not None
-                or self._staged is None or not install_supported()):
+        self.confirm_install(self._staged, self)
+
+    def confirm_install(self, staged, parent):
+        if not self.can_install_update(staged):
             return
-        staged = self._staged
         if QMessageBox.question(
-            self, "Install Xenon update",
+            parent, "Install Xenon update",
             "Close Xenon and its active tasks, then open the verified Windows installer? "
             "Windows may request administrator approval. Launch Xenon from the installer "
             "or Start menu after installation.",
@@ -184,8 +226,7 @@ class ApplicationUpdatePanel(WorkspaceSection):
             QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return
-        if (not self._disposed and self.isEnabled() and self._task_id is None
-                and self._staged is staged and install_supported()):
+        if self.can_install_update(staged):
             self._request_install(staged)
 
     def _open_releases(self):
