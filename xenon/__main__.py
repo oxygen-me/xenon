@@ -1,5 +1,5 @@
 import sys
-from xenon.core.application import XenonApplication
+from xenon.application.bootstrap import XenonApplication
 
 
 def main() -> int:

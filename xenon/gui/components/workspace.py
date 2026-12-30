@@ -3,7 +3,7 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QStackedWidget, QWidget
 
-from xenon.gui.navigation import PageId
+from xenon.gui.shell.navigation import PageId
 
 
 class Workspace(QStackedWidget):

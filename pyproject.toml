@@ -53,3 +53,6 @@ namespaces = true
 
 [tool.setuptools.package-data]
 xenon = ["assets/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

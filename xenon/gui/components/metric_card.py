@@ -1,4 +1,4 @@
-"""Reusable summary metric card."""
+"""Reusable compact labeled metric."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -8,11 +8,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.gui.styles.tokens import Spacing
+from xenon.gui.theme.tokens import Spacing
 
 
 class MetricCard(QWidget):
-    """Displays a labeled summary value."""
+    """Displays a compact labeled summary value within a section."""
 
     def __init__(
         self,
@@ -23,11 +23,6 @@ class MetricCard(QWidget):
         super().__init__(parent)
 
         self.setObjectName("metricCard")
-
-        self.setAttribute(
-            Qt.WidgetAttribute.WA_StyledBackground,
-            True,
-        )
 
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding,
@@ -43,7 +38,7 @@ class MetricCard(QWidget):
         self._value = QLabel(value)
 
         self._value.setProperty(
-            "textRole", "title"
+            "textRole", "heading"
         )
 
         self._label.setTextFormat(
@@ -56,17 +51,10 @@ class MetricCard(QWidget):
 
         layout = QVBoxLayout(self)
 
-        layout.setContentsMargins(
-            Spacing.LG,
-            Spacing.LG,
-            Spacing.LG,
-            Spacing.LG,
-        )
-
-        layout.setSpacing(Spacing.SM)
-
-        layout.addWidget(self._label)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Spacing.XS)
         layout.addWidget(self._value)
+        layout.addWidget(self._label)
 
     @property
     def value(self) -> str:

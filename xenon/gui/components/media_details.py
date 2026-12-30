@@ -1,5 +1,7 @@
 """Structured presentation of media inspection results."""
 
+from html import escape
+
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
@@ -12,13 +14,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.core.media import (
+from xenon.shared.media.models import (
     AudioStream,
     MediaInfo,
     MediaStream,
     VideoStream,
 )
-from xenon.gui.formatting import (
+from xenon.gui.presentation.formatting import (
     format_bit_rate,
     format_duration,
     format_file_size,
@@ -27,7 +29,7 @@ from xenon.gui.formatting import (
     format_sample_rate,
     format_value,
 )
-from xenon.gui.tree_text import (
+from xenon.gui.presentation.tree_text import (
     serialize_item,
     serialize_tree,
 )
@@ -45,7 +47,7 @@ class MediaDetails(QTreeWidget):
         self.setObjectName("mediaDetails")
 
         self.setColumnCount(2)
-        self.setHeaderLabels(["property", "value"])
+        self.setHeaderLabels(["Property", "Value"])
 
         self.setAlternatingRowColors(True)
         self.setUniformRowHeights(True)
@@ -293,7 +295,7 @@ class MediaDetails(QTreeWidget):
             [name, text],
         )
 
-        item.setToolTip(1, text)
+        item.setToolTip(1, f"<qt>{escape(text)}</qt>")
 
         item.setTextAlignment(
             1,
@@ -339,24 +341,24 @@ class MediaDetails(QTreeWidget):
 
             if item.childCount() == 0:
                 menu.addAction(
-                    "copy value",
+                    "Copy value",
                     lambda: self.copy_value(item),
                 )
 
                 menu.addAction(
-                    "copy property",
+                    "Copy property",
                     lambda: self.copy_property(item),
                 )
 
             menu.addAction(
-                "copy section",
+                "Copy section",
                 lambda: self.copy_section(item),
             )
 
             menu.addSeparator()
 
         copy_all_action = menu.addAction(
-            "copy all",
+            "Copy all",
             self.copy_all,
         )
 

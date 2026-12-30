@@ -1,0 +1,301 @@
+"""Xenon application composition and lifecycle."""
+
+import logging
+
+from PySide6.QtCore import QCoreApplication, QLockFile
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from xenon.application.paths import user_data_directory
+from xenon.shared.errors import ConfigurationError, OperationError, ValidationError
+from xenon.application.launch.request import parse_launch_arguments
+from xenon.application.launch.restart import launch_restart
+from xenon.application.launch.local_server import LocalLaunchServer, forward_launch
+from xenon.features.updates.application.service import StagedUpdate, launch_update
+from xenon.features.settings.persistence.store import AppearanceStore, SettingsStore
+from xenon.features.settings.application.service import AppearanceService, SettingsService
+from xenon.features.library.persistence.store import LibraryStore
+from xenon.features.library.application.service import LibraryService
+from xenon.features.torrents.adapters.libtorrent.engine import TorrentEngine
+from xenon.features.torrents.persistence.store import TorrentStore
+from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
+from xenon.features.torrents.application.service import TorrentService
+from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
+from xenon.features.downloads.execution.engine import DownloadEngine
+from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
+from xenon.shared.events.bus import EventBus
+from xenon.infrastructure.tasks.qt_manager import TaskManager
+from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
+from xenon.features.conversion.execution.engine import FFmpegEngine
+from xenon.features.conversion.execution.service import ConversionService
+from xenon.gui.shell.window import Shell
+from xenon.gui.theme.stylesheet import apply_styles
+from xenon.metadata import (
+    APPLICATION_NAME,
+    EXECUTABLE_NAME,
+    ORGANIZATION_NAME,
+    VERSION,
+)
+from xenon.application.services.media_probe import MediaProbeService
+from xenon.application.dependencies.ffmpeg_availability import (
+    FFmpegAvailabilityService,
+)
+from xenon.application.dependencies.ffmpeg_capabilities import (
+    FFmpegCapabilityService,
+)
+from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
+from xenon.infrastructure.dependencies.installer import recover_updates
+
+from xenon.application.dependencies.ytdlp_availability import (
+    YtDlpAvailabilityService,
+)
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
+
+
+class XenonApplication:
+    def __init__(self, argv: list[str]) -> None:
+        # Association input is data, never Qt command-line configuration.
+        self.qt_app = QApplication(argv[:1] or [EXECUTABLE_NAME])
+        self._configure_metadata()
+        self._startup_error = None
+        self._forward_only = False
+        try:
+            self._launch_request = parse_launch_arguments(argv[1:])
+        except ValidationError as error:
+            self._startup_error = str(error)
+            return
+
+        apply_styles(self.qt_app)
+
+        self.data_directory = user_data_directory()
+
+        # Exclude a second instance before changing any managed executables.
+        try:
+            self.data_directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self._startup_error = "Unable to create the Xenon data directory."
+            return
+        self._data_lock = QLockFile(str(self.data_directory / "application.lock"))
+        self._data_lock.setStaleLockTime(0)
+        if not self._data_lock.tryLock(0):
+            if self._data_lock.error() == QLockFile.LockError.LockFailedError:
+                # No dependency recovery, databases, workers or torrent
+                # session may be opened by the forwarding-only process.
+                self._forward_only = True
+            else:
+                self._startup_error = "Unable to lock the Xenon data directory."
+            return
+        self._dependency_recovery = recover_updates(self.data_directory / "tools")
+        for message in self._dependency_recovery:
+            logging.getLogger(__name__).warning("%s", message)
+
+        self.settings_service = SettingsService(
+            SettingsStore(self.data_directory / "settings.json")
+        )
+        if self.settings_service.startup_error is not None:
+            logging.getLogger(__name__).warning(
+                "Using default dependency settings: %s",
+                self.settings_service.startup_error,
+            )
+        settings = self.settings_service.active
+        self.appearance_service = AppearanceService(
+            AppearanceStore(self.data_directory / "appearance.json")
+        )
+        if self.appearance_service.startup_error is not None:
+            logging.getLogger(__name__).warning(
+                "Using default appearance: %s", self.appearance_service.startup_error
+            )
+        apply_styles(self.qt_app, self.appearance_service.theme)
+
+        self.event_bus = EventBus()
+        self.task_manager = TaskManager(self.event_bus)
+
+        self.ffmpeg_locator = FFmpegLocator(
+            managed_directory=(
+                self.data_directory / "tools" / "ffmpeg" / "bin"
+            ),
+            configured_directory=settings.ffmpeg_directory,
+            freeze_missing_managed=True,
+        )
+
+        self._ffmpeg_availability_service = (
+            FFmpegAvailabilityService(
+                event_bus=self.event_bus,
+                locator=self.ffmpeg_locator,
+            )
+        )
+
+        self._ffmpeg_capability_service = (
+            FFmpegCapabilityService(
+                event_bus=self.event_bus,
+                locator=self.ffmpeg_locator,
+            )
+        )
+
+        self.ffprobe_engine = FFprobeEngine(
+            self.ffmpeg_locator,
+        )
+
+        self.media_probe_service = MediaProbeService(
+            engine=self.ffprobe_engine,
+            task_manager=self.task_manager,
+        )
+
+        self._library_service = LibraryService(
+            LibraryStore(self.data_directory / "library.sqlite3"),
+            self.media_probe_service, self.task_manager,
+        )
+
+        self._ffmpeg_engine = FFmpegEngine(
+            self.ffmpeg_locator
+        )
+
+        self._conversion_service = ConversionService(
+            engine=self._ffmpeg_engine,
+            task_manager=self.task_manager,
+        )
+
+        self.ytdlp_locator = YtDlpLocator(
+            managed_directory=(
+                    self.data_directory / "tools" / "yt-dlp"
+            ),
+            configured_path=settings.ytdlp_path,
+            freeze_missing_managed=True,
+        )
+
+        self._ytdlp_availability_service = (
+            YtDlpAvailabilityService(
+                event_bus=self.event_bus,
+                locator=self.ytdlp_locator,
+            )
+        )
+
+        self._remote_extraction_service = RemoteExtractionService(
+            YtDlpEngine(self.ytdlp_locator), self.task_manager,
+        )
+        self._download_service = DownloadService(
+            DownloadEngine(self.ytdlp_locator, self.ffmpeg_locator),
+            self.task_manager,
+        )
+
+        engine = TorrentEngine(experimental_magnets=True, peer_discovery=True)
+        persistence = TorrentPersistenceService(
+            engine, TorrentStore(self.data_directory / "torrents.json")
+        )
+        self._torrent_service = TorrentService(engine, persistence)
+        self.shell: Shell | None = None
+        self._pending_application_update: StagedUpdate | None = None
+        self._restart_requested = False
+
+    def run(self) -> int:
+        if self._startup_error is not None:
+            QMessageBox.critical(None, APPLICATION_NAME, self._startup_error)
+            return 1
+        if self._forward_only:
+            try:
+                forward_launch(self.data_directory, self._launch_request)
+            except (ConfigurationError, ValidationError) as error:
+                QMessageBox.warning(None, APPLICATION_NAME, str(error))
+                return 1
+            return 0
+
+        self.shell = Shell(
+            event_bus=self.event_bus,
+            task_manager=self.task_manager,
+            media_probe_service=self.media_probe_service,
+            ffmpeg_availability_service=(
+                self._ffmpeg_availability_service
+            ),
+            ffmpeg_capability_service=(
+                self._ffmpeg_capability_service
+            ),
+            conversion_service=self._conversion_service,
+            extraction_service=self._remote_extraction_service,
+            download_service=self._download_service,
+            torrent_service=self._torrent_service,
+            allow_magnets=True,
+            library_service=self._library_service,
+            settings_service=self.settings_service,
+            appearance_service=self.appearance_service,
+            tools_root=self.data_directory / "tools",
+            dependency_recovery=self._dependency_recovery,
+            update_root=self.data_directory / "updates",
+            request_update_install=self._request_update_install,
+            request_restart=self._request_restart,
+            ytdlp_availability_service=(
+                self._ytdlp_availability_service
+            ),
+        )
+
+        launch_server = LocalLaunchServer(
+            self.data_directory, self.shell.accept_external_launch, self.qt_app,
+        )
+        try:
+            launch_server.start()
+        except ConfigurationError as error:
+            # The data lock remains held; a second instance still cannot
+            # access any state. Keep the primary GUI usable.
+            logging.getLogger(__name__).warning("%s", error)
+            QMessageBox.warning(None, APPLICATION_NAME, str(error))
+
+        self.shell.show()
+        if self._launch_request.source is not None:
+            self.shell.accept_external_launch(self._launch_request)
+
+        self._ffmpeg_availability_service.check()
+
+        try:
+            exit_code = self.qt_app.exec()
+        finally:
+            launch_server.close()
+        if (
+                exit_code == 0
+                and self._pending_application_update is not None
+                and self.shell.shutdown_complete
+        ):
+            try:
+                launch_update(self.data_directory / "updates", self._pending_application_update)
+            except OperationError as error:
+                logging.getLogger(__name__).error("Update installation failed: %s", error)
+                QMessageBox.critical(None, "Application update", str(error))
+                return 1
+        elif exit_code == 0 and self._restart_requested and self.shell.shutdown_complete:
+            # IPC is closed and all services have stopped. Release the instance
+            # lock before the replacement process tries to become primary.
+            self._data_lock.unlock()
+            try:
+                launch_restart()
+            except OperationError as error:
+                logging.getLogger(__name__).error("Application restart failed: %s", error)
+                QMessageBox.critical(None, "Application restart", str(error))
+                return 1
+        return exit_code
+
+    def _request_restart(self) -> None:
+        if not self._can_request_restart_or_update():
+            return
+        self._restart_requested = True
+        self.shell.close()
+
+    def _can_request_restart_or_update(self) -> bool:
+        return (
+            self.shell is not None
+            and not self.shell.is_closing
+            and self._pending_application_update is None
+            and not self._restart_requested
+        )
+
+    def _request_update_install(self, staged: StagedUpdate) -> None:
+        if not self._can_request_restart_or_update():
+            return
+        self._pending_application_update = staged
+        self.shell.close()
+
+    
+    @staticmethod
+    def _configure_metadata() -> None:
+        # Qt's technical application name remains stable for platform paths.
+        QCoreApplication.setApplicationName(EXECUTABLE_NAME)
+        QApplication.setApplicationDisplayName(APPLICATION_NAME)
+        QCoreApplication.setApplicationVersion(VERSION)
+        QCoreApplication.setOrganizationName(ORGANIZATION_NAME)

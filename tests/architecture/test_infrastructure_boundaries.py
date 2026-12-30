@@ -1,0 +1,35 @@
+"""Dependency boundaries for the shared native infrastructure."""
+import ast
+from importlib.util import resolve_name
+import unittest
+
+from tests._paths import REPOSITORY_ROOT
+
+
+class TestInfrastructureBoundaries(unittest.TestCase):
+    def test_shared_native_adapters_have_no_feature_or_gui_dependencies(self):
+        root = REPOSITORY_ROOT / "xenon" / "infrastructure"
+        for package in ("network", "processes", "media", "tasks", "dependencies"):
+            for path in (root / package).rglob("*.py"):
+                for node in ast.walk(ast.parse(path.read_bytes())):
+                    if isinstance(node, ast.ImportFrom):
+                        name = node.module or ""
+                        if node.level:
+                            parent = ".".join(("xenon", "infrastructure",
+                                               *path.relative_to(root).parent.parts))
+                            name = resolve_name("." * node.level + name, parent)
+                        names = [name]
+                    elif isinstance(node, ast.Import):
+                        names = [alias.name for alias in node.names]
+                    else:
+                        continue
+                    for name in names:
+                        with self.subTest(path=path, dependency=name):
+                            if name == "xenon" or name.startswith("xenon."):
+                                self.assertTrue(
+                                    name.startswith(("xenon.shared.", "xenon.infrastructure."))
+                                    or name in ("xenon.shared", "xenon.infrastructure")
+                                )
+                            if package in ("tasks", "dependencies") and name == "PySide6.QtCore":
+                                continue
+                            self.assertNotEqual(name.split(".")[0], "PySide6")

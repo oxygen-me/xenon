@@ -1,10 +1,17 @@
-"""static application metadata."""
+"""Product branding and stable deployment identifiers."""
 
+# Public-facing display name. Never use it for persisted paths or release assets.
+APPLICATION_NAME = "Xenon"
+
+# Compatibility contracts for the installed 0.1.x base. Change independently
+# only with an explicit migration; the previous updater expects the old asset.
 APPLICATION_ID = "me.oxygen.xenon-122"
-
-APPLICATION_NAME = "xenon-122"
+EXECUTABLE_NAME = "xenon-122"
+DATA_DIRECTORY_NAME = "xenon-122"
+RELEASE_ASSET_PREFIX = "xenon-122"
+LAUNCH_SERVER_NAMESPACE = "xenon-122-launch"
 ORGANIZATION_NAME = "oxygen-me"
-VERSION = "0.1.2"
+VERSION = "1.0.0"
 RELEASE_CHANNEL = ""
 
 REPOSITORY_URL = "https://github.com/oxygen-me/xenon-122"

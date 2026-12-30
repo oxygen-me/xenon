@@ -27,8 +27,10 @@ from packaging.version import InvalidVersion, Version
 
 ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = Path(__file__).resolve().parent
+# Fixed compatibility identities matching the Inno Setup script.
 NAME = "xenon-122"
 APP_ID = "me.oxygen.xenon-122"
+DISPLAY_NAME = runpy.run_path(str(ROOT / "xenon" / "metadata.py"))["APPLICATION_NAME"]
 
 
 class BuildError(RuntimeError):
@@ -37,7 +39,11 @@ class BuildError(RuntimeError):
 
 def release_info(root=ROOT):
     metadata = runpy.run_path(str(root / "xenon" / "metadata.py"))
-    if metadata.get("APPLICATION_NAME") != NAME or metadata.get("APPLICATION_ID") != APP_ID:
+    if (not isinstance(DISPLAY_NAME, str) or not DISPLAY_NAME.strip()
+            or metadata.get("APPLICATION_NAME") != DISPLAY_NAME
+            or metadata.get("EXECUTABLE_NAME") != NAME
+            or metadata.get("RELEASE_ASSET_PREFIX") != NAME
+            or metadata.get("APPLICATION_ID") != APP_ID):
         raise BuildError("Application identity differs from the installer definition.")
     try:
         version = Version(metadata["VERSION"])
@@ -190,6 +196,8 @@ def build_bundle(output, version):
         cwd=ROOT,
         check=True,
     )
+    if runpy.run_path(str(ROOT / "xenon" / "metadata.py")).get("APPLICATION_NAME") != DISPLAY_NAME:
+        raise BuildError("Application display name changed during the build.")
     if update_signer_pin() != signer_pin or update_release_key() != release_key:
         raise BuildError("Publisher pin or release key changed during the build.")
     finalize_bundle(output, version, tool_version=tool_version)
@@ -209,6 +217,7 @@ def finalize_bundle(output, version, *, tool_version=None):
     record = {
         "version": version,
         "app_id": APP_ID,
+        "display_name": DISPLAY_NAME,
         "architecture": "win-x64",
         "update_signer_sha256": update_signer_pin(),
         "update_release_public_key": update_release_key(),
@@ -239,6 +248,8 @@ def verified_bundle(output, version):
         raise BuildError("Publisher pin changed after the bundle was built. Create a new bundle.")
     if record.get("update_release_public_key", "") != update_release_key():
         raise BuildError("Release public key changed after the bundle was built. Create a new bundle.")
+    if record.get("display_name") != DISPLAY_NAME:
+        raise BuildError("Bundle display name changed or is missing. Create a new bundle.")
     verify_bundle(bundle)
     if record.get("sha256") != bundle_hashes(bundle):
         raise BuildError("Bundle files changed since the build. Create a new bundle.")
@@ -277,6 +288,7 @@ def build_installer(output, version, file_version, iscc=None):
     installer_dir.mkdir(parents=True, exist_ok=True)
     arguments = [
         str(compiler),
+        "--define=AppDisplayName=" + DISPLAY_NAME,
         "--define=AppVersion=" + version,
         "--define=FileVersion=" + file_version,
         "--define=BundleDir=" + str(bundle),
@@ -297,8 +309,8 @@ def verify_release_publisher(installer, version):
     # executed by path needs the project root on sys.path.
     sys.path.insert(0, str(ROOT))
     try:
-        from xenon.core.errors import OperationError
-        from xenon.services.application_update import Release, verify_publisher
+        from xenon.shared.errors import OperationError
+        from xenon.features.updates.application.service import Release, verify_publisher
         try:
             verify_publisher(installer, Release(version, installer.name, "", 0, ""))
         except OperationError as error:
