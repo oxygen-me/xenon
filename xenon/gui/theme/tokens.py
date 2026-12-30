@@ -106,7 +106,7 @@ class Dimensions:
     SIDEBAR_EXPANDED: Final = 208
     SIDEBAR_COLLAPSED: Final = 56
 
-    TITLE_BAR_HEIGHT: Final = 48
+    TITLE_BAR_HEIGHT: Final = 46
     STATUS_BAR_HEIGHT: Final = 32
 
     NAVIGATION_ITEM_HEIGHT: Final = 40
