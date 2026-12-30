@@ -1,10 +1,10 @@
 # Xenon 1.0 — module migration inventory
 
-Status: historical migration record. The 1.0 module relocation is complete and the retired namespace packages have been removed. The original baseline and planned destinations below are retained for traceability; consult the current tree and [architecture](architecture-1.0.md) for implementation details.
+Status: historical migration record. The 1.0 module relocation is complete and the retired namespace packages have been removed. The original baseline and planned destinations below are retained for traceability; consult the current tree and [architecture](architecture.md) for implementation details.
 
 Baseline: Xenon 0.1.2, main `171df86f8bcaa36aa309347ff346e3d1f8319ee4`; development branch after repository cleanup. The inventory contains every one of the 129 tracked Python source modules under `xenon/` exactly once. It is based on the source tree and targeted source/import inspection. Before each migration batch, inspect all consumers and test mocks; the table is not a complete import graph.
 
-Paths are relative to the repository root. A destination is the first behavior-preserving home for the existing module, not necessarily its final internal decomposition. Slash-separated actions mean **move intact first, then split/rewrite in a separate tested commit**. “Retire” refers only to old empty namespace initializers, after imports migrate. Create new package initializers as needed. Retain legacy paths while callers still use them; do not create permanent duplicate implementations. Do not discard existing tests. See [architecture and migration rules](architecture-1.0.md).
+Paths are relative to the repository root. A destination is the first behavior-preserving home for the existing module, not necessarily its final internal decomposition. Slash-separated actions mean **move intact first, then split/rewrite in a separate tested commit**. “Retire” refers only to old empty namespace initializers, after imports migrate. Create new package initializers as needed. Retain legacy paths while callers still use them; do not create permanent duplicate implementations. Do not discard existing tests. See [architecture and migration rules](architecture.md).
 
 ## Application, identity and package boundaries
 

@@ -246,8 +246,8 @@ if ($hash -ne $release.asset.sha256 -or (Get-Item -LiteralPath $installer).Lengt
 The manifest contains the SHA-256 checksum to publish alongside the installer.
 Complete the [release checklist](RELEASE_CHECKLIST.md), including
 [third-party review](THIRD_PARTY_REVIEW.md) and corresponding source availability.
-Use [the v0.1.0 release notes](RELEASE_NOTES_v0.1.0.md) as a starting point for
-the GitHub release description, and [the public README draft](PUBLIC_README.md)
+Use [the v0.1.0 release notes](../../docs/versions/0.1/release-notes-0.1.0.md) as a starting point for
+the GitHub release description, and [the public README draft](../../docs/versions/0.1/public-readme-0.1.0.md)
 if the top-level README needs updating. Tag the exact source used to build the
 installer. Publish a **normal release** tagged `v0.1.0` (not GitHub's
 "pre-release" flag), if it should be discoverable by the current stable-channel

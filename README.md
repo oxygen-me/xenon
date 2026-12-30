@@ -57,7 +57,7 @@ For pure-Python boundary checks without importing Qt or running native integrati
 python -m unittest discover -s tests -t . -p "test_*boundaries.py"
 ```
 
-See [architecture](docs/architecture-1.0.md), [dependency overview](docs/dependencies.md), and the historical [module migration inventory](docs/module-migration-1.0.md). The 1.0 update bridge retains the existing Windows installation/data identifiers and signed-manifest protocol; review the [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
+See the [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). The 1.0 update bridge retains the existing Windows installation/data identifiers and signed-manifest protocol; review the [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
 
 ## License
 

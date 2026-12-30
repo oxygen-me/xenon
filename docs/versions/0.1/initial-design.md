@@ -2,8 +2,8 @@
 
 > Historical planning document. It describes the initial vision, not the
 > current product or dependency requirements. The active architecture is
-> [Xenon 1.0](architecture-1.0.md); see [dependencies](dependencies.md) and
-> the [README](../README.md) for current development information.
+> [Xenon 1.0](../1.0/architecture.md); see [dependencies](../../reference/dependencies.md) and
+> the [README](../../../README.md) for current development information.
 
 ### 1. project overview
 
