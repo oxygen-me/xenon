@@ -84,6 +84,7 @@ class Shell(QMainWindow):
             dependency_recovery: tuple[str, ...] = (),
             update_root: Path | None = None,
             request_update_install=None,
+            request_restart=None,
     ) -> None:
         super().__init__()
 
@@ -116,6 +117,7 @@ class Shell(QMainWindow):
         self._external_launch_timer.timeout.connect(self._dispatch_external_launch)
         self._update_root = update_root
         self._request_update_install = request_update_install
+        self._request_restart = request_restart
         self._tools_root = tools_root
         self._dependency_recovery = dependency_recovery
         self._settings_service = settings_service
@@ -311,6 +313,7 @@ class Shell(QMainWindow):
                 dependency_recovery=self._dependency_recovery,
                 update_root=self._update_root,
                 request_update_install=self._request_update_install,
+                request_restart=self._request_restart,
                 appearance_service=self._appearance_service,
             )
             self._settings_page.theme_changed.connect(
@@ -587,6 +590,10 @@ class Shell(QMainWindow):
         ):
             self._update_window_margins()
             self._root.unsetCursor()
+
+    @property
+    def is_closing(self) -> bool:
+        return self._closing
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._closing:

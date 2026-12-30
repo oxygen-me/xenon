@@ -1,6 +1,8 @@
 from pathlib import Path
 from unittest.mock import Mock
 
+from PySide6.QtWidgets import QMessageBox
+
 import pytest
 
 from xenon.shared.errors import ConfigurationError
@@ -17,7 +19,7 @@ def context(qtbot):
     store = Mock(spec=SettingsStore)
     store.load.return_value = ApplicationSettings()
     service = SettingsService(store)
-    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()))
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()), request_restart=Mock())
     qtbot.addWidget(page)
     yield page, service, store
     page.dispose()
@@ -30,7 +32,37 @@ def test_save_pending(context):
     assert service.saved.ffmpeg_directory == Path(r'C:\Tools')
     assert service.active == ApplicationSettings()
     assert 'Restart required' in page._notice.text()
+    assert not page._restart_button.isHidden()
+    assert page._restart_button.isEnabled()
     store.save.assert_called_once_with(service.saved)
+
+
+def test_restart_button_tracks_saved_changes_and_confirmation(context, monkeypatch):
+    page, service, store = context
+    callback = page._request_restart
+    assert page._restart_button.isHidden()
+    page._ffmpeg_path.setText(r'C:\Tools')
+    assert page._restart_button.isHidden()
+    page.save()
+    assert not page._restart_button.isHidden()
+    assert page._restart_button.isEnabled()
+
+    page._ffmpeg_path.clear()
+    assert not page._restart_button.isHidden()
+    assert not page._restart_button.isEnabled()
+    page.revert()
+    assert page._restart_button.isEnabled()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
+    page._restart_button.click()
+    callback.assert_not_called()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    page._restart_button.click()
+    callback.assert_called_once_with()
+
+    page.restore_defaults()
+    page.save()
+    assert not service.restart_required
+    assert page._restart_button.isHidden()
 
 
 def test_defaults_and_revert_do_not_save(context):
@@ -61,13 +93,13 @@ def test_dispose(context):
 
 
 def test_recover_invalid_settings(qtbot, tmp_path, monkeypatch):
-    from PySide6.QtWidgets import QMessageBox
 
     path = tmp_path / "settings.json"
     path.write_bytes(b"broken")
     service = SettingsService(SettingsStore(path))
-    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()))
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()), request_restart=Mock())
     qtbot.addWidget(page)
+    assert page._restart_button.isHidden()
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
     assert not page._save_button.isEnabled()
     assert not page._recover_button.isHidden()
@@ -84,7 +116,6 @@ def test_recover_invalid_settings(qtbot, tmp_path, monkeypatch):
 
 
 def test_update_uses_managed_replacement_task(context, tmp_path, monkeypatch, qtbot):
-    from PySide6.QtWidgets import QMessageBox
     from xenon.infrastructure.dependencies.installer import stage_update
 
     _, service, _ = context
@@ -113,7 +144,6 @@ def test_update_uses_managed_replacement_task(context, tmp_path, monkeypatch, qt
 def test_managed_install_progress_and_terminal_state(
     context, tmp_path, monkeypatch, qtbot, status, error, message
 ):
-    from PySide6.QtWidgets import QMessageBox
     from xenon.shared.events.types import TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged
     from xenon.shared.tasks.models import Task
 
@@ -125,7 +155,7 @@ def test_managed_install_progress_and_terminal_state(
     page = SettingsPage(
         service, bus, Mock(availability=FFmpegAvailability()),
         Mock(availability=YtDlpAvailability()), task_manager=manager,
-        tools_root=tmp_path / 'tools',
+        tools_root=tmp_path / 'tools', request_restart=Mock(),
     )
     qtbot.addWidget(page)
     monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Yes)
@@ -162,6 +192,8 @@ def test_managed_install_progress_and_terminal_state(
     assert message in page._install_feedback.text()
     assert not page._install_feedback.isHidden()
     assert page._install_target.text() == "FFmpeg / FFprobe"
+    assert page._restart_button.isHidden() == (status != "COMPLETED")
+    assert page._restart_button.isEnabled() == (status == "COMPLETED")
     page.dispose()
 
 
@@ -174,7 +206,7 @@ def test_theme_switch_persists_without_saving_dependency_edits(context, tmp_path
     appearance = AppearanceService(AppearanceStore(tmp_path / 'appearance.json'))
     page = SettingsPage(
         service, EventBus(), Mock(availability=FFmpegAvailability()),
-        Mock(availability=YtDlpAvailability()), appearance_service=appearance,
+        Mock(availability=YtDlpAvailability()), appearance_service=appearance, request_restart=Mock(),
     )
     qtbot.addWidget(page)
     changed = []
@@ -187,6 +219,7 @@ def test_theme_switch_persists_without_saving_dependency_edits(context, tmp_path
     assert page._ffmpeg_path.text() == r'C:\Tools'
     dependency_store.save.assert_not_called()
     assert not service.restart_required
+    assert page._restart_button.isHidden()
     page._revert_button.click()
     assert page._theme_combo.currentData() == Theme.LIGHT.value
     page.dispose()
@@ -284,6 +317,7 @@ def test_pending_replacement_has_no_install_action(context, qtbot, tmp_path, mon
     page = SettingsPage(
         service, EventBus(), Mock(availability=FFmpegAvailability()),
         Mock(availability=YtDlpAvailability()), task_manager=Mock(), tools_root=tmp_path,
+        request_restart=Mock(),
     )
     qtbot.addWidget(page)
     label, install_button, update_button = page._managed_controls["yt-dlp"]
@@ -292,4 +326,6 @@ def test_pending_replacement_has_no_install_action(context, qtbot, tmp_path, mon
     assert install_button.isHidden() and update_button.isHidden()
     assert not install_button.isEnabled() and not update_button.isEnabled()
     assert "Restart required" in page._notice.text()
+    assert not page._restart_button.isHidden()
+    assert page._restart_button.isEnabled()
     page.dispose()

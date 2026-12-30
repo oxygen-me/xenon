@@ -30,6 +30,11 @@ def active_saved_description(active: ApplicationSettings, saved: ApplicationSett
     ))
 
 
+def restart_needed(*, startup_error: str | None, restart_required: bool,
+                   installed: bool, pending_replacement: bool) -> bool:
+    return installed or pending_replacement or (restart_required and not startup_error)
+
+
 def restart_notice(*, startup_error: str | None, restart_required: bool,
                    installed: bool, pending_replacement: bool) -> str:
     messages = []
@@ -37,6 +42,8 @@ def restart_notice(*, startup_error: str | None, restart_required: bool,
         messages.append(
             f"Configuration error: {startup_error}. Defaults are active; the existing file is protected."
         )
-    if installed or pending_replacement or (restart_required and not startup_error):
+    if restart_needed(
+            startup_error=startup_error, restart_required=restart_required,
+            installed=installed, pending_replacement=pending_replacement):
         messages.append("Restart required.")
     return "\n".join(messages)

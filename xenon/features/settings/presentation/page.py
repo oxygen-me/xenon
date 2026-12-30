@@ -25,7 +25,7 @@ from xenon.gui.presentation.dependency_status import (
 )
 from xenon.application.dependencies.availability import ToolAvailabilityStatus
 from xenon.features.settings.presentation.formatting import (
-    active_saved_description, draft_has_changes, path_summary, restart_notice,
+    active_saved_description, draft_has_changes, path_summary, restart_needed, restart_notice,
 )
 from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 
@@ -33,10 +33,11 @@ from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 class SettingsPage(WorkspacePage):
     theme_changed = Signal(object)
 
-    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None, appearance_service=None):
+    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None, appearance_service=None, request_restart=None):
         super().__init__("Settings", parent)
         self._service = service
         self._appearance_service = appearance_service
+        self._request_restart = request_restart
         self._ffmpeg = ffmpeg
         self._ytdlp = ytdlp
         self._disposed = False
@@ -49,6 +50,7 @@ class SettingsPage(WorkspacePage):
         self._application_updates = None
         self._replacement = False
         self._pending_replacement = False
+        self._build_restart_notice()
         if appearance_service is not None:
             self._build_appearance(self.body)
         self._build_tools(dependency_recovery)
@@ -70,6 +72,53 @@ class SettingsPage(WorkspacePage):
         self._refresh_managed()
         self.revert()
         self._availability_changed()
+
+    def _build_restart_notice(self):
+        self._restart_notice_row = QWidget()
+        row = QHBoxLayout(self._restart_notice_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(Spacing.MD)
+        self._notice = self._feedback_label()
+        row.addWidget(self._notice, 1)
+        self._restart_button = QPushButton("Restart now")
+        self._restart_button.setProperty("primaryAction", True)
+        self._restart_button.clicked.connect(self._restart)
+        row.addWidget(self._restart_button)
+        self.body.addWidget(self._restart_notice_row)
+        self._restart_notice_row.hide()
+        self._restart_button.hide()
+
+    def _restart_required(self):
+        return restart_needed(
+            startup_error=self._service.startup_error,
+            restart_required=self._service.restart_required,
+            installed=self._installed, pending_replacement=self._pending_replacement,
+        )
+
+    def _update_restart_button(self, dirty):
+        required = self._request_restart is not None and self._restart_required()
+        self._restart_button.setVisible(required)
+        self._restart_button.setEnabled(
+            required and not self._disposed and not dirty and self._install_id is None
+        )
+        self._restart_button.setToolTip(
+            "Save or revert unsaved path changes first." if dirty else
+            "Wait for the tool installation to finish." if self._install_id is not None else
+            "Restart Xenon to apply saved changes."
+        )
+
+    def _restart(self):
+        if self._request_restart is None or not self._restart_button.isEnabled():
+            return
+        if QMessageBox.question(
+                self, "Restart Xenon",
+                "Restart Xenon to apply changes? Active background tasks will be "
+                "cancelled and unsaved workspace changes will be lost.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        if self._restart_button.isEnabled() and not self._disposed:
+            self._request_restart()
 
     def _build_appearance(self, layout):
         section = WorkspaceSection("Appearance", framed=True)
@@ -171,8 +220,6 @@ class SettingsPage(WorkspacePage):
         section.header.addWidget(self._paths_toggle)
         self._path_summary = workspace_label("", "secondary")
         section.body.addWidget(self._path_summary)
-        self._notice = self._feedback_label()
-        section.body.addWidget(self._notice)
         self._recover_button = QPushButton("Back up invalid settings and reset")
         self._recover_button.clicked.connect(self._recover_settings)
         section.body.addWidget(self._recover_button)
@@ -223,6 +270,7 @@ class SettingsPage(WorkspacePage):
         )
         self._draft_notice.setVisible(dirty)
         self._save_button.setEnabled(not self._disposed and self._service.startup_error is None)
+        self._update_restart_button(dirty)
 
     @staticmethod
     def _path_field(layout, title, button_text, browse):
@@ -327,6 +375,7 @@ class SettingsPage(WorkspacePage):
         self._replacement = replacement
         self._install_id = task.id
         self._refresh_managed()
+        self._update_notice()
         self._install_feedback.set_feedback("")
         self._install_feedback.hide()
         self._install_target.setText("FFmpeg / FFprobe" if tool == "ffmpeg" else tool)
@@ -481,6 +530,7 @@ class SettingsPage(WorkspacePage):
         )
         self._notice.set_feedback(message, FeedbackTone.ERROR if error else FeedbackTone.WARNING)
         self._notice.setVisible(bool(message))
+        self._restart_notice_row.setVisible(bool(message))
         self._update_path_draft()
 
     def _availability_changed(self, event=None):
@@ -511,6 +561,7 @@ class SettingsPage(WorkspacePage):
         if self._disposed:
             return
         self._disposed = True
+        self._restart_button.setEnabled(False)
         if self._application_updates is not None:
             self._application_updates.dispose()
         for subscription in self._subscriptions:

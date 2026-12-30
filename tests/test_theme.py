@@ -1,9 +1,12 @@
 """Qt palette, stylesheet and already-rendered icon regression tests."""
 
+from pathlib import Path
+
 import pytest
 
-from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QLabel, QPushButton
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPalette, QPixmap
+from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QStyle, QStyleOptionComboBox
 
 from xenon.gui.icons import set_themed_icon
 from xenon.gui.shell.navigation import PageId
@@ -74,3 +77,35 @@ def test_existing_and_hidden_icons_refresh_on_theme_change(styled_app, qtbot):
     assert button.icon().pixmap(18, 18).toImage() == dark_button
     assert label.pixmap().toImage() == dark_label
     assert colors_for(Theme.DARK).TEXT_DISABLED in navigation._text_label.styleSheet()
+
+
+@pytest.mark.parametrize("theme", list(Theme))
+def test_combo_box_uses_themed_chevron_and_native_interaction(styled_app, qtbot, theme):
+    apply_styles(styled_app, theme)
+    stylesheet = styled_app.styleSheet()
+    controls = Path(__file__).resolve().parents[1] / "xenon" / "assets" / "icons" / "controls"
+    for suffix in ("", "-disabled"):
+        path = controls / f"chevron-{theme.value}{suffix}.svg"
+        assert path.as_posix() in stylesheet
+        assert not QPixmap(str(path)).isNull()
+
+    combo = QComboBox()
+    combo.addItems(["First", "Second"])
+    combo.resize(200, 36)
+    qtbot.addWidget(combo)
+    combo.show()
+    combo.setFocus()
+    option = QStyleOptionComboBox()
+    combo.initStyleOption(option)
+    arrow = combo.style().subControlRect(
+        QStyle.ComplexControl.CC_ComboBox, option,
+        QStyle.SubControl.SC_ComboBoxArrow, combo,
+    )
+    assert arrow.isValid() and combo.rect().contains(arrow)
+    qtbot.mousePress(combo, Qt.MouseButton.LeftButton, pos=arrow.center())
+    assert combo.view().isVisible()
+    qtbot.mouseRelease(combo, Qt.MouseButton.LeftButton, pos=arrow.center())
+    combo.hidePopup()
+    combo.setCurrentIndex(0)
+    qtbot.keyClick(combo, Qt.Key.Key_Down)
+    assert combo.currentIndex() == 1

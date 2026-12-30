@@ -1,5 +1,7 @@
 """Application-wide Qt styling."""
 
+from pathlib import Path
+
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
@@ -66,6 +68,9 @@ def create_palette(theme: Theme = Theme.DARK) -> QPalette:
 
 def create_stylesheet(theme: Theme = Theme.DARK) -> str:
     colors = colors_for(theme)
+    controls = Path(__file__).resolve().parents[2] / "assets" / "icons" / "controls"
+    chevron = (controls / f"chevron-{theme.value}.svg").as_posix()
+    chevron_disabled = (controls / f"chevron-{theme.value}-disabled.svg").as_posix()
     return f"""
         /* Base */
 
@@ -194,6 +199,51 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         QTextEdit:focus, QSpinBox:focus,
         QDoubleSpinBox:focus, QComboBox:focus {{
             border-color: {colors.FOCUS};
+        }}
+
+        /* Combo boxes: one flat control rather than a separate native arrow button. */
+
+        QComboBox {{
+            padding-right: 30px;
+        }}
+
+        QComboBox:enabled:hover {{
+            background-color: {colors.CONTROL};
+        }}
+
+        QComboBox:on {{
+            border-color: {colors.FOCUS};
+        }}
+
+        QComboBox::drop-down {{
+            subcontrol-origin: padding;
+            subcontrol-position: center right;
+            width: 28px;
+            border: none;
+            background: transparent;
+        }}
+
+        QComboBox::down-arrow {{
+            image: url("{chevron}");
+            width: 16px;
+            height: 16px;
+        }}
+
+        QComboBox::down-arrow:disabled {{
+            image: url("{chevron_disabled}");
+        }}
+
+        QComboBox QAbstractItemView {{
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
+            selection-background-color: {colors.SELECTED};
+            selection-color: {colors.TEXT_PRIMARY};
+            outline: none;
+            padding: 3px;
+        }}
+
+        QComboBox QAbstractItemView::item {{
+            padding: 5px 8px;
         }}
 
         /* Item views */

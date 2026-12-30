@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from xenon.application.paths import user_data_directory
 from xenon.shared.errors import ConfigurationError, OperationError, ValidationError
 from xenon.application.launch.request import parse_launch_arguments
+from xenon.application.launch.restart import launch_restart
 from xenon.application.launch.local_server import LocalLaunchServer, forward_launch
 from xenon.features.updates.application.service import StagedUpdate, launch_update
 from xenon.features.settings.persistence.store import AppearanceStore, SettingsStore
@@ -184,6 +185,7 @@ class XenonApplication:
         self._torrent_service = TorrentService(engine, persistence)
         self.shell: Shell | None = None
         self._pending_application_update: StagedUpdate | None = None
+        self._restart_requested = False
 
     def run(self) -> int:
         if self._startup_error is not None:
@@ -219,6 +221,7 @@ class XenonApplication:
             dependency_recovery=self._dependency_recovery,
             update_root=self.data_directory / "updates",
             request_update_install=self._request_update_install,
+            request_restart=self._request_restart,
             ytdlp_availability_service=(
                 self._ytdlp_availability_service
             ),
@@ -256,10 +259,34 @@ class XenonApplication:
                 logging.getLogger(__name__).error("Update installation failed: %s", error)
                 QMessageBox.critical(None, "Application update", str(error))
                 return 1
+        elif exit_code == 0 and self._restart_requested and self.shell.shutdown_complete:
+            # IPC is closed and all services have stopped. Release the instance
+            # lock before the replacement process tries to become primary.
+            self._data_lock.unlock()
+            try:
+                launch_restart()
+            except OperationError as error:
+                logging.getLogger(__name__).error("Application restart failed: %s", error)
+                QMessageBox.critical(None, "Application restart", str(error))
+                return 1
         return exit_code
 
+    def _request_restart(self) -> None:
+        if not self._can_request_restart_or_update():
+            return
+        self._restart_requested = True
+        self.shell.close()
+
+    def _can_request_restart_or_update(self) -> bool:
+        return (
+            self.shell is not None
+            and not self.shell.is_closing
+            and self._pending_application_update is None
+            and not self._restart_requested
+        )
+
     def _request_update_install(self, staged: StagedUpdate) -> None:
-        if self.shell is None or self._pending_application_update is not None:
+        if not self._can_request_restart_or_update():
             return
         self._pending_application_update = staged
         self.shell.close()
