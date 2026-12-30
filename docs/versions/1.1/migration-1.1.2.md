@@ -1,0 +1,215 @@
+# Xenon 1.1.2 — deployment and data migration design
+
+This document plans the work for the [1.1.2 scope](scope-1.1.2.md).
+The previous [bridge plan](migration-1.1.1.md) records the contract already
+published in 1.1.1. Do not treat the following design as implemented until
+its Windows acceptance checks pass.
+
+## 1. Identity inventory and release contract
+
+Start with a tracked-source search for the old name, including capitalization,
+hyphenated and unhyphenated forms. Current entry points are:
+
+| Area | Principal files |
+| --- | --- |
+| Product identity | `xenon/metadata.py` |
+| Development distribution | `pyproject.toml` |
+| Windows build/filename validation | `packaging/windows/build_windows.py`, `xenon.spec` |
+| Install integration | `packaging/windows/xenon.iss` |
+| Releases | `xenon/features/updates/application/release_identity.py`, `service.py` |
+| Runtime identity, paths and launch locking | `xenon/application/bootstrap.py`, `paths.py`, `launch/request.py`, `launch/local_server.py` |
+| Documentation and notices | Root README, packaging docs, project-owned notice links, docs index |
+| Regression tests | Application identity, launch, installer/build, signed release and updater suites |
+
+Separate display, executable, package, bundle, asset, and persistence names
+from compatibility keys. Build validation must check the actual canonical
+bundle/executable/installer against the metadata, not infer names from the
+display string. Keep `python -m xenon` working. For a development environment
+installed under the old Python distribution, document removal of the old
+editable install or recreation of the virtual environment; do not leave
+duplicate generated launchers or uninstall an unrelated package.
+
+### Update interoperability
+
+- 1.1.1 accepts the new repository and new filename for 1.1.2; use that
+  published client unchanged as the compatibility baseline.
+- 1.1.2 and future releases use the canonical API, canonical release page
+  and canonical installer naming. The 1.1.2 client does not need to fetch
+  older releases to update itself. Retire the legacy API/name fallback from
+  the active new-client update policy after testing the bridge. Keep legacy
+  fixtures and historical documentation as needed.
+- The 1.1.2 published asset is
+  `xenon-1.1.2-win-x64-setup.exe`. Do not attach a duplicate installer under
+  the old name; 1.1.1 rejects ambiguous matches.
+- The signed manifest uses the existing application ID, schema, public key,
+  platform and matching canonical filename/version/digest. Preserve strict
+  repository and asset checks and staged installer verification.
+- Clients that missed 1.1.1 may need a manual update after the rename. Their
+  existing authentication and URL policies cannot be changed retroactively.
+- No published release asset is renamed, replaced, or re-signed.
+
+## 2. Machine-wide installation migration
+
+Keep the installer AppId and privilege scope. The installer owns program
+files and Windows integration, not per-user data.
+
+### Determine the installation target
+
+| Detected installation | Target |
+| --- | --- |
+| No registered live installation | Normal fresh install; default `Program Files\Xenon` |
+| Registered prior install at the exact legacy default directory | Migrate to the new default directory |
+| Registered prior install at a custom location | Retain that location; replace the executable name |
+| Registered installation already using the new name | Ordinary abbreviated in-place upgrade |
+| Missing executable, conflicting destination, ambiguous/stale registration | Explicit repair or recovery; do not guess or overwrite another install |
+
+Resolve the previous machine-wide AppId registration and verify the existing
+installation. Compare normalized Windows paths rather than substring matching.
+Preserve the existing confirmation and shortcut choices; the Ready page must
+show the actual target when the default location changes.
+
+### Transfer ownership safely
+
+Implement a tested relocation/replacement sequence before enabling the
+rename. In particular:
+
+- Close the existing Xenon executable and any app-owned workers using the
+  supported shutdown/installer mechanisms. Account for the old executable
+  and old runtime directory even if the new bundle has different paths;
+  a running old process in another Windows session must not be overlooked.
+  If files are locked or the installation cannot be safely replaced, stop
+  with a clear reason.
+- Validate that the selected target is safe. Do not follow arbitrary junctions,
+  symlinks or reparse points, overwrite a conflicting directory, or recursively
+  delete a directory merely because of its name.
+- Verify the new program files and installer registration before committing
+  the relocation and retiring the known old executable and owned files.
+  Keep recoverable previous state until the new installation is committed.
+  A failed/cancelled migration must leave a usable previous installation or
+  an explicit recovery path. Do not pre-delete the old executable to make
+  installation succeed.
+- Prove the Inno uninstall log and registry can be migrated with the same
+  AppId when the installation directory changes. Do not assume moving the
+  directory automatically rewrites absolute uninstall records. Do not run
+  the old uninstaller after installing the new copy if it can remove shared
+  registration or handlers. Choose and test an explicit ownership/cleanup
+  strategy in the installer implementation batch.
+- Remove only confirmed prior installer-owned files and obsolete managed
+  shortcuts, not user content. If cleanup cannot be completed safely, report
+  it and retain a recoverable artifact rather than silently deleting other
+  files. The normal successful upgrade must leave one working installed
+  application and no runnable obsolete installed executable.
+
+### Windows integration
+
+Capture the presence of the existing managed Start menu and desktop shortcuts
+before modifying files. Create their canonical equivalents only when previously
+present, or when a fresh installation requests them. Remove the recognized
+obsolete managed links after successful replacement; do not edit unrelated or
+manually created shortcuts. The existing AppId registration, uninstall display
+icon, optional unelevated launch, Default Apps commands and associated icons
+must point to the new executable. Keep the old registered ProgIDs and
+compatibility registry keys so selected defaults still work. Do not set
+UserChoice or change another application's defaults.
+
+Windows may retain historical pins or custom shortcuts pointing to the old
+executable. Do not manipulate protected taskbar pins; document the possibility
+that manually pinned or user-created links need to be refreshed. A normal
+uninstall must remove the installed program and its managed integration and
+leave application data and original media intact.
+
+## 3. Per-user data migration
+
+This is an application startup concern, not an elevated installer action.
+Every Windows account resolves its own old and new data root with the same
+platformdirs author name. First launch must work from a standard user account
+that was not the account used for UAC approval.
+
+### Inventory
+
+The current root is opened in `XenonApplication` before dependency recovery,
+settings and other services. Migrate before any stateful service opens the
+new directory.
+
+- Settings and appearance (`settings.json`, `appearance.json`).
+- Library database, any required SQLite state, and library preferences
+  (`library.sqlite3`, `library-preferences.json`).
+- Torrent registry and native resume files (`torrents.json`,
+  `torrents.json.resume/`).
+- Managed FFmpeg/FFprobe and yt-dlp, their verification records, and pending/
+  backup replacement state under `tools/`. Preserve recovery invariants.
+- Optional library thumbnail cache may be reused when valid or rebuilt;
+  it is not the authoritative library catalog.
+- Do not copy live application locks or reuse old staged update installers as
+  trusted installations. An in-app update can itself be executing from
+  `old-root/updates/`; do not move or delete a running installer or assume
+  the old tree can be removed during setup's optional post-install launch.
+
+Preserve external configured paths, indexed media paths and torrent payload
+locations. Only rebase an application-owned dependency path if it is proven
+to refer to the specific managed item that actually moved. Never perform
+arbitrary substring replacement inside settings, SQLite, resume data, or
+user files. Unknown or user-owned content within a legacy directory must be
+preserved, not silently discarded.
+
+### State machine and locking
+
+The old client uses a QLockFile at `old-root/application.lock` and derives
+the IPC address from the resolved root plus the legacy namespace. Renaming
+only the root or only the namespace is insufficient to coordinate old/new
+processes.
+
+- No old root and no new root: create a fresh canonical profile normally.
+- Old profile only: acquire compatible ownership of the old profile before
+  reading it, and exclusive protection of the new target before publishing.
+  If the old app is running, do not migrate; forward/activate safely where
+  appropriate or explicitly ask the user to close it. Do not open a second
+  database or torrent session.
+- Canonical profile only, or verified completed migration: use the canonical
+  profile and normal single-instance IPC. The original backup is not another
+  active profile and must not be automatically imported again.
+- Both roots containing independent data, or an interrupted/ambiguous
+  migration: distinguish a verified migration marker from a genuine
+  conflict. Preserve both and show actionable recovery information. Do not
+  pick based on modification timestamps or merge multiple databases
+  automatically.
+
+Design an idempotent migration transaction with staging, validation, a
+completion record and recovery. Copy/relocate only owned data while the
+necessary locks are held. Publish the new root only after verification,
+including adequate disk space, safe paths, complete required state and
+consistent SQLite/torrent/dependency records. Keep the legacy source or a
+verified rollback backup until success is established. Cleanup must be
+bounded to confirmed owned entries, not a blanket deletion of the old root.
+A migration exception must not fall through to initialization of blank
+settings or an empty library.
+
+Coordinate legacy locks and canonical locks in a fixed order to avoid
+deadlocks and races, and do not copy old lock files. Release locks on error,
+shutdown and restart. New launches and file associations should forward to
+the single canonical primary process once migrated. Older binaries launched
+manually after a migration are unsupported as a rollback method; do not
+pretend a previously shipped binary can understand the new profile. Provide
+a documented recovery/backup path instead.
+
+## 4. Implementation sequence
+
+Use separate reviewable batches, with source-suite and Windows checks after
+each relevant change.
+
+1. Canonical identity and release/build contracts. Add regression proof that
+   the unchanged 1.1.1 authenticated updater recognizes the 1.1.2 asset.
+2. Testable data-root migration and startup/IPC integration, independent of
+   the eventual installer path relocation. Exercise conflicts and injected
+   failures before opening stateful services.
+3. Installer migration of program files, links, registration and user-facing
+   paths. Verify clean install, in-place upgrade, cancellation and uninstall
+   using real Windows fixtures. Do not declare this complete merely because
+   the Inno script compiles.
+4. Current documentation, final naming audit and optional icon polish.
+   Archive existing docs rather than rewriting historical asset names.
+5. Version bump, exact signed build and the
+   [1.1.2 release acceptance](release-checklist-1.1.2.md).
+
+No batch is permission to publish an intermediate build whose migration is
+incomplete. The release candidate must satisfy all gates together.

@@ -22,8 +22,10 @@ scripts in [packaging/windows](../packaging/windows/README.md).
   specific to the Library and upgrade from 1.0.0.
 - [1.1.0 release notes](versions/1.1/release-notes-1.1.0.md).
 - [1.1.1 release notes](versions/1.1/release-notes-1.1.1.md) — branding, installer and update bridge.
-- [1.1.1–1.1.2 identity migration](versions/1.1/migration-1.1.1.md) — bridge release,
-  repository rename and follow-up deployment changes.
+- [1.1.1 identity migration bridge](versions/1.1/migration-1.1.1.md) — bridge release and repository rename.
+- [1.1.2 scope](versions/1.1/scope-1.1.2.md) — canonical product and deployment identity.
+- [1.1.2 migration design](versions/1.1/migration-1.1.2.md) — installer, per-user data, launch and updater compatibility.
+- [1.1.2 release acceptance](versions/1.1/release-checklist-1.1.2.md) — Windows migration and authenticated upgrade gates.
 
 ### 1.0 — released
 
