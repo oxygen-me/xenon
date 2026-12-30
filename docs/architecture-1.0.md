@@ -1,6 +1,6 @@
 # Xenon 1.0 — architecture and release gates
 
-Status: feature relocation, shared architecture, workspace redesign and repository cleanup are implemented. Final visual polish, Windows regression verification and release acceptance remain. The 1.0 version and release must be prepared from the verified source; the development metadata retains the 0.1.2 baseline until that release step.
+Status: feature relocation, shared architecture, workspace redesign, repository cleanup and final visual polish are implemented. Windows regression verification and release acceptance remain. The 1.0 version and release must be prepared from the verified source; the development metadata retains the 0.1.2 baseline until that release step.
 
 ## Goals
 
@@ -115,7 +115,7 @@ The rewrite should favor usability over the original all-lowercase, monochrome s
 - **Restart:** if required, present a dedicated noticeable warning with its reason and a restart action when safe, not a tiny status-bar string. Distinguish active and saved dependency paths and pending managed replacements. Do not interrupt active work without confirmation.
 - **Progress:** label operation phase, progress (determinate/indeterminate), transferred size, speed and ETA when available, cancellation and terminal result. Reuse a consistent task presentation instead of bespoke labels.
 - **Accessibility:** maintain contrast in both themes, keyboard navigation and focus visibility, readable error text, scaling and resizing; preserve functionality without relying solely on color. No arbitrary hidden actions.
-- **UI hierarchy:** a consistent shell, restrained spacing and content sections, clear primary actions, readable empty/loading/disabled/error states. Redesign each feature around its actual workflow; avoid unnecessary decorative text and panels.
+- **UI hierarchy:** a consistent shell, restrained spacing and content sections, clear primary actions, readable empty/loading/disabled/error states. The title bar, sidebar, status bar and normal-window resize gutter share a single chrome surface; the workspace retains its own background. Single-line controls have a consistent minimum height and may grow for their font metrics. Redesign each feature around its actual workflow; avoid unnecessary decorative text and panels.
 
 ## Migration sequence and gates
 
@@ -166,6 +166,6 @@ acceptance. Keep all existing regressions when reorganizing the suite.
 The 1.0 bridge is a user-facing and architectural rewrite, not a new
 media-processing feature release. CLI implementation, new library view modes
 and semantic file icons, additional media operations and physical executable
-renaming are separate future work. Complete final visual polish and the
+renaming are separate future work. Verify final visual polish and the
 [Windows release checklist](../packaging/windows/RELEASE_CHECKLIST.md) before
 publication.

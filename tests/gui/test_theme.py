@@ -4,7 +4,10 @@ import pytest
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette, QPixmap
-from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QStyle, QStyleOptionComboBox
+from PySide6.QtWidgets import (
+    QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QSpinBox, QStyle, QStyleOptionComboBox, QWidget,
+)
 
 from xenon.gui.icons import set_themed_icon
 from xenon.gui.shell.navigation import PageId
@@ -12,7 +15,7 @@ from xenon.gui.shell.navigation_item import NavigationItem
 from xenon.gui.theme.stylesheet import (
     THEME_PROPERTY, apply_styles, create_palette, create_stylesheet,
 )
-from xenon.gui.theme.tokens import colors_for
+from xenon.gui.theme.tokens import Dimensions, colors_for
 from xenon.shared.appearance import Theme
 
 from tests._paths import REPOSITORY_ROOT
@@ -109,3 +112,40 @@ def test_combo_box_uses_themed_chevron_and_native_interaction(styled_app, qtbot,
     combo.setCurrentIndex(0)
     qtbot.keyClick(combo, Qt.Key.Key_Down)
     assert combo.currentIndex() == 1
+
+
+@pytest.mark.parametrize("theme", list(Theme))
+def test_shell_chrome_surfaces_render_as_one_color(styled_app, qtbot, theme):
+    apply_styles(styled_app, theme)
+    colors = colors_for(theme)
+    # Render the same object selectors used by Shell, TitleBar, Sidebar and
+    # StatusBar. QWidget.grab also renders hidden widgets, so this check
+    # doesn't need window activation or a particular monitor scale.
+    for name in ("shellRoot", "titleBar", "sidebar", "statusBar", "workspaceContent"):
+        widget = QWidget()
+        widget.setObjectName(name)
+        widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        widget.resize(64, 64)
+        qtbot.addWidget(widget)
+        widget.ensurePolished()
+        image = widget.grab().toImage()
+        expected = colors.BACKGROUND if name == "workspaceContent" else colors.CHROME
+        assert not image.isNull()
+        assert image.pixelColor(image.width() // 2, image.height() // 2) == QColor(expected)
+
+
+@pytest.mark.parametrize("theme", list(Theme))
+def test_single_line_controls_have_room_for_their_text(styled_app, qtbot, theme):
+    apply_styles(styled_app, theme)
+    parent = QWidget()
+    layout = QHBoxLayout(parent)
+    combo = QComboBox()
+    combo.addItems(["Automatic", "Custom"])
+    controls = (QPushButton("Choose…"), QLineEdit("File"), combo, QSpinBox(), QDoubleSpinBox())
+    for control in controls:
+        layout.addWidget(control)
+    qtbot.addWidget(parent)
+    parent.show()
+    for control in controls:
+        assert control.height() >= Dimensions.CONTROL_HEIGHT
+        assert control.height() > control.fontMetrics().height()

@@ -2,6 +2,8 @@
 
 import pytest
 
+from PySide6.QtCore import Qt
+
 from xenon.gui.shell.sidebar import Sidebar
 from xenon.gui.shell.navigation import PageId
 from xenon.gui.theme.tokens import Dimensions
@@ -206,3 +208,7 @@ def test_display_labels_and_accessible_names_are_independent_of_ids(sidebar):
     assert sidebar._toggle_button.toolTip() == "Expand sidebar"
     sidebar.set_collapsed(False)
     assert downloads.toolTip() == ""
+
+
+def test_toggle_button_is_keyboard_accessible(sidebar):
+    assert sidebar._toggle_button.focusPolicy() == Qt.FocusPolicy.StrongFocus

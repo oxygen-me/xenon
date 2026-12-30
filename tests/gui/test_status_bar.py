@@ -2,6 +2,8 @@
 
 import pytest
 
+from PySide6.QtCore import Qt
+
 from xenon.shared.events.bus import EventBus
 from xenon.shared.tasks.models import Task
 from xenon.infrastructure.tasks.qt_manager import TaskManager
@@ -201,3 +203,8 @@ def test_error_feedback_resets_on_clear(status_bar):
     widget.clear_message()
     assert widget.message == "Ready"
     assert widget._status_label.property("textRole") == "secondary"
+
+
+def test_tasks_button_is_keyboard_accessible(status_bar):
+    widget, _ = status_bar
+    assert widget._tasks_button.focusPolicy() == Qt.FocusPolicy.StrongFocus

@@ -76,6 +76,7 @@ class StatusBar(QWidget):
             )
         )
 
+        self._tasks_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._tasks_button.clicked.connect(
             self.tasks_requested.emit
         )
@@ -83,7 +84,7 @@ class StatusBar(QWidget):
         layout = QHBoxLayout(self)
 
         layout.setContentsMargins(
-            Spacing.MD,
+            Spacing.LG,
             0,
             Spacing.SM,
             0,

@@ -39,7 +39,7 @@ def create_palette(theme: Theme = Theme.DARK) -> QPalette:
         role.Light: colors.HOVER,
         role.Midlight: colors.CONTROL,
         role.Mid: colors.BORDER,
-        role.Dark: colors.SIDEBAR,
+        role.Dark: colors.CHROME,
         role.Shadow: colors.BACKGROUND,
         role.Link: colors.INFO,
         role.LinkVisited: colors.INFO,
@@ -71,6 +71,9 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
     controls = Path(__file__).resolve().parents[2] / "assets" / "icons" / "controls"
     chevron = (controls / f"chevron-{theme.value}.svg").as_posix()
     chevron_disabled = (controls / f"chevron-{theme.value}-disabled.svg").as_posix()
+    # QSS min-height describes the content box; account for vertical
+    # padding and the one-pixel border so ordinary controls align.
+    control_content_height = Dimensions.CONTROL_HEIGHT - 2 * (Spacing.XS + 1)
     return f"""
         /* Base */
 
@@ -138,6 +141,10 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             padding: {Spacing.XS}px {Spacing.MD}px;
         }}
 
+        QPushButton {{
+            min-height: {control_content_height}px;
+        }}
+
         QPushButton:hover, QToolButton:hover {{
             background-color: {colors.HOVER};
         }}
@@ -193,6 +200,20 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.CONTROL}px;
             padding: {Spacing.SM}px;
+        }}
+
+        QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
+            min-height: {control_content_height}px;
+            padding: {Spacing.XS}px {Spacing.SM}px;
+        }}
+
+        /* Spin boxes already draw their own frame around the embedded editor. */
+
+        QAbstractSpinBox QLineEdit {{
+            background-color: transparent;
+            border: none;
+            min-height: 0px;
+            padding: 0;
         }}
 
         QLineEdit:focus, QPlainTextEdit:focus,
@@ -368,8 +389,12 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         
         /* Window chrome */
 
-        QWidget#titleBar {{
-            background-color: {colors.SURFACE};
+        /* The root's exposed resize gutter, title, navigation and footer
+           are one continuous shell surface in either window state. */
+
+        QWidget#shellRoot, QWidget#titleBar,
+        QWidget#sidebar, QWidget#statusBar {{
+            background-color: {colors.CHROME};
         }}
 
         QLabel#windowTitle {{
@@ -406,10 +431,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
         
         /* Sidebar */
-
-        QWidget#sidebar {{
-            background-color: {colors.SIDEBAR};
-        }}
 
         QToolButton#sidebarToggle {{
             background-color: transparent;
@@ -479,11 +500,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         
         /* Status bar */
 
-        QWidget#statusBar {{
-            background-color: {colors.SURFACE};
-            border-top: 1px solid {colors.BORDER};
-        }}
-
         QWidget#statusBar QLabel {{
             font-size: {Typography.CAPTION}px;
         }}
@@ -523,20 +539,18 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             color: {colors.TEXT_MUTED};
         }}
         
-        /* Application shell */
-
-        QWidget#shellRoot {{
-            background-color: {colors.BACKGROUND};
-        }}
-        
         /* Media inspection */
 
         QTreeWidget#mediaDetails {{
             background-color: {colors.BACKGROUND};
-            alternate-background-color: {colors.SIDEBAR};
+            alternate-background-color: {colors.SURFACE};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
             outline: none;
+        }}
+
+        QTreeWidget#mediaDetails:focus {{
+            border-color: {colors.FOCUS};
         }}
 
         QTreeWidget#mediaDetails::item {{
@@ -580,10 +594,16 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         QTreeWidget#torrentList,
         QTreeWidget#taskList {{
             background-color: {colors.BACKGROUND};
-            alternate-background-color: {colors.SIDEBAR};
+            alternate-background-color: {colors.SURFACE};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
             outline: none;
+        }}
+
+        QTreeWidget#libraryList:focus,
+        QTreeWidget#torrentList:focus,
+        QTreeWidget#taskList:focus {{
+            border-color: {colors.FOCUS};
         }}
 
         QTreeWidget#recentTaskList {{

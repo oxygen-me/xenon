@@ -248,7 +248,7 @@ class DownloadPage(WorkspacePage):
         self._extract_button.setProperty("primaryAction", True)
         self._cancel_extraction_button = QPushButton("Cancel lookup")
         for control in (self._url_field, self._extract_button, self._cancel_extraction_button):
-            control.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+            control.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
         row = QHBoxLayout()
         row.setSpacing(Spacing.SM)
         row.addWidget(self._url_field, 1)
@@ -882,7 +882,7 @@ class DownloadPage(WorkspacePage):
             ("Audio format", self._audio_combo),
         ):
             control.setAccessibleName(label)
-            control.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+            control.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
             form.addRow(label, control)
         self._selection_form = form
         layout.addLayout(form)
@@ -1034,7 +1034,7 @@ class DownloadPage(WorkspacePage):
             self._directory_field, self._browse_directory_button,
             self._filename_field,
         ):
-            control.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+            control.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
         self._overwrite_checkbox = QCheckBox("Replace existing file")
         layout.addLayout(form)
         layout.addWidget(self._overwrite_checkbox)
@@ -1149,7 +1149,7 @@ class DownloadPage(WorkspacePage):
         self._download_button.setProperty("primaryAction", True)
         self._cancel_download_button = QPushButton("Cancel download")
         for button in (self._download_button, self._cancel_download_button):
-            button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+            button.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
             section.header.addWidget(button)
         self._download_status = self._feedback_label()
         self._download_status.hide()
@@ -1287,7 +1287,7 @@ class DownloadPage(WorkspacePage):
         self._open_output_button = QPushButton("Open file")
         self._reveal_output_button = QPushButton("Show in Explorer")
         for button in (self._open_output_button, self._reveal_output_button):
-            button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+            button.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
             row.addWidget(button)
         row.addStretch()
         layout.addLayout(row)
