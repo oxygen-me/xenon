@@ -275,7 +275,7 @@ def find_iscc(explicit=None):
     found = shutil.which("ISCC.exe")
     if found:
         return Path(found).resolve()
-    raise BuildError("Install Inno Setup 7 (or 6), or pass --iscc with its ISCC.exe path.")
+    raise BuildError("Install Inno Setup 7 (or 6.6+), or pass --iscc with its ISCC.exe path.")
 
 
 def build_installer(output, version, file_version, iscc=None):

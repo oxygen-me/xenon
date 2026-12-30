@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.gui.icons import set_themed_icon
+from xenon.gui.icons import BRAND_LETTERMARK, set_themed_icon
 from xenon.gui.platform.windows import (
     start_window_move,
     toggle_maximized,
@@ -36,11 +36,15 @@ class TitleBar(QWidget):
         self._update_window_state()
 
     def _build_ui(self) -> None:
-        self._title = QLabel("Xe")
+        self._title = QLabel()
         self._title.setObjectName("windowTitle")
         self._title.setAccessibleName(APPLICATION_NAME)
         self._title.setFixedWidth(Dimensions.SIDEBAR_COLLAPSED)
         self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        set_themed_icon(
+            self._title, BRAND_LETTERMARK, role="TEXT_PRIMARY",
+            size=Dimensions.TITLE_BAR_LETTERMARK,
+        )
 
         self._title.setAttribute(
             Qt.WidgetAttribute.WA_TransparentForMouseEvents

@@ -13,14 +13,17 @@ scripts in [packaging/windows](../packaging/windows/README.md).
 
 ## Versions
 
-### 1.1 — release preparation
+### 1.1 — Library and identity migration
 
 - [Scope](versions/1.1/scope.md) — Library release boundaries and acceptance.
 - [Library design](versions/1.1/library-design.md) — indexing, views, filters,
   interaction, preferences, icons and preview architecture.
 - [Release acceptance](versions/1.1/release-checklist.md) — Windows verification
   specific to the Library and upgrade from 1.0.0.
-- [1.1.0 release notes](versions/1.1/release-notes-1.1.0.md) — draft for publication.
+- [1.1.0 release notes](versions/1.1/release-notes-1.1.0.md).
+- [1.1.1 release notes](versions/1.1/release-notes-1.1.1.md) — branding, installer and update bridge.
+- [1.1.1–1.1.2 identity migration](versions/1.1/migration-1.1.1.md) — bridge release,
+  repository rename and follow-up deployment changes.
 
 ### 1.0 — released
 

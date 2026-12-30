@@ -1,8 +1,16 @@
-# Xenon
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="xenon/assets/xenon-wordmark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/branding/xenon-wordmark-on-light.svg">
+    <img alt="Xenon" src="docs/branding/xenon-wordmark-on-light.svg" width="224">
+  </picture>
+</h1>
 
-A local-first media utility toolbox for Windows.
+A local-first media toolbox for Windows.
 
-Xenon brings media inspection, conversion, downloading, torrent management and a local media library into one desktop application.
+Inspect, convert, download and organize media in one desktop application.
+
+**[Download Xenon for Windows](https://github.com/oxygen-me/xenon-122/releases/latest)**
 
 ## Features
 
@@ -16,12 +24,13 @@ Xenon brings media inspection, conversion, downloading, torrent management and a
 
 ## Installation
 
-Download the latest Windows x64 installer from [GitHub Releases](https://github.com/oxygen-me/xenon-122/releases/latest).
-The installer is machine-wide and Windows requests administrator approval; the application normally runs without elevation.
+The Windows x64 installer is available on [GitHub Releases](https://github.com/oxygen-me/xenon-122/releases/latest). Windows requests administrator approval for machine-wide installation; Xenon itself runs without elevation.
+
+Choose whether to create Start menu and desktop shortcuts during a fresh installation. Updates retain your existing installation location and shortcut choices.
 
 Supported release baseline: Windows 10 or newer (x64). Python is required for development, not for the packaged application.
 
-The product name is Xenon; the repository, executable, release filenames and legacy data/installer identifiers still use `xenon-122` for compatibility with published releases.
+The project is transitioning from the legacy `xenon-122` name to Xenon. Update to 1.1.1 before the repository rename so future in-app updates continue to work. If an older version cannot check for updates after the rename, download the latest installer manually. Existing application data is retained.
 
 ## Development
 
@@ -57,7 +66,7 @@ For pure-Python boundary checks without importing Qt or running native integrati
 python -m unittest discover -s tests -t . -p "test_*boundaries.py"
 ```
 
-See the [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). The 1.0 update bridge retains the existing Windows installation/data identifiers and signed-manifest protocol; review the [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
+See the [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). See the [identity migration plan](docs/versions/1.1/migration-1.1.1.md) and [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
 
 ## License
 

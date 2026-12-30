@@ -31,6 +31,20 @@ also complete the [Library release acceptance](../../docs/versions/1.1/release-c
       (1.0.0 for 1.1) without uninstalling it first. Check saved settings,
       indexed library, torrent state, managed tools, shortcuts and associations. Confirm no duplicate
       installation or data directory is created.
+- [ ] On a clean installation, verify the custom artwork in Windows light and
+      dark modes and at normal/high DPI. Verify Start menu is selected and
+      desktop is not by default; test opting out of Start menu and opting in
+      to desktop. Verify the actual shortcuts match the choices.
+- [ ] Upgrade an existing installation in a custom location, including from
+      the previous version with its unconditional Start menu shortcut.
+      After UAC, the first interactive setup page must be the Install
+      confirmation, not Welcome, Destination or Shortcuts. Cancel once
+      without installing; then complete the update. Check existing
+      shortcut presence/absence, path, data, associations and uninstall
+      registration. Repeat with neither shortcut present. Confirm Finish
+      retains the optional unelevated launch.
+- [ ] With no live registered executable, confirm the normal fresh/repair
+      wizard is used rather than the abbreviated upgrade flow.
 - [ ] If moving from the older per-user development installer, uninstall it
       without deleting the user's data. Install the new all-user build.
 - [ ] On a separate standard Windows account, confirm the application is

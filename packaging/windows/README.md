@@ -50,7 +50,8 @@ or replace launching and testing the EXE. Existing manifests are never replaced.
 
 ## Build the installer
 
-Install Inno Setup 7 or 6 (including ISCC.exe) from the official publisher:
+Install Inno Setup 7 or 6.6+ (including ISCC.exe) from the official publisher.
+The installer uses PNG wizard artwork and the modern dynamic color mode:
 
 https://jrsoftware.org/inno-setup/downloads
 
@@ -84,7 +85,19 @@ elevation. **Before moving from a development per-user installer to this
 machine-wide version, uninstall the old per-user application using Windows
 Settings.** Do not delete its application data. The installer does not
 automatically migrate installations across privilege scopes.
-It creates a Start menu shortcut and offers an optional desktop shortcut.
+A fresh install offers both shortcuts: Start menu is selected by default,
+desktop is not. Both can be deselected. It shows the branded welcome,
+destination, shortcuts, confirmation, progress and completion pages.
+
+When the machine-wide Xenon installation is registered and its executable
+still exists, Setup retains its directory (including a custom path) and the
+presence or absence of the two existing managed shortcuts. It goes directly
+to an explicit Install confirmation after UAC, without asking for destination
+or shortcuts again. This also applies when running an installer manually.
+A missing executable or missing registration uses the normal install flow.
+Changing the installation directory of an existing app is not part of this
+update; uninstall/reinstall or the dedicated migration is required.
+The existing optional Launch Xenon action remains on completion.
 Uninstall removes installed application files and shortcuts, not the
 application data, downloads, library, or managed dependencies.
 
@@ -103,9 +116,32 @@ after modal dialogs close; pending requests are not persisted across shutdown.
 The executable also accepts `--open` plus a single valid magnet URI or local
 .torrent path. Other arguments are rejected.
 
-If you supply a Windows application icon at `xenon/assets/xenon.ico`, the
-build uses it for the application executable and installer. The build works
-without a custom icon too.
+The build uses `xenon/assets/xenon.ico` for the executable and installer.
+The same ICO is loaded at runtime, including source launches. Its editable
+master is `xenon/assets/xenon-icon.svg`; when changing the master, regenerate
+the single multi-resolution ICO (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72,
+80, 96, 128 and 256 pixels). Render each size from the vector and retain
+transparent pixels outside the silhouette. Inkscape and Pillow can do this
+offline; neither is a required application dependency. The title bar uses
+the separate theme-tinted `xenon-lettermark.svg` master.
+
+### Installer artwork
+
+The two replacement images live under `packaging/windows/artwork/`.
+They currently use the existing Xenon wordmark and application icon; this
+art can be replaced without editing the build script or application.
+
+| File | Recommended export | Use |
+| --- | --- | --- |
+| `wizard-banner.png` | 656 × 1256 px (164:314 aspect ratio), opaque | Left panel of welcome and completion |
+| `wizard-mark.png` | 256 × 256 px, transparent | Upper-right header on the other pages |
+
+Inno Setup scales these images for the system DPI. Leave the square mark's
+background transparent so it works with both light and dark system themes.
+Both dynamic appearance modes explicitly reference the same artwork.
+Use the same filenames and proportions when exporting replacement artwork
+from the design source. No artwork tool or extra runtime dependency is needed
+to compile the installer.
 
 ## Rebuilding
 
