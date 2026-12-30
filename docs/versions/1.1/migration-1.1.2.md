@@ -180,6 +180,21 @@ recursive scan of an already migrated profile on each launch. Keep the
 legacy implementation and fixtures when introducing new versions or other
 storage migrations.
 
+The layout engine lives in `xenon/application/profile_migration.py`. It
+stages and byte-verifies recognized persistent entries in a uniquely named
+sibling directory, then publishes that directory with a
+`.xenon-profile-migration.json` completion record identified by
+`legacy-name-layout-v1`. SQLite WAL/rollback journals are included; shared
+memory, locks, update installers and thumbnails are excluded. The original
+profile is retained as a recovery copy. Only exact, copied managed tool
+paths in the known settings schema are rebased. An unmarked pre-existing
+canonical directory is a conflict when legacy state exists, even when the
+directory appears empty. An abandoned stage can be retried from the intact
+source but is never opened as a profile; if it is the only remaining
+potential recovery copy, stop instead of initializing an empty profile.
+The caller must acquire the startup and legacy locks before invoking the
+engine; the transaction is not a replacement for single-instance locking.
+
 ### State machine and locking
 
 The old client uses a QLockFile at `old-root/application.lock` and derives
