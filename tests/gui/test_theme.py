@@ -248,7 +248,7 @@ def test_thin_scrollbar_retains_full_handle_hit_area(styled_app, qtbot, theme, o
 
 
 @pytest.mark.parametrize("theme", list(Theme))
-def test_lettermark_uses_semibold_accent(styled_app, qtbot, theme):
+def test_lettermark_uses_semibold_primary(styled_app, qtbot, theme):
     apply_styles(styled_app, theme)
     label = QLabel("Xe")
     label.setObjectName("windowTitle")
@@ -257,4 +257,4 @@ def test_lettermark_uses_semibold_accent(styled_app, qtbot, theme):
     assert label.font().family() == Typography.FAMILY
     assert label.font().pixelSize() == Typography.LETTERMARK
     assert label.font().weight() == QFont.Weight.DemiBold
-    assert label.palette().color(label.foregroundRole()) == QColor(colors_for(theme).ACCENT)
+    assert label.palette().color(label.foregroundRole()) == QColor(colors_for(theme).TEXT_PRIMARY)
