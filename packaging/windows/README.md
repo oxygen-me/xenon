@@ -170,8 +170,8 @@ python packaging/windows/build_windows.py installer --output dist/windows/retry
 
 Installer compilation rechecks the bundle manifest and file hashes. If the
 bundle changed after building, create a new bundle rather than packaging
-modified or stale output. Bundles produced before the public branding change
-must be rebuilt, because the bundle manifest now records the display name.
+modified or stale output. Bundles produced before the canonical executable identity change
+must be rebuilt, because the bundle manifest records the display and executable names.
 
 Before public distribution, complete the applicable release checklist, including
 third-party notices and source availability, clean-machine installation,
@@ -180,8 +180,10 @@ optional for manual releases; in-app installer execution requires release authen
 
 ## Application update releases
 
-The Settings workspace checks the public GitHub repository's latest published
-stable release. Set `xenon/metadata.py` VERSION to the new version, build and
+Xenon checks the canonical public GitHub repository's latest published
+stable release once on primary startup. It asks before downloading and again
+before closing to install; the Settings workspace also supports a manual
+check through the same authenticated update flow. Set `xenon/metadata.py` VERSION to the new version, build and
 test a fresh bundle and installer, and create a matching stable release tag
 (e.g. `v1.1.2`). Upload the exact
 `xenon-1.1.2-win-x64-setup.exe` asset with its signed manifest and signature.

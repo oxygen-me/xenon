@@ -11,7 +11,7 @@ In the Windows release virtual environment, from the repository root:
 
 ```powershell
 python -m pip freeze
-Get-Content dist/windows/0.1.0/bundle-manifest.json
+Get-Content dist/windows/1.1.2/bundle-manifest.json
 Get-ChildItem dist/windows/1.1.2/bundle/xenon -Recurse -File |
     Where-Object { $_.Name -match 'license|licence|notice|copying|copyright' } |
     Select-Object FullName

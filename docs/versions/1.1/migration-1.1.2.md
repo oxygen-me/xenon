@@ -29,6 +29,27 @@ installed under the old Python distribution, document removal of the old
 editable install or recreation of the virtual environment; do not leave
 duplicate generated launchers or uninstall an unrelated package.
 
+### Final naming audit
+
+The live metadata, GUI entry point, bundle, installer defaults, release API,
+asset name, project links, and development package use the canonical Xenon
+identity. The remaining legacy spellings are intentional:
+
+| Location | Reason retained |
+| --- | --- |
+| `xenon/metadata.py` | Stable authenticated-release application ID and legacy per-user root discovery. |
+| `packaging/windows/build_windows.py` | Stable application ID and rejection of old executables in new bundles. |
+| `packaging/windows/xenon.iss` | Existing Inno AppId/uninstall registration, Windows ProgIDs and capabilities keys, original path/shortcut/executable discovery and safe retirement; the old uninstall ownership directory is retained only for migrated installations. |
+| Application identity, startup and profile migration tests | Legacy roots, compatibility IDs, and verification that user-chosen external paths remain intact. |
+| Windows packaging, release and update regression tests | Legacy rejection fixtures, stable AppId and ProgIDs, and published bridge-release compatibility. |
+| Versioned historical documents and migration specification | Record the actual identities of prior releases; do not rewrite history. |
+| Permanent legacy compatibility policy and 1.1.2 release notes | Explain the supported transition and intentional retained artifacts. |
+
+The project-owned notice indexes now link to the canonical repository.
+The original third-party license texts and supplier evidence are unchanged;
+the actual release inventory and source availability still require the
+[distribution review](../../../packaging/windows/THIRD_PARTY_REVIEW.md).
+
 ### Update interoperability
 
 - 1.1.1 accepts the new repository and new filename for 1.1.2; use that
@@ -59,11 +80,13 @@ release.
 
 ### Determine the installation target
 
-**Implementation checkpoint (Windows validation pending):** the installer
-now detects the registered layout and implements the relocation, verification
-and retirement sequence below. This is not release approval: compile the
-candidate and exercise the migration and uninstall on disposable Windows
-installations before publishing or signing it.
+**Implementation checkpoint (default-path upgrade verified by the maintainer):**
+the installer detects the registered layout and implements the relocation,
+verification and retirement sequence below. The maintainer reported a
+successful 1.1.1-to-internal-1.1.2 default-path upgrade, first-launch profile
+migration, shortcut launch, repeat launch and combined uninstall. This is
+not approval of the exact final artifacts or the full Windows test matrix;
+complete the release acceptance checklist before publishing.
 
 | Detected installation | Target |
 | --- | --- |

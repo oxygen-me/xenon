@@ -44,7 +44,8 @@ Windows environment. Source tests alone cannot validate a Windows migration.
 - [ ] Exercise cancellation, an occupied destination, locked old files,
       another running Windows session, and interrupted replacement. Verify
       the existing installation is recoverable, no unrelated files are
-      removed, and rerun has a safe outcome.
+      removed, and rerun has a safe outcome. Exercise a junction in either
+      location and an unrelated shortcut occupying the canonical name.
 - [ ] Confirm one Apps & features/installed-app entry, correct uninstall
       target, and no runnable old installed executable. Reinstall 1.1.2;
       it recognizes the canonical path without rerunning relocation and
@@ -102,7 +103,10 @@ Windows environment. Source tests alone cannot validate a Windows migration.
       decline and confirm the prompt, confirm/decline the installation
       after verification, and check cancellation and failure paths.
       The same popup reports real download and verification progress and
-      presents the install decision. Settings reflect the same task state
+      presents the install decision. Verify the shared action popup heading
+      is draggable during decisions and progress, its wrapped text fits at
+      normal/high DPI, and hidden buttons do not reserve an empty row.
+      Settings reflect the same task state
       and manual updates remain usable.
 - [ ] A pending association import or another modal dialog defers the
       update prompt. Closing Xenon stops pending prompts and safely

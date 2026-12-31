@@ -1,18 +1,20 @@
-# Xenon 0.1.0 — third-party notices and source index
+# Xenon — third-party notices and source index
 
-**Review copy. Do not publish this directory unchanged:** the missing
-materials are listed in the adjacent COMPLETION.md. The original license
-files copied here remain unmodified. The notices must accompany the
-distributed binaries, and the applicable source obligations must be met.
+**Inventory and review record.** The component evidence below originated
+with the 0.1.0 build and must be checked against the actual release artifacts.
+The original license files remain unmodified. Review current dependencies,
+complete applicable notices and source availability before distribution using
+https://github.com/oxygen-me/xenon/blob/main/packaging/windows/THIRD_PARTY_REVIEW.md.
 
 ## Xenon
 
 The project uses GNU General Public License version 3. Its supplied
 LICENSE.md is included as Xenon/GPL-3.0.md. The corresponding Xenon
 source, including the build scripts, should be available at the exact tag:
-https://github.com/oxygen-me/xenon-122/tree/v0.1.0
+https://github.com/oxygen-me/xenon/tree/v1.1.2
 
-Confirm this tag refers to the exact source used for the binary, including
+For a later release, update this link to its own exact source tag.
+Confirm the tag refers to the exact source used for the binary, including
 any local modifications. Make corresponding source available under the
 license's terms; maintain source availability for covered components.
 

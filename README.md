@@ -20,17 +20,19 @@ Inspect, convert, download and organize media in one desktop application.
 - **Torrents:** import user-provided torrent files and magnet links, choose files, and manage transfers.
 - **Library:** index local files, search filenames and paths, combine filters, and choose List, Details or Grid with optional media thumbnails. Folder imports are media-first by default.
 - **Tasks:** monitor activity, progress, errors and cancellation.
-- **Settings:** switch between Light and Dark, configure paths, install or update managed FFmpeg/FFprobe and yt-dlp, and check for authenticated application updates. Restart-required changes have an explicit restart action.
+- **Settings:** switch between Light and Dark, configure paths, install or update managed FFmpeg/FFprobe and yt-dlp, and manually check for authenticated application updates. Xenon also checks for new stable releases on startup and asks before downloading an update. Restart-required changes have an explicit restart action.
 
 ## Installation
 
 The Windows x64 installer is available on [GitHub Releases](https://github.com/oxygen-me/xenon/releases/latest). Windows requests administrator approval for machine-wide installation; Xenon itself runs without elevation.
 
-Choose whether to create Start menu and desktop shortcuts during a fresh installation. Updates retain your existing installation location and shortcut choices.
+Choose whether to create Start menu and desktop shortcuts during a fresh installation. Updates preserve existing shortcut choices and custom installation locations. Starting with 1.1.2, new installations use `%ProgramFiles%\Xenon` and `xenon.exe`.
+
+Upgrading an older default-path installation moves the active application to the canonical directory. On first launch, Xenon offers to migrate your existing per-user profile, retaining the original as a recovery copy. Your media files and download destinations are not moved. The old program directory may retain uninstall records and owned runtime files; leave it intact until normal uninstallation.
 
 Supported release baseline: Windows 10 or newer (x64). Python is required for development, not for the packaged application.
 
-The repository has moved to `oxygen-me/xenon`. If an older version cannot check for updates after the rename, download the latest installer manually. Existing application data is retained.
+The repository has moved to `oxygen-me/xenon`. If an older version cannot check for updates after the rename, download the latest installer manually. An intermediate release is not required for the supported legacy machine-wide installer and user profile.
 
 ## Development
 
@@ -68,7 +70,7 @@ For pure-Python boundary checks without importing Qt or running native integrati
 python -m unittest discover -s tests -t . -p "test_*boundaries.py"
 ```
 
-See the [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). See the [identity migration plan](docs/versions/1.1/migration-1.1.1.md) and [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
+See the [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). See the [1.1.2 migration design](docs/versions/1.1/migration-1.1.2.md), [permanent legacy compatibility policy](docs/reference/legacy-compatibility.md), and [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
 
 ## License
 

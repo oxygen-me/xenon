@@ -56,6 +56,10 @@ not incomplete branding:
   to discover and migrate prior installations. Keep these isolated in the
   migration implementation and covered by tests; do not use them as the new
   defaults.
+- For relocated default installations, retain Inno Setup’s original uninstall
+  ownership directory and recorded runtime files until normal uninstall. The
+  active application, executable and managed shortcuts use the canonical
+  names; the legacy entry point is retired.
 - Do not rename a user-selected custom installation directory, external
   media path, download destination, or arbitrary user-owned file merely
   because it contains the old name. Preserve backups and unmigrated content.
