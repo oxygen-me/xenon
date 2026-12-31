@@ -47,13 +47,20 @@ Windows environment. Source tests alone cannot validate a Windows migration.
       removed, and rerun has a safe outcome.
 - [ ] Confirm one Apps & features/installed-app entry, correct uninstall
       target, and no runnable old installed executable. Reinstall 1.1.2;
-      it recognizes the canonical path without rerunning relocation.
+      it recognizes the canonical path without rerunning relocation and
+      appends to the same original uninstaller log. Confirm a fresh install
+      has no legacy uninstaller directory and a migrated install retains
+      only old ownership artifacts, not the old application executable.
 - [ ] Test .torrent and magnet launches when closed, running and minimized,
       including an account other than the installer administrator. Previously
       selected Xenon defaults still work; other defaults remain unchanged.
 - [ ] Uninstall after a migrated install, not only a fresh install. Confirm
       program files and owned registration/shortcuts are cleaned correctly
-      without deleting per-user application data or original media.
+      without deleting per-user application data or original media. In a
+      default-path migration, confirm both old and new recorded files are
+      removed by that single uninstall. Place an unrelated file in the old
+      installation directory before migration and confirm it survives both
+      upgrade and uninstall.
 
 ## Per-user data and lifecycle
 

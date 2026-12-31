@@ -16,6 +16,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from importlib.metadata import PackageNotFoundError, version as distribution_version
 from pathlib import Path
 
@@ -307,8 +308,20 @@ def build_installer(output, version, file_version, iscc=None):
     icon = ROOT / "xenon" / "assets" / "xenon.ico"
     if icon.is_file():
         arguments.append("--define=AppIcon=" + str(icon))
-    arguments.append(str(WINDOWS / "xenon.iss"))
-    subprocess.run(arguments, cwd=ROOT, check=True)
+    # Include the verified bundle's exact file inventory as a temporary
+    # installer resource. Migration checks every installed file before
+    # retiring the old executable (including when a copy error was ignored).
+    hashes = json.loads((output / "bundle-manifest.json").read_text(encoding="utf-8"))["sha256"]
+    with tempfile.TemporaryDirectory(dir=output) as temporary:
+        verification = Path(temporary) / "bundle-verification.txt"
+        with verification.open("w", encoding="utf-8", newline="\n") as stream:
+            for name, digest in sorted(hashes.items()):
+                if any(character in name for character in "\r\n|"):
+                    raise BuildError("Unsupported filename in bundle verification inventory.")
+                stream.write(f"{digest}|{name}\n")
+        arguments.append("--define=BundleVerificationFile=" + str(verification.resolve()))
+        arguments.append(str(WINDOWS / "xenon.iss"))
+        subprocess.run(arguments, cwd=ROOT, check=True)
     if not installer.is_file():
         raise BuildError("Compiler completed but the expected installer was not produced.")
     print(f"Installer: {installer}")

@@ -59,15 +59,11 @@ release.
 
 ### Determine the installation target
 
-**Intermediate implementation checkpoint:** the canonical PyInstaller
-bundle, executable, fresh-install defaults, launch target, shortcut names and
-Default Apps command targets are wired. The bundle validator rejects legacy
-executables and manifests without the canonical executable identity. The
-development installer temporarily refuses legacy or ambiguous existing
-installations rather than allowing an unsafe partial upgrade. The next
-installer batch must replace this temporary gate with permanent relocation
-and retirement before release; do not publish or sign a setup from this
-checkpoint.
+**Implementation checkpoint (Windows validation pending):** the installer
+now detects the registered layout and implements the relocation, verification
+and retirement sequence below. This is not release approval: compile the
+candidate and exercise the migration and uninstall on disposable Windows
+installations before publishing or signing it.
 
 | Detected installation | Target |
 | --- | --- |
@@ -84,35 +80,59 @@ show the actual target when the default location changes.
 
 ### Transfer ownership safely
 
-Implement a tested relocation/replacement sequence before enabling the
-rename. In particular:
+The implementation uses Inno Setup's existing uninstall ownership log rather
+than copying or synthesizing the binary log or executing the old uninstaller.
+Inno appends to a compatible log belonging to the same AppId in the original
+uninstaller directory. See its
+[uninstall log documentation](https://jrsoftware.org/inno-setup/documentation/topic_appendnotes.htm)
+and [UninstallFilesDir documentation](https://jrsoftware.org/inno-setup/documentation/topic_setup_uninstallfilesdir.htm).
 
-- Close the existing Xenon executable and any app-owned workers using the
-  supported shutdown/installer mechanisms. Account for the old executable
-  and old runtime directory even if the new bundle has different paths;
-  a running old process in another Windows session must not be overlooked.
-  If files are locked or the installation cannot be safely replaced, stop
-  with a clear reason.
-- Validate that the selected target is safe. Do not follow arbitrary junctions,
-  symlinks or reparse points, overwrite a conflicting directory, or recursively
-  delete a directory merely because of its name.
-- Verify the new program files and installer registration before committing
-  the relocation and retiring the known old executable and owned files.
-  Keep recoverable previous state until the new installation is committed.
-  A failed/cancelled migration must leave a usable previous installation or
-  an explicit recovery path. Do not pre-delete the old executable to make
-  installation succeed.
-- Prove the Inno uninstall log and registry can be migrated with the same
-  AppId when the installation directory changes. Do not assume moving the
-  directory automatically rewrites absolute uninstall records. Do not run
-  the old uninstaller after installing the new copy if it can remove shared
-  registration or handlers. Choose and test an explicit ownership/cleanup
-  strategy in the installer implementation batch.
-- Remove only confirmed prior installer-owned files and obsolete managed
-  shortcuts, not user content. If cleanup cannot be completed safely, report
-  it and retain a recoverable artifact rather than silently deleting other
-  files. The normal successful upgrade must leave one working installed
-  application and no runnable obsolete installed executable.
+- Read the machine-wide AppId registration and validate the registered
+  directory, the recorded uninstaller and its corresponding data file.
+  Reject missing or conflicting records, unregistered legacy applications,
+  other privilege scopes, occupied relocation destinations, and reparse
+  paths. The target is the new default only for the exact old default;
+  custom locations remain unchanged.
+- Preserve the original directory of the uninstaller with explicit
+  `UninstallLogMode=append`. Subsequent canonical updates rediscover this
+  same directory from the registration. Do not delete it, move the log,
+  or invoke an independent old uninstaller after the upgrade. The
+  retained legacy runtime and log are intentional ownership artifacts,
+  **not** another active application. At final uninstall, the appended log
+  must remove recorded program files in both locations while preserving
+  untracked files. This is a compatibility exception to the user-visible
+  naming goal; fresh installations never use that directory.
+- Capture shortcut choices by inspecting the known managed link targets,
+  without overwriting conflicting canonical shortcuts. Reject an unreadable
+  legacy link instead of assuming it was deselected.
+- At installation confirmation revalidate the paths and registration.
+  Acquire an exclusive read/write handle without modifying the legacy
+  executable. If its image is mapped or the file is in use (including
+  another session), stop and ask the user to close Xenon. Keep that handle
+  until post-install so the old application cannot start during the copy.
+  Inno's normal close-applications behavior still handles current bundle
+  files. Cancellation releases the handle without retiring the executable.
+- Install files, links and association commands with Inno's own transaction.
+  A pending legacy-uninstaller record is written with the registration.
+  The installer embeds a file-by-file SHA-256 inventory from the validated
+  bundle. After Inno's commit, verify all new bundle files, the actual
+  registered target, the same uninstaller/log path, association commands
+  and selected shortcuts before deleting only the legacy executable and
+  recognized old managed links. Never recursively delete old folders or
+  attempt to infer file ownership from a directory name.
+- On post-commit failure, retain the pending record and report incomplete
+  migration; suppress the finish-page app launch and return a nonzero
+  custom exit code. A subsequent installer can retry when the current
+  registration and original uninstaller agree. If registration is
+  inconsistent or a pre-commit interruption leaves an occupied destination,
+  stop for explicit recovery; back up both locations and the application
+  data before repair. Do not blindly remove the old folder.
+- Retiring the old entry point does not mean purging every old runtime file
+  immediately. The remaining files are tracked for normal uninstall.
+  This deliberately trades temporary disk use for accurate ownership and
+  avoidance of destructive cleanup. It is essential to test the actual
+  combined uninstall log on Windows, not only the script text.
+
 
 ### Windows integration
 

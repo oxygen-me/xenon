@@ -15,7 +15,12 @@ custom destinations and shortcut preferences, and do not create parallel
 installed applications. The 1.1.2
 [migration design](../versions/1.1/migration-1.1.2.md) defines the original
 layout and transition. Do not retire the legacy discovery constants or
-installer upgrade path based on release age.
+installer upgrade path based on release age. A relocated default
+installation retains its original Inno uninstall log location and recorded
+runtime files until uninstall. Every future installer must retain that
+ownership location and append to the log; the active executable and
+shortcuts use the canonical location. Never remove that directory by name
+or invoke the old uninstaller as a second cleanup operation.
 
 ## Application startup
 

@@ -320,9 +320,9 @@ class TestWindowsBuild(unittest.TestCase):
         self.assertIn('RegQueryStringValue(HKLM64', setup)
         self.assertIn("FileExists(AddBackslash(PreviousInstallDir) + LegacyExecutableName)", setup)
         self.assertIn("FileExists(AddBackslash(PreviousInstallDir) + CurrentExecutableName)", setup)
-        self.assertIn('WizardForm.DirEdit.Text := PreviousInstallDir', setup)
-        self.assertIn("PreserveShortcut('startmenuicon', '{autoprograms}\\Xenon.lnk')", setup)
-        self.assertIn("PreserveShortcut('desktopicon', '{autodesktop}\\Xenon.lnk')", setup)
+        self.assertIn('WizardForm.DirEdit.Text := TargetInstallDir', setup)
+        self.assertIn("PreserveShortcut('startmenuicon', CurrentStartLink, LegacyStartLink)", setup)
+        self.assertIn("PreserveShortcut('desktopicon', CurrentDesktopLink, LegacyDesktopLink)", setup)
         skip = setup.split("function ShouldSkipPage(", 1)[1].split("end;", 1)[0]
         for page in ("wpWelcome", "wpSelectDir", "wpSelectTasks"):
             self.assertIn(page, skip)
@@ -346,16 +346,65 @@ class TestWindowsBuild(unittest.TestCase):
         self.assertIn(r"Software\oxygen-me\xenon-122\Capabilities", setup)
         self.assertIn('AppId=me.oxygen.xenon-122', setup)
 
-    def test_intermediate_installer_blocks_legacy_and_ambiguous_upgrades(self):
+    def test_installer_migration_detects_layout_and_preserves_custom_location(self):
         setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
         initialize = setup.split("function InitializeSetup: Boolean;", 1)[1].split(
-            "procedure PreserveShortcut", 1)[0]
-        self.assertIn("Result := False", initialize)
+            "function ShortcutState", 1)[0]
         self.assertIn("RegKeyExists(HKLM64, UninstallKey)", initialize)
-        self.assertIn("FileExists(AddBackslash(PreviousInstallDir) + LegacyExecutableName)", initialize)
-        self.assertIn("not FileExists(AddBackslash(PreviousInstallDir) + CurrentExecutableName)", initialize)
-        self.assertIn("No files were changed.", initialize)
-        self.assertIn("Result := True", initialize)
+        self.assertIn("LegacyPresent and not CurrentPresent", initialize)
+        self.assertIn("TargetInstallDir := PreviousInstallDir", initialize)
+        self.assertIn("if SamePath(PreviousInstallDir, LegacyDefaultDir) then", initialize)
+        self.assertIn("TargetInstallDir := CanonicalDefaultDir", initialize)
+        self.assertIn("not IsEmptyTarget(TargetInstallDir)", initialize)
+        self.assertIn("not SafeTree(PreviousInstallDir)", initialize)
+        self.assertIn("incomplete or unsafe", initialize)
+        self.assertIn("missing or ambiguous", initialize)
+        self.assertNotIn("AppVersion", initialize)
+        self.assertNotIn("DisplayVersion", initialize)
+        self.assertIn("ReparseAttribute = $400", setup)
+        self.assertIn("Attributes and ReparseAttribute", setup)
+
+    def test_installer_keeps_original_uninstall_ownership_and_retry_record(self):
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        self.assertIn("UninstallFilesDir={code:GetUninstallFilesDir}", setup)
+        self.assertIn("UninstallLogMode=append", setup)
+        self.assertIn("Result := UninstallOwnerDir", setup)
+        self.assertIn("UninstallOwnerDir := ExtractFileDir(PreviousUninstaller)", setup)
+        self.assertIn("ValueName: \"PendingLegacyUninstaller\"", setup)
+        self.assertIn("SamePath(PendingUninstaller, PreviousUninstaller)", setup)
+        self.assertIn("SamePath(RegisteredUninstaller, PreviousUninstaller)", setup)
+        self.assertNotIn("[InstallDelete]", setup)
+        self.assertNotIn("DelTree(", setup)
+        self.assertNotIn("Exec(PreviousUninstaller", setup)
+
+    def test_installer_retires_legacy_only_after_verified_commit(self):
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        prepare = setup.split("function PrepareToInstall(", 1)[1].split(
+            "function ShouldSkipPage", 1)[0]
+        self.assertIn("TFileStream.Create(LegacyExePath, ExclusiveReadWrite)", prepare)
+        self.assertIn("including other Windows sessions", prepare)
+        self.assertNotIn("DeleteFile(", prepare)
+        self.assertIn("GetSHA256OfFile(Path)", setup)
+        self.assertIn("VerifyInstalledBundle", setup)
+        cleanup = setup.split("procedure CurStepChanged(", 1)[1].split(
+            "function CanLaunchInstalledApp", 1)[0]
+        self.assertLess(cleanup.index("ssPostInstall"), cleanup.index("VerifyCommittedInstallation"))
+        self.assertLess(cleanup.index("VerifyCommittedInstallation"), cleanup.index("DeleteFile(LegacyExePath)"))
+        self.assertLess(cleanup.index("DeleteFile(LegacyExePath)"), cleanup.index("RegDeleteValue"))
+        self.assertIn("MigrationIncomplete := True", cleanup)
+        self.assertIn("Check: CanLaunchInstalledApp", setup)
+        self.assertIn("procedure DeinitializeSetup", setup)
+        self.assertIn("ReleaseLegacyLock", setup.split("procedure DeinitializeSetup", 1)[1])
+
+    def test_installer_preserves_only_matching_shortcuts(self):
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        self.assertIn("Link.TargetPath", setup)
+        self.assertIn("Link.Arguments", setup)
+        self.assertIn("ShortcutMatches(ExpandConstant(OldLink), LegacyExePath)", setup)
+        self.assertIn("ShortcutAvailable(ExpandConstant(CurrentStartLink))", setup)
+        self.assertIn("ShortcutAvailable(ExpandConstant(CurrentDesktopLink))", setup)
+        self.assertIn("if State = 1 then", setup)
+        self.assertNotIn("Link.Save", setup)
 
     def test_installer_stage_uses_verified_bundle(self):
         bundle = self.create_manifest()
@@ -372,11 +421,22 @@ class TestWindowsBuild(unittest.TestCase):
             self.assertIn("--define=FileVersion=0.1.0.0", command)
             self.assertIn("--define=BundleDir=" + str(bundle), command)
             self.assertTrue(kwargs["check"])
+            prefix = "--define=BundleVerificationFile="
+            inventory = Path(next(arg[len(prefix):] for arg in command if arg.startswith(prefix)))
+            expected = build.bundle_hashes(bundle)
+            actual = {}
+            for line in inventory.read_text(encoding="utf-8").splitlines():
+                digest, name = line.split("|", 1)
+                actual[name] = digest
+            self.assertEqual(actual, expected)
+            self.assertEqual(list(actual), sorted(expected))
+            self.inventory_path = inventory
             installer.touch()
 
         with patch.object(build.subprocess, "run", side_effect=fake_run):
             build.build_installer(self.output, "0.1.0", "0.1.0.0", compiler)
         self.assertTrue(installer.is_file())
+        self.assertFalse(self.inventory_path.exists())
 
     def test_installer_rejects_changed_bundle(self):
         bundle = self.create_manifest()

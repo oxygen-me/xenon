@@ -82,14 +82,11 @@ asset prefix is `xenon`, independent of the executable name. The bundle
 manifest records the canonical executable identity; rebuild old bundles
 rather than renaming them or reusing their manifests.
 
-**Intermediate 1.1.2 development batch:** fresh installation and canonical
-upgrade wiring are in place, but the installer refuses existing legacy
-or ambiguous registered installations until relocation and retirement are
-implemented. Do not uninstall a working legacy installation just to test
-this batch. Build and launch the standalone bundle, or use a separate clean
-Windows test environment. Do not finalize or publish this intermediate
-installer before the complete
+**1.1.2 migration candidate:** the permanent legacy-installation migration
+is implemented but must pass the native Windows acceptance tests. Do not
+finalize or publish until the complete
 [identity migration](../../docs/versions/1.1/migration-1.1.2.md) passes.
+Test on a disposable Windows installation before upgrading your primary copy.
 Windows requests administrator approval; Xenon itself runs normally without
 elevation. **Before moving from a development per-user installer to this
 machine-wide version, uninstall the old per-user application using Windows
@@ -99,14 +96,21 @@ A fresh install offers both shortcuts: Start menu is selected by default,
 desktop is not. Both can be deselected. It shows the branded welcome,
 destination, shortcuts, confirmation, progress and completion pages.
 
-When a canonical machine-wide Xenon installation is registered and its
-executable still exists, Setup retains its directory (including a custom
-path) and the presence or absence of the two existing managed shortcuts. It goes directly
-to an explicit Install confirmation after UAC, without asking for destination
-or shortcuts again. This also applies when running an installer manually.
-A missing executable on a registered installation is treated as ambiguous
-and blocked, rather than silently creating another installation. Legacy
-location migration will be enabled in the next implementation batch.
+When a supported machine-wide installation is registered, Setup preserves
+its managed shortcut choices and custom location. It relocates an exact
+legacy default-path installation to Program Files\Xenon, preserving the
+same AppId and its original uninstall log. It goes directly to an explicit
+Install confirmation after UAC, showing the actual target. Close all old
+Xenon instances before confirming the migration. The installer verifies
+the new bundle against its embedded file hashes and checks registration
+and shortcuts before retiring the old executable and matching managed links.
+The old default directory may remain until normal uninstall: its log and
+remaining recorded runtime files are retained deliberately, not used by the
+new Xenon executable. Do not delete this folder manually. Conflicting,
+unsafe, or stale installations are blocked rather than overwritten.
+A post-commit verification or retirement failure reports incomplete migration,
+suppresses launch and leaves a retry record; rerun Setup after resolving the
+reported problem. See the migration design for cases requiring manual repair.
 The existing optional Launch Xenon action remains on completion.
 Uninstall removes installed application files and shortcuts, not the
 application data, downloads, library, or managed dependencies.
