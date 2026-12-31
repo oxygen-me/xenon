@@ -448,7 +448,7 @@ class TestApplicationUpdate(unittest.TestCase):
         source = REPOSITORY_ROOT / "packaging" / "windows" / "xenon.iss"
         text = source.read_text(encoding="utf-8")
         self.assertIn("PrivilegesRequired=admin", text)
-        self.assertIn(r"DefaultDirName={autopf}\xenon-122", text)
+        self.assertIn(r"DefaultDirName={autopf}\Xenon", text)
         self.assertIn("AppId=me.oxygen.xenon-122", text)
         self.assertIn("AppName={#AppDisplayName}", text)
         self.assertIn("runasoriginaluser", text)
