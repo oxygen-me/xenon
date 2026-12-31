@@ -1,7 +1,7 @@
 # Xenon 1.2.0 — basic media editor design
 
-Status: proposed design; settle preview feasibility and operation matrix
-before implementing Edit. See the [scope](scope.md).
+Status: preview feasibility probe prepared; native Windows playback and
+operation matrix confirmation pending. No production editor code yet. See the [scope](scope.md).
 
 ## Product boundary
 
@@ -18,6 +18,9 @@ the shared task system and validated output transactions. Minimal editor
 export settings are necessary, but a second full encoder-options UI is not.
 
 ## Preview feasibility gate
+
+Run the separate [preview probe](preview-probe.md) before selecting the
+production playback implementation.
 
 Evaluate Qt Multimedia available through the existing PySide6 distribution
 on the target Windows environment and in the actual PyInstaller bundle
