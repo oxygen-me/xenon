@@ -25,6 +25,7 @@ def prompt_profile_migration(legacy: Path, canonical: Path) -> bool:
     progress_lock = Lock()
     latest = None
     future = None
+    start_error = None
 
     def report(percent, message):
         nonlocal latest
@@ -36,17 +37,30 @@ def prompt_profile_migration(legacy: Path, canonical: Path) -> bool:
         nonlocal latest
         with progress_lock:
             update, latest = latest, None
-        if update is not None:
-            popup.set_progress(update[1], update[0])
-        if future is not None and future.done():
-            timer.stop()
-            popup.finish()
+        try:
+            if update is not None:
+                popup.set_progress(update[1], update[0])
+        finally:
+            if future is not None and future.done():
+                timer.stop()
+                popup.finish()
+
+    # This connection is what advances the popup and dismisses it after
+    # the worker completes (including a failed transaction).
+    timer.timeout.connect(poll)
 
     def begin():
-        nonlocal future
-        popup.begin_progress("Preparing profile migration…")
-        future = executor.submit(migrate_profile, legacy, canonical, progress=report)
-        timer.start()
+        nonlocal future, start_error
+        try:
+            popup.begin_progress("Preparing profile migration…")
+            future = executor.submit(migrate_profile, legacy, canonical, progress=report)
+            timer.start()
+        except Exception as error:
+            # Exceptions raised by a Qt signal handler do not propagate out
+            # of QDialog.exec(). Close the popup and surface the failure below
+            # rather than leaving an indeterminate progress bar forever.
+            start_error = error
+            popup.finish()
 
     popup.present(
         "Profile migration required",
@@ -63,6 +77,8 @@ def prompt_profile_migration(legacy: Path, canonical: Path) -> bool:
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="xenon-profile") as executor:
             popup.exec()
             timer.stop()
+            if start_error is not None:
+                raise ConfigurationError(f"Unable to start profile migration: {start_error}") from start_error
             if future is None:
                 return False
             # Keep the profile locks even if system shutdown ends the dialog's
