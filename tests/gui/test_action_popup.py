@@ -73,13 +73,13 @@ def test_popup_fits_wrapped_message_and_hides_empty_actions(qtbot):
     assert popup.width() == 480
     assert popup.height() > short_height
     assert popup.message.height() >= popup.message.heightForWidth(popup.message.width())
-    assert popup.message.y() - popup.heading.geometry().bottom() - 1 <= Spacing.SM + Spacing.XS
+    assert popup.message.y() - popup.heading.geometry().bottom() - 1 <= Spacing.MD + Spacing.XS
 
     popup.begin_progress("Copying and verifying profile data…")
     popup.layout().activate()
     assert popup.action_row.isHidden()
     assert popup.progress_bar.isVisible()
-    assert popup.height() - popup.progress_bar.geometry().bottom() - 1 <= Spacing.LG + Spacing.XS
+    assert popup.height() - popup.progress_bar.geometry().bottom() - 1 <= Spacing.LG + 2 * Spacing.XS
     popup.finish()
 
 

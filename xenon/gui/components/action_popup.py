@@ -48,8 +48,9 @@ class ActionPopup(QDialog):
         actions.addWidget(self.secondary)
         actions.addWidget(self.primary)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(Spacing.XL, Spacing.LG, Spacing.XL, Spacing.LG)
-        layout.setSpacing(Spacing.SM)
+        vertical_padding = Spacing.LG + Spacing.XS
+        layout.setContentsMargins(Spacing.XL, vertical_padding, Spacing.XL, vertical_padding)
+        layout.setSpacing(Spacing.MD)
         layout.addWidget(self.heading)
         layout.addWidget(self.message)
         layout.addWidget(self.progress_label)
