@@ -1,6 +1,6 @@
 # Xenon 1.2.0 — downloads design
 
-Status: implementation in progress; direct file mode integrated with the shared Downloads workspace. See the
+Status: implementation in progress; direct-file mode verified and media-download launch overhead reduced. See the
 [scope](scope.md). This document does not prescribe an exact widget layout.
 
 ## Existing architecture
@@ -170,11 +170,35 @@ The goal is reliability and usability, not a second download-engine
 rewrite. Keep extraction, format selection, stream copy/merge, validation
 and output transactions consistent with the released media workflow.
 
-Before changing optimization settings, measure the existing pipeline with
-authorized test media: metadata extraction latency, redundant probes,
-progress update frequency, transfer vs postprocessing time and disk I/O.
-Improve clear bottlenecks and feedback where justified. Preserve format
-selection, cancellation, safe output and yt-dlp/FFmpeg capability behavior.
+The first optimization pass removes two redundant native-tool workloads:
+
+| Workload | Previous | Revised |
+| --- | ---: | ---: |
+| FFmpeg capability queries before merge/remux | 5 launches | 1 muxer query |
+| FFprobe verification of an unprocessed staged output | 2 launches | 1 probe |
+
+Merge/remux only uses the output muxer capability, so the worker performs a
+fresh muxer-only query; full capability discovery for other workflows is
+unchanged. An unprocessed source is already the final staged file. Both
+source and output validation policies now run against the same fresh probe.
+Processed sources and processed output still receive independent verification.
+
+Local measurement (Linux FFmpeg/FFprobe 7.1.6, five runs per scenario,
+median raw subprocess wall time, a three-second synthetic silent video):
+
+| Workload | Previous | Revised |
+| --- | ---: | ---: |
+| Capability query launches | 1,340 ms | 260 ms |
+| Unprocessed-file probe launches | 550 ms | 212 ms |
+
+These are local tool-launch measurements, not Windows timings or an
+end-to-end download throughput claim. A separate synthetic-video check
+executed the media engine with local FFmpeg/FFprobe and a substituted
+Windows process/path boundary; native Windows regression tests remain
+authoritative. Fresh remote metadata extraction, transfer retries,
+fragment policy, format selection, output verification and cancellation
+are unchanged. Network concurrency/caching changes need controlled
+measurements with authorized media rather than speculative tuning.
 
 Playlist selection, generalized output templates, persistent download history,
 global download queue/scheduler and parallel range acceleration need a
@@ -193,9 +217,10 @@ separate UX/maintenance decision. None are prerequisites for direct downloads.
    loopback HTTP stream followed by a new engine and range request.
 4. Integrate the direct service with application bootstrap, shared tasks
    and dependency-independent mode UI. Keep current media mode working
-   (implemented; native Windows UI verification pending).
-5. Review measured media-download improvements and implement those agreed
-   within scope. Integrate completed outputs with the handoff contract.
+   (implemented; native Windows full pass and functional verification reported).
+5. Remove measured redundant media-download tool launches (implemented);
+   preserve transfer policy. Integrate completed outputs with the separate
+   [handoff contract](integration-design.md) in the cross-feature batch.
 
 The [release acceptance checklist](release-checklist.md#download-checks)
 covers failure cases and native verification.

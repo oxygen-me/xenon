@@ -91,6 +91,41 @@ def test_discover_capabilities(
     )
 
 
+def test_discover_muxers_only(discovery, mock_run):
+    engine, locator, installation = discovery
+    capabilities = engine.discover_muxers_executable(installation.ffmpeg_path)
+
+    assert capabilities.find_muxer("mp4")
+    assert not capabilities.encoders
+    assert not capabilities.decoders
+    assert not capabilities.demuxers
+    assert not capabilities.hardware_accelerators
+    locator.locate.assert_not_called()
+    mock_run.assert_called_once_with(
+        [str(installation.ffmpeg_path), "-hide_banner", "-muxers"],
+        timeout=engine.QUERY_TIMEOUT, is_cancelled=None,
+    )
+
+
+def test_discover_muxers_only_rejects_empty_listing(discovery, mock_run):
+    engine, _, installation = discovery
+    mock_run.side_effect = None
+    mock_run.return_value = subprocess.CompletedProcess(
+        args=[], returncode=0, stdout="", stderr="",
+    )
+
+    with pytest.raises(FFmpegCapabilityError, match="no recognizable muxers"):
+        engine.discover_muxers_executable(installation.ffmpeg_path)
+    mock_run.assert_called_once()
+
+
+def test_discover_muxers_only_honors_cancellation(discovery, mock_run):
+    engine, _, installation = discovery
+    with pytest.raises(OperationCancelledError):
+        engine.discover_muxers_executable(installation.ffmpeg_path, is_cancelled=lambda: True)
+    mock_run.assert_not_called()
+
+
 def test_locates_installation_once(
     discovery,
     mock_run,

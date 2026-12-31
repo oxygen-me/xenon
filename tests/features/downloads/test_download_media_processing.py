@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -980,6 +980,45 @@ def test_verify_output(
         path,
         plan,
     ) == len(b"verified media")
+
+
+def test_native_output_uses_one_probe_for_both_validation_policies(
+    processor, plan, combined_format, media,
+):
+    native_plan = replace(plan, formats=(combined_format,))
+    path = native_plan.request.output_path
+    path.write_bytes(b"verified media")
+    processor._probe_engine.probe_executable.return_value = media
+
+    with patch(
+        "xenon.features.downloads.execution.media_processor.validate_download_source",
+        wraps=validate_download_source,
+    ) as source_policy, patch(
+        "xenon.features.downloads.execution.media_processor.validate_download_output",
+        wraps=validate_download_output,
+    ) as output_policy:
+        assert processor.verify_output(FFPROBE, path, native_plan) == len(b"verified media")
+        source_policy.assert_called_once_with(combined_format, media)
+        output_policy.assert_called_once_with(native_plan, media)
+
+    processor._probe_engine.probe_executable.assert_called_once_with(
+        FFPROBE, path, is_cancelled=None,
+    )
+
+
+def test_native_output_still_rejects_wrong_container(
+    processor, plan, combined_format, media,
+):
+    native_plan = replace(plan, formats=(combined_format,))
+    path = native_plan.request.output_path
+    path.write_bytes(b"wrong container")
+    processor._probe_engine.probe_executable.return_value = replace(
+        media, format=replace(media.format, format_name="matroska,webm"),
+    )
+
+    with pytest.raises(YtDlpVerificationError, match="container"):
+        processor.verify_output(FFPROBE, path, native_plan)
+    processor._probe_engine.probe_executable.assert_called_once()
 
 
 @pytest.mark.parametrize(
