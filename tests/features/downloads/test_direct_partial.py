@@ -1,8 +1,11 @@
 """Direct staging ownership, interruption and publication checks."""
 
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from xenon.features.downloads.execution.direct_partial import DirectPartialFile
 from xenon.shared.errors import FileOperationError, OperationCancelledError
@@ -29,6 +32,60 @@ class TestDirectPartial(unittest.TestCase):
         self.assertEqual(partial.publish(expected_size=11), self.destination)
         self.assertEqual(self.destination.read_bytes(), b"firstsecond")
         self.assertFalse(partial.staging_path.parent.exists())
+
+    def test_resume_with_differing_handle_timestamps(self):
+        partial = DirectPartialFile(self.destination)
+        with partial.open_append() as stream:
+            stream.write(b"first")
+
+        native_fstat = os.fstat
+
+        def handle_stat(fd):
+            info = native_fstat(fd)
+            # Windows handle-based metadata can differ from path-based
+            # metadata even though the file identity and bytes are unchanged.
+            return SimpleNamespace(
+                st_dev=info.st_dev,
+                st_ino=info.st_ino,
+                st_size=info.st_size,
+                st_mode=info.st_mode,
+                st_nlink=info.st_nlink,
+                st_mtime_ns=info.st_mtime_ns + 100,
+                st_ctime_ns=info.st_ctime_ns + 100,
+                st_file_attributes=getattr(info, "st_file_attributes", 0),
+            )
+
+        with patch("xenon.features.downloads.execution.direct_partial.os.fstat",
+                   side_effect=handle_stat):
+            with partial.open_append() as stream:
+                stream.write(b"second")
+
+        partial.publish(expected_size=11)
+        self.assertEqual(self.destination.read_bytes(), b"firstsecond")
+
+    def test_same_size_modification_during_open_is_rejected(self):
+        partial = DirectPartialFile(self.destination)
+        with partial.open_append() as stream:
+            stream.write(b"first")
+
+        timestamp = partial.staging_path.stat()
+        native_open = os.open
+
+        def changed_open(path, flags):
+            partial.staging_path.write_bytes(b"other")
+            os.utime(partial.staging_path, ns=(
+                timestamp.st_atime_ns, timestamp.st_mtime_ns + 5_000_000_000,
+            ))
+            return native_open(path, flags)
+
+        with patch("xenon.features.downloads.execution.direct_partial.os.open",
+                   side_effect=changed_open):
+            with self.assertRaisesRegex(FileOperationError, "changed before opening"):
+                with partial.open_append():
+                    self.fail("Externally modified partial was opened")
+
+        self.assertEqual(partial.staging_path.read_bytes(), b"other")
+        self.assertFalse(self.destination.exists())
 
     def test_empty_file_is_valid(self):
         partial = DirectPartialFile(self.destination)
@@ -87,7 +144,6 @@ class TestDirectPartial(unittest.TestCase):
         self.assertEqual(partial.staging_path.read_bytes(), b"not owned contents")
 
     def test_hardlinked_partial_rejected(self):
-        import os
         partial = DirectPartialFile(self.destination)
         unrelated = self.directory / "unrelated"
         try:

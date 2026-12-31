@@ -151,17 +151,27 @@ class DirectPartialFile:
     def open_append(self):
         """Append only to the same owned, unmodified ordinary file."""
 
-        expected = _signature(self._checked_file())
+        expected_info = self._checked_file()
+        expected = _signature(expected_info)
         flags = os.O_WRONLY | os.O_APPEND | getattr(os, "O_BINARY", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0)
         self._writing = True
         try:
             fd = os.open(self._path, flags)
             try:
-                # Check the opened descriptor before writing anything.
+                # Compare identity and size against the opened handle.
+                # Windows can report different timestamp metadata through
+                # fstat and lstat, particularly after an append. Compare
+                # timestamps path-to-path instead, once the handle is open.
                 info = os.fstat(fd)
                 self._check_file_identity(info)
-                if _signature(info) != expected:
+                self._check_directories()
+                current = self._path.lstat()
+                self._check_file_identity(current)
+                if (
+                    info.st_size != expected_info.st_size
+                    or _signature(current) != expected
+                ):
                     raise FileOperationError("The download partial changed before opening.")
                 # Closing this writer also closes the descriptor.
                 stream = os.fdopen(fd, "ab")
