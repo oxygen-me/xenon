@@ -1889,10 +1889,19 @@ def test_manual_rows_and_return_to_automatic(destination_page):
     assert page._audio_combo.isHidden()
 
 
+@pytest.fixture
+def saved_media_page(completed_page):
+    # The mock engine returns result metadata without publishing a file.
+    # Materialize the result only for tests exercising the filesystem guard.
+    result = completed_page.download_result
+    result.output_path.write_bytes(b"\x00" * result.output_size)
+    return completed_page
+
+
 @pytest.mark.parametrize("action", ["inspect", "convert"])
-def test_saved_media_handoff(completed_page, action):
+def test_saved_media_handoff(saved_media_page, action):
     from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
-    page = completed_page
+    page = saved_media_page
     callback = Mock()
     page.handoff_requested.connect(callback)
     button = getattr(page, f"_{action}_output_button")
@@ -1900,11 +1909,12 @@ def test_saved_media_handoff(completed_page, action):
     callback.assert_called_once_with(MediaHandoff(page.download_result.output_path, HandoffTarget(action)))
 
 
-def test_missing_download_cannot_handoff(completed_page):
-    page = completed_page
+@pytest.mark.parametrize("action", ["inspect", "convert"])
+def test_missing_download_cannot_handoff(saved_media_page, action):
+    page = saved_media_page
     page.download_result.output_path.unlink()
     callback = Mock()
     page.handoff_requested.connect(callback)
-    page._inspect_output_button.click()
+    getattr(page, f"_{action}_output_button").click()
     callback.assert_not_called()
     assert "no longer available" in page._result_message.text()
