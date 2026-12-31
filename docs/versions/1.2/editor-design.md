@@ -1,7 +1,8 @@
 # Xenon 1.2.0 — basic media editor design
 
-Status: preview feasibility probe prepared; native Windows playback and
-operation matrix confirmation pending. No production editor code yet. See the [scope](scope.md).
+Status: standalone Qt Multimedia probe full pass reported by maintainer;
+trim domain and validation implemented. Transform/UI review and actual export
+execution pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
 
 ## Product boundary
 
@@ -19,8 +20,10 @@ export settings are necessary, but a second full encoder-options UI is not.
 
 ## Preview feasibility gate
 
-Run the separate [preview probe](preview-probe.md) before selecting the
-production playback implementation.
+The maintainer reported a full pass of the separate [preview probe](preview-probe.md).
+Proceed with Qt Multimedia for preview; do not add another player dependency.
+The actual integrated Xenon bundle, clean-client tests and third-party
+distribution review remain release gates.
 
 Evaluate Qt Multimedia available through the existing PySide6 distribution
 on the target Windows environment and in the actual PyInstaller bundle
@@ -49,6 +52,29 @@ disk and maintenance costs before adding it. Do not substitute a new engine
 or drop interactive preview without review.
 
 ## Proposed workspace
+
+Prefer a lightweight audio/video editor arrangement rather than another
+stack of conversion forms. Keep these layout priorities in the draft:
+
+```text
+  Edit                       Open file      Export
+  ┌───────────────────────────────┬──────────────┐
+  │                               │ Edit tools   │
+  │        Video / audio preview  │ (compact)    │
+  │                               │              │
+  └───────────────────────────────┴──────────────┘
+        Play / pause          Position / duration
+  ────────[═══════│════════════]───────────────
+        In          Playhead  Out
+        In / Out time fields     Range duration
+```
+
+The highlighted range and playhead are independent. Audio-only sources
+use an audio playback state on the same timeline; do not require an
+artificial video frame. The tool area can move below the preview at
+narrow sizes. This is a layout concept, not a rendered UI or a request
+to change existing shell geometry.
+
 
 Use the existing shell, themed components, focus behavior and sidebar
 navigation. Add one dedicated Edit entry (placement and Lucide icon to
@@ -94,9 +120,9 @@ No advanced format-specific codec controls in the editor.
 
 ## Model and validation
 
-Propose a feature-owned `xenon/features/editing/` package following existing
-domain/validation/execution/presentation boundaries (final names at
-implementation). Composition occurs in application bootstrap. The editing
+The foundation uses a feature-owned `xenon/features/editing/` package following existing
+domain/validation/execution/presentation boundaries. Only domain and
+validation are implemented in the current trim batch. Composition occurs in application bootstrap. The editing
 domain owns a source identity, trim range, approved transform parameters,
 export mode and absolute destination; it does not own Qt playback state,
 ffmpeg processes or arbitrary command arguments. A successful result
@@ -114,6 +140,64 @@ Validate nonnegative in/out, end greater than start, bounds within the
 known duration, and finite numeric transform inputs. Keep range and
 playhead distinct. Scrubbing cannot start an export. State changes from old
 preview/probe requests must not overwrite a newer source.
+
+### Implemented trim foundation
+
+- Source identity is an immutable local path/file identity, length and
+  timestamps captured before probing. Check it after inspection and again
+  before planning export; the future worker must recheck before publishing.
+  This detects ordinary replacement/change, not all possible same-metadata
+  changes or malicious concurrent writes. Source bytes are not hashed.
+- The source timeline uses integer milliseconds, relative to the media
+  start; the inspected FFprobe container start time is retained separately.
+  Duration is rounded **down** to full milliseconds. The interval is
+  half-open: `0 <= in < out <= duration`. No fallback to unbounded trim
+  or inferred preview duration. Test precise nonzero-start and VFR
+  boundaries against real PTS in the execution batch.
+- Retain one real video stream (if present) and all audio streams. Reject
+  multiple real video streams instead of silently picking one. Attached
+  artwork, subtitles, data and attachments are identified by stream index
+  and cannot be omitted without explicit acknowledgement. The exporter
+  must use explicit stream maps. Still-image-only and empty inputs are
+  outside scope. Chapter and other metadata handling must be specified
+  before execution; these are not presumed to be preserved.
+- The request defaults to precise mode. Stream copy is labeled approximate;
+  incompatible source codecs cannot silently trigger re-encoding.
+- The first export plan uses a finite, deliberately simple set of profiles,
+  not advanced encoder options. The exact listed encoder and muxer must
+  be present; no silent fallback to a different encoder. Multiple audio
+  tracks require a profile that deliberately retains them.
+- Destination validation checks absolute ordinary paths, rejects direct
+  download staging and linked ancestors, rejects the input by identity
+  (including hard links), and requires explicit replacement intent for
+  other existing files. This validation does not create or modify files.
+  The eventual output transaction must revalidate and commit only verified
+  output without following a changed destination.
+
+| Format | Precise video | Precise audio | Multiple audio |
+| --- | --- | --- | --- |
+| MP4, MKV | H.264 (libx264) | AAC | Yes |
+| WebM | VP9 (libvpx-vp9) | Opus | Yes |
+| MKA | — | FLAC | Yes |
+| M4A | — | AAC | No |
+| MP3 | — | MP3 | No |
+| WAV | — | PCM 16-bit | No |
+| FLAC | — | FLAC | No |
+| Opus | — | Opus | No |
+
+Precise refers to the intended timing behavior, not lossless re-encoding.
+A future UI can default to MP4 for video, FLAC for single-track audio
+and MKA for multiple audio tracks, and offer copy only when the chosen
+profile is compatible. These profile choices are implementation defaults,
+not a claim of output quality or native encoder availability.
+
+Command construction, timing tolerances, output verification/transactions
+and export tasks are separate work. The initial model does not contain
+pixel transforms or audio removal; those require explicit review before
+their backend is implemented. The local synthetic fixture set resolved
+both precise and stream-copy plans using real FFprobe metadata and local
+FFmpeg encoder/muxer listings (with Windows path syntax substituted on
+Linux). No actual media edit was executed in this batch.
 
 ### Stream copy versus precise export
 

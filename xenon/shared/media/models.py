@@ -54,6 +54,7 @@ class MediaFormat:
     size: int | None = None
     bit_rate: int | None = None
     tags: dict[str, str] = field(default_factory=dict)
+    start_time: float | None = None
 
 
 @dataclass(frozen=True)

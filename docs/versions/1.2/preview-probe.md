@@ -1,5 +1,8 @@
 # Xenon 1.2.0 — preview feasibility probe
 
+Status: full pass reported by the maintainer. The integrated application
+bundle still needs native playback and distribution review.
+
 This is a development-only test, not an Edit workspace or release build.
 It uses the pinned PySide6 installation and only local media. It does not
 load Xenon's profile, install tools, modify source files, or start exports.

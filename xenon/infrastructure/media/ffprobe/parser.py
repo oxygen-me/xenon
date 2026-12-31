@@ -85,6 +85,7 @@ def _parse_format(data: dict[str, Any]) -> MediaFormat:
         size=_parse_int(data.get("size")),
         bit_rate=_parse_int(data.get("bit_rate")),
         tags=_parse_tags(data.get("tags")),
+        start_time=_parse_float(data.get("start_time")),
     )
 
 

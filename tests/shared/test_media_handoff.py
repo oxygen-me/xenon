@@ -64,7 +64,7 @@ class TestMediaHandoff(unittest.TestCase):
 
             from contextlib import nullcontext
             syntax = (nullcontext() if os.name == "nt"
-                      else patch("xenon.shared.media.handoff.validate_local_path"))
+                      else patch("xenon.shared.files.validation.validate_local_path"))
             with syntax:
                 validate_handoff_file(file)
                 with self.assertRaises(FileNotFoundError):
@@ -87,6 +87,6 @@ class TestMediaHandoff(unittest.TestCase):
                     )
                 return original_lstat(path)
 
-            with patch("xenon.shared.media.handoff.validate_local_path"), patch.object(Path, "lstat", lstat):
+            with patch("xenon.shared.files.validation.validate_local_path"), patch.object(Path, "lstat", lstat):
                 with self.assertRaisesRegex(ValidationError, "Linked paths"):
                     validate_handoff_file(root / "clip.mp4")
