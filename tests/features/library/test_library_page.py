@@ -1,5 +1,6 @@
 from pathlib import Path
 from unittest.mock import Mock
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
 
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
@@ -105,7 +106,7 @@ def test_non_media_selection_has_no_media_actions(context, tmp_path):
     assert page._convert_button.isHidden()
     assert page._remove_button.isEnabled()
     callback = Mock()
-    page.inspect_requested.connect(callback)
+    page.handoff_requested.connect(callback)
     page._list.doubleClicked.emit(index)
     callback.assert_not_called()
 
@@ -154,9 +155,9 @@ def test_open_available(context, tmp_path, action):
     page.reload()
     select_entry(page)
     callback = Mock()
-    getattr(page, f"{action}_requested").connect(callback)
+    page.handoff_requested.connect(callback)
     getattr(page, f"_{action}_button").click()
-    callback.assert_called_once_with(path)
+    callback.assert_called_once_with(MediaHandoff(path, HandoffTarget(action)))
 
 
 @pytest.mark.parametrize("missing", [True, False])
@@ -167,7 +168,7 @@ def test_open_unavailable(context, tmp_path, missing):
     page.reload()
     select_entry(page)
     callback = Mock()
-    page.inspect_requested.connect(callback)
+    page.handoff_requested.connect(callback)
     assert page._inspect_button.isEnabled() == (not missing)
     page._inspect_button.click()
     callback.assert_not_called()
@@ -218,9 +219,9 @@ def test_double_click_dispatch(context, tmp_path):
     page.reload()
     index = select_entry(page)
     callback = Mock()
-    page.inspect_requested.connect(callback)
+    page.handoff_requested.connect(callback)
     page._list.doubleClicked.emit(index)
-    callback.assert_called_once_with(path)
+    callback.assert_called_once_with(MediaHandoff(path, HandoffTarget.INSPECT))
 
 
 def test_filter_disclosure_and_reset(context):

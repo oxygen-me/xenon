@@ -1887,3 +1887,24 @@ def test_manual_rows_and_return_to_automatic(destination_page):
     assert page._composition_combo.isHidden()
     assert page._primary_combo.isHidden()
     assert page._audio_combo.isHidden()
+
+
+@pytest.mark.parametrize("action", ["inspect", "convert"])
+def test_saved_media_handoff(completed_page, action):
+    from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+    page = completed_page
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    button = getattr(page, f"_{action}_output_button")
+    button.click()
+    callback.assert_called_once_with(MediaHandoff(page.download_result.output_path, HandoffTarget(action)))
+
+
+def test_missing_download_cannot_handoff(completed_page):
+    page = completed_page
+    page.download_result.output_path.unlink()
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    page._inspect_output_button.click()
+    callback.assert_not_called()
+    assert "no longer available" in page._result_message.text()

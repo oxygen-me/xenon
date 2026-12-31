@@ -3,7 +3,7 @@
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QMimeData, Qt
+from PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QDragLeaveEvent
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -21,6 +21,7 @@ from xenon.shared.events.types import (
 )
 from xenon.shared.events.bus import EventBus
 from xenon.shared.media.models import MediaInfo
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, inspected_can_convert
 from xenon.shared.media.serialization import (
     serialize_media_info,
 )
@@ -39,6 +40,8 @@ from xenon.application.services.media_probe import MediaProbeService
 
 class InspectPage(WorkspacePage):
     """Inspect local media files asynchronously."""
+
+    handoff_requested = Signal(object)
 
     def __init__(
         self,
@@ -147,10 +150,12 @@ class InspectPage(WorkspacePage):
 
     def _build_results(self) -> None:
         self._results = WorkspaceSection("File details", framed=True)
+        self._convert_button = QPushButton("Convert file")
+        self._convert_button.clicked.connect(self._request_conversion)
         self._copy_button = QPushButton("Copy report")
         self._export_button = QPushButton("Export…")
         self._export_button.clicked.connect(self._export)
-        for button in (self._copy_button, self._export_button):
+        for button in (self._convert_button, self._copy_button, self._export_button):
             button.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
             self._results.header.addWidget(button)
         self._report_feedback = FeedbackLabel()
@@ -415,9 +420,26 @@ class InspectPage(WorkspacePage):
         )
 
         self._copy_button.setEnabled(not busy and self._media_info is not None)
+        can_convert = self._can_handoff_conversion()
+        self._convert_button.setVisible(can_convert)
+        self._convert_button.setEnabled(can_convert)
         self._inspect_button.setVisible(not busy)
         self._cancel_button.setVisible(busy)
         self._progress_bar.setVisible(busy)
+
+    def _can_handoff_conversion(self) -> bool:
+        return (
+            not self.is_inspecting and self._selected_path is not None
+            and self._media_info is not None
+            and inspected_can_convert(self._selected_path, self._media_info)
+        )
+
+    def _request_conversion(self) -> None:
+        if self._can_handoff_conversion():
+            self.handoff_requested.emit(MediaHandoff(self._selected_path, HandoffTarget.CONVERT))
+
+    def set_handoff_error(self, message: str) -> None:
+        self._set_report_feedback(message, FeedbackTone.ERROR)
 
     def _set_message(
         self, message: str, *, tone: FeedbackTone = FeedbackTone.NEUTRAL,

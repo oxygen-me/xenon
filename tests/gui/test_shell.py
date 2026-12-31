@@ -12,6 +12,7 @@ from xenon.application.dependencies.capability_availability import (
 )
 from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
 from xenon.shared.tasks.models import Task
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.application.dependencies.availability import FFmpegAvailability
@@ -947,23 +948,122 @@ def test_torrent_selection_dispatch(shell_context):
 
 
 @pytest.mark.parametrize("action", ["inspect", "convert"])
-def test_library_dispatch(shell_context, tmp_path, monkeypatch, action):
-    shell, *_ = shell_context
+def test_media_handoff_dispatch(shell_context, tmp_path, monkeypatch, action):
+    shell, _, availability, *_ = shell_context
+    availability.availability = Mock(is_available=True)
     path = tmp_path / "media.mp4"
     path.touch()
-    library = Mock()
-    monkeypatch.setattr(shell, "_library_page", library)
+    report_error = Mock()
     target = shell._inspect_page if action == "inspect" else shell._convert_page
     select = Mock()
     monkeypatch.setattr(target, "select_file", select)
     start = Mock()
-    if action == "inspect":
-        monkeypatch.setattr(target, "start_inspection", start)
-    getattr(shell, f"_{action}_library_file")(path)
+    monkeypatch.setattr(shell._inspect_page, "start_inspection", start)
+    convert = Mock()
+    monkeypatch.setattr(shell._convert_page, "start_conversion", convert)
+    shell._dispatch_handoff(MediaHandoff(path, HandoffTarget(action)), report_error)
     select.assert_called_once_with(path)
+    report_error.assert_not_called()
     assert shell._sidebar.current_page == (PageId.INSPECT if action == "inspect" else PageId.CONVERT)
     if action == "inspect":
         start.assert_called_once_with()
+    else:
+        start.assert_not_called()
+    convert.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["missing", "directory", "tools", "busy", "edit"])
+def test_handoff_rejected_without_navigation(shell_context, tmp_path, monkeypatch, reason):
+    shell, _, availability, *_ = shell_context
+    availability.availability = Mock(is_available=reason != "tools")
+    path = tmp_path / "media.mp4"
+    if reason == "directory":
+        path.mkdir()
+    elif reason != "missing":
+        path.touch()
+    if reason == "busy":
+        shell._convert_page._starting_conversion = True
+    select = Mock()
+    monkeypatch.setattr(shell._convert_page, "select_file", select)
+    error = Mock()
+    target = HandoffTarget.EDIT if reason == "edit" else HandoffTarget.CONVERT
+    try:
+        shell._dispatch_handoff(MediaHandoff(path, target), error)
+        error.assert_called_once()
+        select.assert_not_called()
+        assert shell._sidebar.current_page == PageId.HOME
+    finally:
+        shell._convert_page._starting_conversion = False
+
+
+@pytest.mark.parametrize("decision", ["same", "decline", "accept", "removed"])
+def test_conversion_handoff_protects_current_input(shell_context, tmp_path, monkeypatch, decision):
+    shell, _, availability, *_ = shell_context
+    availability.availability = Mock(is_available=True)
+    current = tmp_path / "current.mp4"
+    current.touch()
+    other = tmp_path / "other.mp4"
+    other.touch()
+    shell._convert_page._input_path = current
+    select = Mock()
+    monkeypatch.setattr(shell._convert_page, "select_file", select)
+
+    def confirm(*args, **kwargs):
+        if decision == "removed":
+            other.unlink()
+        return decision != "decline"
+
+    ask = Mock(side_effect=confirm)
+    monkeypatch.setattr("xenon.gui.shell.window.ask_action", ask)
+    error = Mock()
+    path = current if decision == "same" else other
+    shell._dispatch_handoff(MediaHandoff(path, HandoffTarget.CONVERT), error)
+    if decision == "same":
+        ask.assert_not_called()
+        select.assert_not_called()
+    else:
+        ask.assert_called_once()
+        if decision == "accept":
+            select.assert_called_once_with(other)
+        else:
+            select.assert_not_called()
+    if decision == "removed":
+        error.assert_called_once()
+    else:
+        error.assert_not_called()
+    assert shell._sidebar.current_page == (
+        PageId.CONVERT if decision in ("same", "accept") else PageId.HOME
+    )
+
+
+def test_inspection_handoff_does_not_replace_busy_inspection(shell_context, tmp_path, monkeypatch):
+    shell, _, availability, *_ = shell_context
+    availability.availability = Mock(is_available=True)
+    path = tmp_path / "media.mp4"
+    path.touch()
+    shell._inspect_page._active_task_id = "active"
+    select = Mock()
+    monkeypatch.setattr(shell._inspect_page, "select_file", select)
+    error = Mock()
+    try:
+        shell._dispatch_handoff(MediaHandoff(path, HandoffTarget.INSPECT), error)
+        error.assert_called_once_with("Inspection is already active.")
+        select.assert_not_called()
+        assert shell._sidebar.current_page == PageId.HOME
+    finally:
+        shell._inspect_page._active_task_id = None
+
+
+def test_download_handoff_signal_uses_shell_dispatcher(shell_context, tmp_path, monkeypatch):
+    shell, _, availability, *_ = shell_context
+    availability.availability = Mock(is_available=True)
+    path = tmp_path / "media.mp4"
+    path.touch()
+    select = Mock()
+    monkeypatch.setattr(shell._convert_page, "select_file", select)
+    shell._download_page.handoff_requested.emit(MediaHandoff(path, HandoffTarget.CONVERT))
+    select.assert_called_once_with(path)
+    assert shell._sidebar.current_page == PageId.CONVERT
 
 
 def test_shutdown_waits_for_library_preview_workers(shell_context, monkeypatch):

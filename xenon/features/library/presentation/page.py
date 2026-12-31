@@ -35,9 +35,11 @@ from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
 
 
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+
+
 class LibraryPage(WorkspacePage):
-    inspect_requested = Signal(object)
-    convert_requested = Signal(object)
+    handoff_requested = Signal(object)
 
     def __init__(self, service, event_bus, task_manager, parent=None, *, preferences_store=None,
                  preview_generator=None, preview_tools=None):
@@ -316,9 +318,9 @@ class LibraryPage(WorkspacePage):
         self._more_button = QPushButton("More…")
         self._more_button.setAccessibleName("More file actions")
         self._more_button.clicked.connect(self._open_selection_menu)
-        self._inspect_button.clicked.connect(lambda: self._open_selected(self.inspect_requested))
+        self._inspect_button.clicked.connect(lambda: self._open_selected(HandoffTarget.INSPECT))
         self._convert_button.clicked.connect(
-            lambda: self._open_selected(self.convert_requested, for_conversion=True)
+            lambda: self._open_selected(HandoffTarget.CONVERT)
         )
         self._remove_button.clicked.connect(self.remove_selected)
         for button in (self._inspect_button, self._convert_button, self._remove_button, self._more_button):
@@ -688,7 +690,7 @@ class LibraryPage(WorkspacePage):
     def _open_double_clicked(self, index):
         if index.isValid() and (self._selection.isRowSelected(index.row(), index.parent())
                                 or self._selection.isSelected(index)):
-            self._open_selected(self.inspect_requested)
+            self._open_selected(HandoffTarget.INSPECT)
 
     def copy_selected_paths(self):
         paths = self.selected_paths()
@@ -766,10 +768,13 @@ class LibraryPage(WorkspacePage):
     def set_operation_error(self, message):
         self._set_feedback(message, FeedbackTone.ERROR if message else FeedbackTone.NEUTRAL)
 
-    def _open_selected(self, signal, *, for_conversion=False):
+    def set_handoff_error(self, message: str) -> None:
+        self.set_operation_error(message)
+
+    def _open_selected(self, target: HandoffTarget):
         if not self._ready():
             return
-        path = self._selected_available_path(for_conversion=for_conversion)
+        path = self._selected_available_path(for_conversion=target is HandoffTarget.CONVERT)
         if path is None:
             return
         try:
@@ -779,7 +784,7 @@ class LibraryPage(WorkspacePage):
             self.set_operation_error(f"Unable to open media: {error}")
             return
         self.set_operation_error("")
-        signal.emit(path)
+        self.handoff_requested.emit(MediaHandoff(path, target))
 
     def reload(self):
         if not self._ready():

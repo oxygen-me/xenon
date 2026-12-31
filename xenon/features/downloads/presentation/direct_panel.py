@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import QProcess, QSignalBlocker, QStandardPaths, Qt
+from PySide6.QtCore import QProcess, QSignalBlocker, QStandardPaths, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit,
     QMessageBox, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
@@ -25,6 +25,7 @@ from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.errors import ValidationError, XenonError
 from xenon.shared.events.bus import EventBus
 from xenon.shared.files.validation import validate_local_path
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, direct_media_targets
 from xenon.shared.events.types import (
     TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
@@ -33,6 +34,8 @@ from xenon.shared.tasks.models import Task, TaskStatus
 
 class DirectDownloadPanel(QWidget):
     """Independent form and task lifecycle; switching modes never cancels work."""
+
+    handoff_requested = Signal(object)
 
     def __init__(
         self, event_bus: EventBus, task_manager: TaskManager,
@@ -201,6 +204,13 @@ class DirectDownloadPanel(QWidget):
         self._reveal_button = QPushButton("Show in Explorer")
         self._control_height(self._reveal_button)
         self._reveal_button.clicked.connect(self._reveal_output)
+        self._inspect_button = QPushButton("Inspect")
+        self._convert_button = QPushButton("Convert")
+        self._control_height(self._inspect_button, self._convert_button)
+        self._inspect_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.INSPECT))
+        self._convert_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.CONVERT))
+        self._result_section.header.addWidget(self._inspect_button)
+        self._result_section.header.addWidget(self._convert_button)
         self._result_section.header.addWidget(self._reveal_button)
         self._result_path = workspace_label("", "body")
         self._result_path.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -312,6 +322,11 @@ class DirectDownloadPanel(QWidget):
                 )
                 self._start_button.setEnabled(True)
         self._refresh_recovery_selection()
+        targets = direct_media_targets(self._result.output_path) if enabled and self._result else ()
+        for button, target in ((self._inspect_button, HandoffTarget.INSPECT),
+                               (self._convert_button, HandoffTarget.CONVERT)):
+            button.setVisible(target in targets)
+            button.setEnabled(target in targets)
 
     def _selected_record(self) -> RetainedDirectDownload | None:
         data = self._retained_combo.currentData()
@@ -513,6 +528,16 @@ class DirectDownloadPanel(QWidget):
                 self._message(self._status, task.error or "Invalid download result.", FeedbackTone.ERROR)
             self.refresh_retained()
         self._refresh_controls()
+
+    def _request_handoff(self, target: HandoffTarget) -> None:
+        if self._disposed or self.is_downloading or self._result is None:
+            return
+        path = self._result.output_path
+        if target in direct_media_targets(path):
+            self.handoff_requested.emit(MediaHandoff(path, target))
+
+    def set_handoff_error(self, message: str) -> None:
+        self._message(self._status, message, FeedbackTone.ERROR)
 
     def _reveal_output(self) -> None:
         if self._disposed or self._result is None:

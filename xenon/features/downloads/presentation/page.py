@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.media.compatibility import CONTAINER_COMPATIBILITY
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
 from xenon.features.downloads.domain.models import DownloadMode, DownloadRequest, DownloadResult
 from xenon.features.downloads.validation.execution import (
     resolve_download_destination,
@@ -77,6 +78,8 @@ from xenon.features.downloads.execution.extraction_service import (
 class DownloadPage(WorkspacePage):
     """Configure remote media downloads."""
 
+    handoff_requested = Signal(object)
+    direct_handoff_requested = Signal(object)
     url_changed = Signal(str)
     media_changed = Signal(object)
 
@@ -177,6 +180,7 @@ class DownloadPage(WorkspacePage):
             self._direct_panel = DirectDownloadPanel(
                 self._event_bus, self._task_manager, self._direct_download_service,
             )
+            self._direct_panel.handoff_requested.connect(self.direct_handoff_requested.emit)
             self.body.addWidget(self._direct_panel)
             self._direct_panel.hide()
 
@@ -1332,7 +1336,12 @@ class DownloadPage(WorkspacePage):
         row = QHBoxLayout()
         self._open_output_button = QPushButton("Open file")
         self._reveal_output_button = QPushButton("Show in Explorer")
-        for button in (self._open_output_button, self._reveal_output_button):
+        self._inspect_output_button = QPushButton("Inspect")
+        self._convert_output_button = QPushButton("Convert")
+        self._inspect_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.INSPECT))
+        self._convert_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.CONVERT))
+        for button in (self._inspect_output_button, self._convert_output_button,
+                       self._open_output_button, self._reveal_output_button):
             button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
             row.addWidget(button)
         row.addStretch()
@@ -1366,6 +1375,8 @@ class DownloadPage(WorkspacePage):
 
         self._result_message.set_feedback("")
         self._result_message.hide()
+        self._inspect_output_button.setEnabled(available)
+        self._convert_output_button.setEnabled(available)
         self._open_output_button.setEnabled(available)
         self._reveal_output_button.setEnabled(available)
         self._result_section.setVisible(available)
@@ -1392,6 +1403,18 @@ class DownloadPage(WorkspacePage):
             self._set_result_message(str(error), FeedbackTone.ERROR)
             return None
         return path
+
+    def _request_handoff(self, target: HandoffTarget) -> None:
+        path = self._get_result_output()
+        if path is not None:
+            self.handoff_requested.emit(MediaHandoff(path, target))
+
+    def set_handoff_error(self, message: str) -> None:
+        self._set_result_message(message, FeedbackTone.ERROR)
+
+    def set_direct_handoff_error(self, message: str) -> None:
+        if self._direct_panel is not None:
+            self._direct_panel.set_handoff_error(message)
 
     def _open_output(self) -> None:
         path = self._get_result_output()

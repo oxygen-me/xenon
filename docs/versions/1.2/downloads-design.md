@@ -218,9 +218,10 @@ separate UX/maintenance decision. None are prerequisites for direct downloads.
 4. Integrate the direct service with application bootstrap, shared tasks
    and dependency-independent mode UI. Keep current media mode working
    (implemented; native Windows full pass and functional verification reported).
-5. Remove measured redundant media-download tool launches (implemented);
-   preserve transfer policy. Integrate completed outputs with the separate
-   [handoff contract](integration-design.md) in the cross-feature batch.
+5. Remove measured redundant media-download tool launches (implemented;
+   native Windows full pass reported); preserve transfer policy. Completed
+   media and compatible direct-file results now use the separate
+   [handoff contract](integration-design.md) (native UI acceptance pending).
 
 The [release acceptance checklist](release-checklist.md#download-checks)
 covers failure cases and native verification.

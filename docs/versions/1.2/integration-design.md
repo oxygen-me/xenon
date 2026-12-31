@@ -1,20 +1,20 @@
 # Xenon 1.2.0 — cross-feature actions design
 
-Status: proposed design. See the [scope](scope.md).
+Status: Inspect/Convert handoffs implemented; Edit registration and native UI acceptance pending. See the [scope](scope.md).
 
 ## Existing behavior and goal
 
-Library already exposes Inspect and Convert actions through
-`inspect_requested` and `convert_requested`; the shell registers pages,
-handles those signals, navigates and supplies the selected local path.
-Extend this pattern rather than replacing working Library functionality or
-making each feature import every other feature's GUI.
+Library previously exposed separate Inspect and Convert signals; the shell
+registered pages, handled those signals, navigated and supplied the selected local path.
+The shared typed request now replaces these two internal signals. The shell
+remains the only dispatcher, preserving Library behavior and avoiding direct
+feature-view dependencies.
 
 The goal is an explicit handoff that begins a compatible operation with a
 local file selected. No hidden jobs, automatic downloads or implicit
 destructive edits.
 
-## Proposed contract
+## Handoff contract
 
 - A source feature emits a small typed request: validated local path and
   target operation (Inspect, Convert or Edit; optional originating context
@@ -39,7 +39,7 @@ destructive edits.
   Direct downloads of ordinary non-media files retain their normal
   destination/open-folder affordances. Never auto-execute an output.
 
-## Expected action surfaces
+## Action surfaces
 
 | Source | Actions |
 | --- | --- |
@@ -48,6 +48,29 @@ destructive edits.
 | Inspect local supported file | Convert, Edit |
 | Successful Convert output | Inspect, Edit |
 | Successful Edit output | Inspect, Convert |
+
+Implemented in the Inspect/Convert batch:
+- Library retains its existing actions (including double-click Inspect).
+- Media download results expose Inspect and Convert. Direct-file results use
+  conservative shared extension hints: known audio/video may be inspected or
+  converted, known probeable images may be inspected, and unknown/non-media
+  or ambiguous extensions (including TypeScript/transport-stream .ts) have
+  no direct media handoff. The destination still probes actual content.
+- Successful inspection exposes Convert when a non-image input has real
+  audio or video streams. Completed conversion exposes Inspect output.
+- The dispatcher checks local absolute regular paths, excludes direct staging
+  and reparse points, and checks the cached media-tool availability before
+  changing pages. Busy destinations are left untouched. Inspection remains
+  an explicit read-only action; Convert loads and probes but never starts a
+  conversion automatically.
+- A different existing Convert input triggers the shared confirmation popup
+  even if it has not been modified. This intentionally protects configurations
+  without trying to infer which changes the user considers important.
+  The same input is reopened without resetting its configuration. The file
+  and destination state are checked again after confirmation.
+
+Edit-related actions will be added when Edit is registered. No placeholder
+buttons or automatic library imports are introduced.
 
 Continue to support Library's current single-file context, view consistency,
 and keyboard actions. Multi-selection conversion remains a future batch
@@ -63,11 +86,11 @@ do not automatically index all output files as part of this release.
 ## Implementation and acceptance
 
 1. Inventory existing Library signal and shell handlers, destination
-   loading and output result presentations.
+   loading and output result presentations. (Done.)
 2. Define the shared request/target contract and a single dispatcher.
-   Preserve current Inspect/Convert behavior first, including failures.
+   Preserve current Inspect/Convert behavior first, including failures. (Done.)
 3. Add output actions for completed downloads and conversions and local
-   Inspect handoffs without importing Edit before its implementation.
+   Inspect handoffs without importing Edit before its implementation. (Done; native UI acceptance pending.)
 4. Register Edit and expose its compatible inputs/results when available.
 5. Test valid and invalid actions, stale paths, unsupported categories,
    unsaved input replacement/decline, busy destination, completed output

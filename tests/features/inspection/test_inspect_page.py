@@ -746,3 +746,29 @@ def test_submission_failure_after_success_does_not_leave_stale_report(inspection
     assert not page._copy_button.isEnabled()
     assert not page._export_button.isEnabled()
     assert page._message_label.property("textRole") == "error"
+
+
+@pytest.mark.parametrize("name, can_convert", [("video.mkv", True), ("image.png", False)])
+def test_inspection_handoff_requires_compatible_result(inspection, tmp_path, name, can_convert):
+    from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+    from xenon.shared.media.models import VideoStream
+    page, manager, _ = inspection
+    path = tmp_path / name
+    path.touch()
+    page.select_file(path)
+    page.start_inspection()
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    assert not page._convert_button.isEnabled()
+    task = manager.get(page._active_task_id)
+    task.result = MediaInfo(
+        format=MediaFormat(filename=name),
+        streams=(VideoStream(index=0, codec_type="video"),),
+    )
+    manager.complete(task.id)
+    assert page._convert_button.isEnabled() == can_convert
+    page._convert_button.click()
+    if can_convert:
+        callback.assert_called_once_with(MediaHandoff(path, HandoffTarget.CONVERT))
+    else:
+        callback.assert_not_called()
