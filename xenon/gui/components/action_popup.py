@@ -4,8 +4,10 @@ The component owns presentation and dismissal rules only. Callers own
 decisions, background work, cancellation and error handling.
 """
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QProgressBar, QPushButton, QVBoxLayout
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import (
+    QDialog, QHBoxLayout, QProgressBar, QPushButton, QVBoxLayout, QWidget,
+)
 
 from xenon.gui.components.workspace_page import workspace_label
 from xenon.gui.theme.tokens import Spacing
@@ -24,6 +26,8 @@ class ActionPopup(QDialog):
         self._secondary_action = None
 
         self.heading = workspace_label("", "heading")
+        self.heading.installEventFilter(self)
+        self.heading.setCursor(Qt.CursorShape.SizeAllCursor)
         self.message = workspace_label("", "secondary")
         self.message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.progress_label = workspace_label("", "secondary")
@@ -36,22 +40,51 @@ class ActionPopup(QDialog):
         self.secondary.clicked.connect(self._secondary_clicked)
         self.primary.clicked.connect(self._primary_clicked)
 
-        actions = QHBoxLayout()
+        self.action_row = QWidget()
+        actions = QHBoxLayout(self.action_row)
+        actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(Spacing.SM)
         actions.addStretch()
         actions.addWidget(self.secondary)
         actions.addWidget(self.primary)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(*([Spacing.XL] * 4))
-        layout.setSpacing(Spacing.MD)
+        layout.setContentsMargins(Spacing.XL, Spacing.LG, Spacing.XL, Spacing.LG)
+        layout.setSpacing(Spacing.SM)
         layout.addWidget(self.heading)
         layout.addWidget(self.message)
         layout.addWidget(self.progress_label)
         layout.addWidget(self.progress_bar)
-        layout.addSpacing(Spacing.SM)
-        layout.addLayout(actions)
+        layout.addWidget(self.action_row)
         self.progress_label.hide()
         self.progress_bar.hide()
+
+    def _start_window_move(self) -> bool:
+        # Qt already has a native window here, even before the app shell
+        # and startup services exist. Keep the shared popup independent.
+        handle = self.windowHandle()
+        return handle is not None and handle.startSystemMove()
+
+    def eventFilter(self, watched, event):
+        if (watched is self.heading
+                and event.type() == QEvent.Type.MouseButtonPress
+                and event.button() == Qt.MouseButton.LeftButton
+                and self._start_window_move()):
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
+
+    def _fit_contents(self):
+        # Wrapped labels must be measured at the dialog's fixed width,
+        # not at the narrower unconstrained layout size hint.
+        self.ensurePolished()
+        layout = self.layout()
+        layout.invalidate()
+        layout.activate()
+        height = layout.totalHeightForWidth(self.width())
+        if height >= 0:
+            self.resize(self.width(), height)
+        else:
+            self.adjustSize()
 
     def present(self, title, message, *, primary, secondary=None,
                 on_primary=None, on_secondary=None, keep_progress=False):
@@ -64,6 +97,7 @@ class ActionPopup(QDialog):
         self._secondary_action = on_secondary or self.reject
         self.primary.setText(primary)
         self.primary.setEnabled(True)
+        self.action_row.show()
         self.primary.show()
         self.secondary.setText(secondary or "")
         self.secondary.setEnabled(True)
@@ -74,7 +108,7 @@ class ActionPopup(QDialog):
         self.primary.setDefault(secondary is None)
         self.secondary.setDefault(secondary is not None)
         (self.secondary if secondary is not None else self.primary).setFocus()
-        self.adjustSize()
+        self._fit_contents()
 
     def begin_progress(self, message, *, cancel=None, cancel_label="Cancel"):
         """Keep the dialog open during work; cancellation, if offered, is explicit."""
@@ -85,6 +119,7 @@ class ActionPopup(QDialog):
         self._secondary_action = cancel
         self.secondary.setVisible(cancel is not None)
         self.secondary.setEnabled(cancel is not None)
+        self.action_row.setVisible(cancel is not None)
         self.set_progress(message, None)
 
     def set_progress(self, message, percent=None):
@@ -96,11 +131,12 @@ class ActionPopup(QDialog):
         else:
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(max(0, min(100, int(percent))))
-        self.adjustSize()
+        self._fit_contents()
 
     def cancelling(self):
         self.secondary.setEnabled(False)
         self.progress_label.setText("Cancelling…")
+        self._fit_contents()
 
     def finish(self, result=QDialog.DialogCode.Accepted):
         """Close after the owning operation reaches a terminal state."""
