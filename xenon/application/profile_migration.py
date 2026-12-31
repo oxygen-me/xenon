@@ -5,6 +5,7 @@ legacy application's profile lock. This module never opens live services
 or changes the source. On success the legacy tree remains a recovery copy.
 """
 
+from collections.abc import Callable
 import hashlib
 import json
 import os
@@ -188,7 +189,13 @@ def _digest(path: Path) -> bytes:
         return hashlib.file_digest(stream, "sha256").digest()
 
 
-def _copy_verified(legacy: Path, stage: Path, inventory: dict[Path, os.stat_result]) -> None:
+def _copy_verified(legacy: Path, stage: Path, inventory: dict[Path, os.stat_result],
+                   progress: Callable[[int | None, str], None] | None = None) -> None:
+    # Measure verified bytes, not time elapsed. Count zero-byte files and
+    # directories too so a small/empty profile still advances.
+    total = sum(max(1, info.st_size) if stat.S_ISREG(info.st_mode) else 1
+                for info in inventory.values())
+    completed = 0
     for relative, before in inventory.items():
         source = legacy / relative
         destination = stage / relative
@@ -206,6 +213,9 @@ def _copy_verified(legacy: Path, stage: Path, inventory: dict[Path, os.stat_resu
                 os.fsync(writer.fileno())
             if _digest(source) != _digest(destination):
                 raise ProfileMigrationError(f"Profile copy verification failed: {source}")
+        completed += max(1, before.st_size) if stat.S_ISREG(before.st_mode) else 1
+        if progress is not None:
+            progress(95 * completed // total, "Copying and verifying profile data…")
 
 
 def _rebase_managed_settings(legacy: Path, stage: Path, canonical: Path) -> None:
@@ -239,7 +249,8 @@ def _rebase_managed_settings(legacy: Path, stage: Path, canonical: Path) -> None
         _write_json(settings, document, mode="wb")
 
 
-def migrate_profile(legacy: Path, canonical: Path) -> bool:
+def migrate_profile(legacy: Path, canonical: Path, *,
+                    progress: Callable[[int | None, str], None] | None = None) -> bool:
     """Publish a verified profile if needed; return whether one was migrated.
 
     The caller provides exclusive startup/legacy ownership. An interruption
@@ -251,6 +262,8 @@ def migrate_profile(legacy: Path, canonical: Path) -> bool:
 
     stage = None
     try:
+        if progress is not None:
+            progress(None, "Inspecting legacy profile…")
         entries = _owned_entries(legacy)
         if not entries:
             raise ProfileMigrationError("Legacy profile changed during migration.")
@@ -268,7 +281,11 @@ def migrate_profile(legacy: Path, canonical: Path) -> bool:
             raise ProfileMigrationError("Insufficient disk space for a safe profile migration.")
 
         stage = Path(mkdtemp(prefix=STAGING_PREFIX, dir=legacy.parent))
-        _copy_verified(legacy, stage, inventory)
+        if progress is not None:
+            progress(0, "Copying and verifying profile data…")
+        _copy_verified(legacy, stage, inventory, progress)
+        if progress is not None:
+            progress(97, "Checking profile consistency…")
         # Recheck the complete inventory before publishing, including SQLite
         # sidecars or recovery directories that could appear during copying.
         after = _inventory(legacy, _owned_entries(legacy))
@@ -277,6 +294,8 @@ def migrate_profile(legacy: Path, canonical: Path) -> bool:
             raise ProfileMigrationError("Legacy profile changed during migration.")
 
         _rebase_managed_settings(legacy, stage, canonical)
+        if progress is not None:
+            progress(99, "Publishing migrated profile…")
         _write_json(stage / COMPLETION_MARKER,
                     {"migration": MIGRATION_ID, "entries": list(entries)}, mode="xb")
         if _info(canonical, directory=True) is not None:
@@ -285,6 +304,8 @@ def migrate_profile(legacy: Path, canonical: Path) -> bool:
         # Windows rename will fail instead of replacing an existing target.
         stage.rename(canonical)
         stage = None
+        if progress is not None:
+            progress(100, "Migration complete.")
         return True
     except (OSError, ProfileMigrationError, RecursionError) as error:
         cleanup = ""

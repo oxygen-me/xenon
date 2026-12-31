@@ -136,3 +136,19 @@ def test_independent_profiles_are_not_opened(roots):
     assert (new / "settings.json").read_bytes() == b"independent"
     assert not (new / profile.PROFILE_LOCK_NAME).exists()
     assert not (old / profile.PROFILE_LOCK_NAME).exists()
+
+
+def test_declining_migration_releases_locks_without_creating_profile(roots):
+    old, new = roots
+    write_legacy(old)
+    def decline(legacy, canonical):
+        assert (legacy / profile.PROFILE_LOCK_NAME).exists()
+        assert (canonical.parent / profile.STARTUP_LOCK_NAME).exists()
+        assert not canonical.exists()
+        return False
+    with pytest.raises(profile.MigrationDeclined):
+        profile.acquire_profile(old, new, perform_migration=decline)
+    assert not new.exists()
+    assert (old / "settings.json").read_bytes() == b"legacy settings"
+    assert not (old / profile.PROFILE_LOCK_NAME).exists()
+    assert not (new.parent / profile.STARTUP_LOCK_NAME).exists()

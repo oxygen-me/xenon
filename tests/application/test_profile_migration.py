@@ -208,6 +208,33 @@ class TestProfileMigration(unittest.TestCase):
                 migrate_profile(self.old, self.new)
         self.assert_source_only()
 
+    def test_reports_verified_progress_and_only_completes_after_publication(self):
+        self.write(self.old, "settings.json", b"original")
+        self.write(self.old, "tools/ffmpeg/bin/ffmpeg.exe", b"binary")
+        events = []
+
+        def report(percent, message):
+            events.append((percent, message))
+            if percent == 100:
+                self.assertTrue((self.new / COMPLETION_MARKER).exists())
+
+        self.assertTrue(migrate_profile(self.old, self.new, progress=report))
+        values = [percent for percent, _ in events if percent is not None]
+        self.assertIsNone(events[0][0])
+        self.assertEqual(values[0], 0)
+        self.assertEqual(values[-1], 100)
+        self.assertEqual(values, sorted(values))
+        self.assertTrue(any(0 < percent < 97 for percent in values))
+
+    def test_failed_migration_never_reports_completion(self):
+        self.write(self.old, "settings.json", b"original")
+        events = []
+        with patch.object(migration.shutil, "copyfileobj", side_effect=OSError("copy failed")):
+            with self.assertRaises(ProfileMigrationError):
+                migrate_profile(self.old, self.new, progress=lambda *event: events.append(event))
+        self.assertNotIn(100, [percent for percent, _ in events])
+        self.assertFalse(self.new.exists())
+
     def test_source_changes_during_copy(self):
         self.write(self.old, "settings.json", b"original")
         original_copy = migration._copy_verified

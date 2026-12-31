@@ -88,6 +88,11 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             background-color: {colors.BACKGROUND};
         }}
 
+        QDialog#actionPopup {{
+            background-color: {colors.SURFACE};
+            border: 1px solid {colors.BORDER};
+        }}
+
         QWidget:disabled {{
             color: {colors.TEXT_DISABLED};
         }}

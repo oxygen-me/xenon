@@ -199,8 +199,13 @@ locks, and `application/startup/notifications.py` owns startup dialogs. A
 primary holds the legacy profile lock while its recovery copy remains; a
 subsequent new-client launch forwards to the canonical IPC address. A
 running legacy client blocks migration with an explicit close-and-retry
-message. The startup guard is released after canonical ownership has been
-established, before opening services.
+message. When migration is required, a themed modal popup appears before
+opening the main shell. The user chooses Migrate profile or Close Xenon.
+Closing leaves both profiles untouched and releases the locks. Accepting
+runs the filesystem transaction on a background worker; its popup reports
+verified copy progress and does not dismiss while the transaction is active.
+Both locks remain held until the worker stops. The startup guard is released
+after canonical ownership has been established, before opening services.
 
 ### State machine and locking
 
@@ -251,11 +256,18 @@ a second simultaneous update check. No automatic installer execution or
 consent bypass is introduced. Offer a newer installable release only after
 the authenticated check succeeds; defer the prompt while an association
 request or another modal dialog is active. Accepting starts the existing
-download/verification task and reveals its progress in Settings. Confirm
-installation using the same Settings confirmation and orderly shutdown
-path. A declined prompt leaves the manual update controls usable. Current
+download/verification task and displays its progress in the same themed popup, with cancellation available. A successful
+verified download transitions the popup to an Install update / Later
+decision. Settings still reflect the same task and staged installer. Both
+startup and manual installation use the same orderly shutdown path. A declined prompt leaves the manual update controls usable. Current
 versions, connectivity failures and development builds that cannot install
 in-app updates do not produce an intrusive startup dialog.
+
+The reusable action/progress popup lives in
+`xenon/gui/components/action_popup.py`; it owns presentation and dismissal
+rules, not worker state, update authorization or migration policy. Other
+feature confirmations can reuse it without creating new update/migration
+paths.
 
 ## 4. Implementation sequence
 

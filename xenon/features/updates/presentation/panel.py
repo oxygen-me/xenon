@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QProgressBar, QPushButton
+from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QPushButton
 
 from xenon.shared.events.types import TaskFinished, TaskProgressChanged, TaskStateChanged
 from xenon.metadata import RELEASE_URL, VERSION
@@ -12,6 +12,7 @@ from xenon.features.updates.application.service import (
 )
 from xenon.gui.components.workspace_page import WorkspaceSection, workspace_label
 from xenon.gui.components.feedback import FeedbackLabel
+from xenon.gui.components.action_popup import ask_action
 from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.gui.presentation.formatting import format_file_size
 
@@ -19,6 +20,8 @@ from xenon.gui.presentation.formatting import format_file_size
 class ApplicationUpdatePanel(WorkspaceSection):
     startup_update_available = Signal(object)
     startup_update_ready = Signal(object)
+    startup_download_progress = Signal(float)
+    startup_download_failed = Signal(str)
 
     def __init__(self, event_bus, task_manager, root, request_install, parent=None):
         super().__init__("Application updates", parent, framed=True)
@@ -139,9 +142,17 @@ class ApplicationUpdatePanel(WorkspaceSection):
 
     def start_startup_download(self, release):
         if not self.can_start_update(release):
-            return
+            return False
         self._start_download()
         self._startup_task_id = self._task_id
+        return self._task_id is not None
+
+    def cancel_startup_download(self):
+        if (self._disposed or self._task_id is None or self._action != "download"
+                or self._startup_task_id != self._task_id):
+            return False
+        self._tasks.request_cancellation(self._task_id)
+        return True
 
     def can_install_update(self, staged):
         return (
@@ -162,6 +173,8 @@ class ApplicationUpdatePanel(WorkspaceSection):
         if not self._disposed and self._task_id is not None and event.task_id == self._task_id:
             self._progress.setRange(0, 100)
             self._progress.setValue(int(event.progress))
+            if self._action == "download" and self._startup_task_id == event.task_id:
+                self.startup_download_progress.emit(event.progress)
 
     def _state_changed(self, event):
         if (not self._disposed and self._task_id is not None and event.task_id == self._task_id
@@ -210,6 +223,9 @@ class ApplicationUpdatePanel(WorkspaceSection):
                 self.startup_update_available.emit(task.result)
             elif action == "download" and isinstance(task.result, StagedUpdate):
                 self.startup_update_ready.emit(task.result)
+                return
+        if startup and action == "download":
+            self.startup_download_failed.emit(self._status.message)
 
     def _install_update(self):
         self.confirm_install(self._staged, self)
@@ -217,17 +233,22 @@ class ApplicationUpdatePanel(WorkspaceSection):
     def confirm_install(self, staged, parent):
         if not self.can_install_update(staged):
             return
-        if QMessageBox.question(
+        if not ask_action(
             parent, "Install Xenon update",
             "Close Xenon and its active tasks, then open the verified Windows installer? "
             "Windows may request administrator approval. Launch Xenon from the installer "
             "or Start menu after installation.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        ) != QMessageBox.StandardButton.Yes:
+            primary="Install update", secondary="Later",
+        ):
             return
+        self.request_verified_install(staged)
+
+    def request_verified_install(self, staged):
+        """Use the normal shutdown/installer path after explicit consent."""
         if self.can_install_update(staged):
             self._request_install(staged)
+            return True
+        return False
 
     def _open_releases(self):
         if not self._disposed:

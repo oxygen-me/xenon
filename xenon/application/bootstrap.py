@@ -6,7 +6,8 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from xenon.application.paths import legacy_user_data_directory, user_data_directory
-from xenon.application.startup.profile import acquire_profile
+from xenon.application.startup.profile import MigrationDeclined, acquire_profile
+from xenon.application.startup.migration_prompt import prompt_profile_migration
 from xenon.application.startup.notifications import (
     StartupNotifications, show_startup_error, show_startup_warning,
 )
@@ -66,20 +67,26 @@ class XenonApplication:
         self.qt_app = QApplication(argv[:1] or [EXECUTABLE_NAME])
         self._configure_metadata()
         self._startup_error = None
+        self._startup_cancelled = False
         self._forward_only = False
+        apply_styles(self.qt_app)
         try:
             self._launch_request = parse_launch_arguments(argv[1:])
         except ValidationError as error:
             self._startup_error = str(error)
             return
 
-        apply_styles(self.qt_app)
-
         self.data_directory = user_data_directory()
 
         # Discover and migrate the profile before opening any stateful services.
         try:
-            self._data_lock = acquire_profile(legacy_user_data_directory(), self.data_directory)
+            self._data_lock = acquire_profile(
+                legacy_user_data_directory(), self.data_directory,
+                perform_migration=prompt_profile_migration,
+            )
+        except MigrationDeclined:
+            self._startup_cancelled = True
+            return
         except ConfigurationError as error:
             self._startup_error = str(error)
             return
@@ -189,6 +196,8 @@ class XenonApplication:
         self._restart_requested = False
 
     def run(self) -> int:
+        if self._startup_cancelled:
+            return 0
         if self._startup_error is not None:
             show_startup_error(self._startup_error)
             return 1

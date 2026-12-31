@@ -61,6 +61,11 @@ Windows environment. Source tests alone cannot validate a Windows migration.
       configured external paths, library records and preferences, managed
       tools, torrent registry and resume state before and after migration.
       Existing media and download locations are unchanged.
+- [ ] Decline the migration prompt and confirm Xenon exits without creating
+      the canonical profile or leaving locks. Accept on the next launch
+      and verify the themed progress popup, successful publication and
+      normal shell startup; inject a copy failure and confirm completion
+      is never reported.
 - [ ] A separate standard Windows account with its own legacy data migrates
       on first normal launch, without administrative privileges or access to
       another user's profile. A genuinely new account gets a fresh root.
@@ -89,7 +94,9 @@ Windows environment. Source tests alone cannot validate a Windows migration.
 - [ ] Simulate a newer authenticated release on a packaged Windows build:
       decline and confirm the prompt, confirm/decline the installation
       after verification, and check cancellation and failure paths.
-      Settings reflect the same task state and manual updates remain usable.
+      The same popup reports real download and verification progress and
+      presents the install decision. Settings reflect the same task state
+      and manual updates remain usable.
 - [ ] A pending association import or another modal dialog defers the
       update prompt. Closing Xenon stops pending prompts and safely
       cancels background work; no installer launches without consent.

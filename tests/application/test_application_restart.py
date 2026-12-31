@@ -13,6 +13,7 @@ from xenon.shared.errors import OperationError
 def application(tmp_path, monkeypatch):
     app = bootstrap.XenonApplication.__new__(bootstrap.XenonApplication)
     app._startup_error = None
+    app._startup_cancelled = False
     app._forward_only = False
     app._pending_application_update = None
     app._restart_requested = False
@@ -137,3 +138,10 @@ def test_update_launch_releases_profile_after_shutdown(application, monkeypatch)
     assert application.run() == 0
     launch.assert_called_once_with(application.data_directory / "updates", staged)
     assert sequence == ["server closed", "locks released", "installer launched"]
+
+
+def test_declined_profile_migration_exits_without_shell(application):
+    application._startup_cancelled = True
+    assert application.run() == 0
+    bootstrap.Shell.assert_not_called()
+    bootstrap.StartupNotifications.assert_not_called()

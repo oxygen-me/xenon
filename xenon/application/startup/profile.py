@@ -1,5 +1,6 @@
 """Serialize discovery/migration and acquire primary profile ownership."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 import stat
@@ -65,7 +66,12 @@ def _acquire_legacy(legacy: Path) -> QLockFile | None:
     return lock
 
 
-def acquire_profile(legacy: Path, canonical: Path) -> ProfileOwnership:
+class MigrationDeclined(ConfigurationError):
+    """The user chose to exit rather than migrate their profile."""
+
+
+def acquire_profile(legacy: Path, canonical: Path, *,
+                    perform_migration: Callable[[Path, Path], bool] | None = None) -> ProfileOwnership:
     """Run before dependency recovery, persistence or torrent initialization.
 
     The sibling startup lock serializes new clients even before either
@@ -109,7 +115,11 @@ def acquire_profile(legacy: Path, canonical: Path) -> ProfileOwnership:
         if state is ProfileState.LEGACY:
             if owner.legacy_lock is None:
                 raise ConfigurationError("Unable to obtain legacy profile ownership.")
-            migrate_profile(legacy, canonical)
+            migration = perform_migration or migrate_profile
+            if not migration(legacy, canonical):
+                raise MigrationDeclined("Profile migration declined.")
+            if inspect_profile(legacy, canonical) is not ProfileState.CANONICAL:
+                raise ConfigurationError("Migration did not publish a complete Xenon profile.")
         elif state is ProfileState.FRESH:
             canonical.mkdir()
 
