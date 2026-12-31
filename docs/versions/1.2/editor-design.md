@@ -1,8 +1,8 @@
 # Xenon 1.2.0 — basic media editor design
 
 Status: standalone Qt Multimedia probe full pass reported by maintainer;
-trim domain and validation implemented. Transform/UI review and actual export
-execution pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
+trim domain, validation and transactional export implemented. Transform/UI review
+and composition pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
 
 ## Product boundary
 
@@ -121,8 +121,8 @@ No advanced format-specific codec controls in the editor.
 ## Model and validation
 
 The foundation uses a feature-owned `xenon/features/editing/` package following existing
-domain/validation/execution/presentation boundaries. Only domain and
-validation are implemented in the current trim batch. Composition occurs in application bootstrap. The editing
+domain/validation/execution/presentation boundaries. Domain, validation and
+trim execution are implemented. Composition in application bootstrap is pending. The editing
 domain owns a source identity, trim range, approved transform parameters,
 export mode and absolute destination; it does not own Qt playback state,
 ffmpeg processes or arbitrary command arguments. A successful result
@@ -145,7 +145,7 @@ preview/probe requests must not overwrite a newer source.
 
 - Source identity is an immutable local path/file identity, length and
   timestamps captured before probing. Check it after inspection and again
-  before planning export; the future worker must recheck before publishing.
+  before planning export; the worker rechecks before publishing.
   This detects ordinary replacement/change, not all possible same-metadata
   changes or malicious concurrent writes. Source bytes are not hashed.
 - The source timeline uses integer milliseconds, relative to the media
@@ -158,9 +158,10 @@ preview/probe requests must not overwrite a newer source.
   multiple real video streams instead of silently picking one. Attached
   artwork, subtitles, data and attachments are identified by stream index
   and cannot be omitted without explicit acknowledgement. The exporter
-  must use explicit stream maps. Still-image-only and empty inputs are
-  outside scope. Chapter and other metadata handling must be specified
-  before execution; these are not presumed to be preserved.
+  uses explicit stream maps. Still-image-only and empty inputs are
+  outside scope. All exports omit chapters rather than retaining stale
+  chapter timestamps. Global tags are copied where supported; preservation
+  of all metadata is not guaranteed. Surface chapter omission in the UI.
 - The request defaults to precise mode. Stream copy is labeled approximate;
   incompatible source codecs cannot silently trigger re-encoding.
 - The first export plan uses a finite, deliberately simple set of profiles,
@@ -168,11 +169,11 @@ preview/probe requests must not overwrite a newer source.
   be present; no silent fallback to a different encoder. Multiple audio
   tracks require a profile that deliberately retains them.
 - Destination validation checks absolute ordinary paths, rejects direct
-  download staging and linked ancestors, rejects the input by identity
+  download/editor staging and linked ancestors, rejects the input by identity
   (including hard links), and requires explicit replacement intent for
   other existing files. This validation does not create or modify files.
-  The eventual output transaction must revalidate and commit only verified
-  output without following a changed destination.
+  The output transaction revalidates and commits only verified output,
+  refusing changed destinations.
 
 | Format | Precise video | Precise audio | Multiple audio |
 | --- | --- | --- | --- |
@@ -191,13 +192,46 @@ and MKA for multiple audio tracks, and offer copy only when the chosen
 profile is compatible. These profile choices are implementation defaults,
 not a claim of output quality or native encoder availability.
 
-Command construction, timing tolerances, output verification/transactions
-and export tasks are separate work. The initial model does not contain
-pixel transforms or audio removal; those require explicit review before
-their backend is implemented. The local synthetic fixture set resolved
-both precise and stream-copy plans using real FFprobe metadata and local
-FFmpeg encoder/muxer listings (with Windows path syntax substituted on
-Linux). No actual media edit was executed in this batch.
+### Implemented export execution
+
+- Re-inspect the exact source with the selected FFprobe executable and
+  compare the resulting timeline/stream plan to the inspected source before
+  execution. Resolve capabilities using the same FFmpeg installation.
+- Seek relative to the container start with accurate seeking for precise
+  mode; encode to the agreed profile and retain variable frame timing
+  rather than forcing constant frame rate. Copy mode seeks to available
+  packet/keyframe boundaries and reports the measured exported duration.
+  H.264 uses CRF 20/medium and VP9 CRF 30 without a fixed bitrate; audio
+  uses the selected encoder's defaults. Precise exports use FFmpeg's
+  default autorotation; copy retains metadata as supported by its muxer.
+- FFmpeg runs through the existing managed process runner with explicit
+  stream maps, no interactive input, no overwrite, local-file protocol
+  restriction and failure on empty output/streams. Progress is estimated
+  from the selected range and capped at 95% until verification and commit.
+- Stage in a unique sibling `.xenon-edit-*` directory excluded from library
+  discovery and shared media handoffs. Validate the source, parent, staged
+  file and destination before commit. Replace an existing output only
+  when replacement was requested and its worker-start identity remains
+  unchanged. Publish new outputs using no-replace semantics. Cancellation
+  or failure cleans owned staging without recursively deleting unknown
+  files. These filesystem identity checks detect ordinary changes; they
+  cannot eliminate every malicious concurrent filesystem race.
+- FFprobe checks container family, ordered retained track types/codecs and
+  positive duration. Precise duration tolerance is 250 ms or two nominal
+  frame intervals, capped at 1 s; copy may be longer than the selected
+  range but not substantially longer than the source. These are aggregate
+  sanity checks, not exhaustive decoding or a guarantee of exact frame or
+  sample boundaries for arbitrary media. A source whose actual playable
+  coverage does not match the requested range may fail verification.
+- Synthetic integration tests exercise explicit multi-audio mapping,
+  actual decoded frame identity across CFR/VFR and nonzero presentation
+  timestamps, a calibration-tone onset within 100 ms, and copy pre-roll.
+  They use native managed processes on Windows when FFmpeg is on PATH;
+  elsewhere the test substitutes subprocess and Windows path syntax only.
+  Integrated Windows and packaged acceptance remain required.
+
+Pixel transforms and audio removal remain pending explicit review.
+The task service is implemented; no editor page has been registered yet.
 
 ### Stream copy versus precise export
 
