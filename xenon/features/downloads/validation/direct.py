@@ -8,6 +8,7 @@ from xenon.features.downloads.domain.direct import DirectDownloadRequest
 from xenon.features.downloads.validation.request import validate_download_url
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
+from xenon.shared.files.staging import is_direct_staging_path
 
 
 def validate_direct_url(url: str) -> None:
@@ -83,6 +84,8 @@ def validate_direct_request(request: DirectDownloadRequest) -> None:
     if not isinstance(path, Path) or not path.is_absolute() or ".." in path.parts:
         raise ValidationError("The download destination must be an absolute local path.")
 
+    if is_direct_staging_path(path):
+        raise ValidationError("Cannot save into a direct-download staging directory.")
     validate_direct_filename(path.name)
     if os.name == "nt":
         validate_local_path(path)

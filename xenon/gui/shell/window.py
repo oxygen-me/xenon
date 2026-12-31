@@ -56,6 +56,7 @@ from xenon.application.dependencies.ytdlp_availability import (
 )
 
 from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.execution.direct_service import DirectDownloadService
 from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
 from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
@@ -78,6 +79,7 @@ class Shell(QMainWindow):
             download_service: DownloadService,
             torrent_service: TorrentService | None = None,
             *, allow_magnets: bool = False,
+            direct_download_service: DirectDownloadService | None = None,
             library_service: LibraryService | None = None,
             library_preferences_store: LibraryPreferencesStore | None = None,
             library_preview_generator=None,
@@ -111,6 +113,7 @@ class Shell(QMainWindow):
 
         self._extraction_service = extraction_service
         self._download_service = download_service
+        self._direct_download_service = direct_download_service
         self._closing = False
         self.shutdown_complete = False
         self._external_launches = deque()
@@ -269,6 +272,7 @@ class Shell(QMainWindow):
             task_manager=self._task_manager,
             extraction_service=self._extraction_service,
             download_service=self._download_service,
+            direct_download_service=self._direct_download_service,
             ffmpeg_availability_service=self._ffmpeg_availability_service,
             ytdlp_availability_service=self._ytdlp_availability_service,
         )

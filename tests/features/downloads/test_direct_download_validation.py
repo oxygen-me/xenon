@@ -85,6 +85,14 @@ class TestDirectDownloadValidation(unittest.TestCase):
         with self.assertRaises(ValidationError):
             validate_direct_request(request)
 
+    def test_internal_staging_is_not_a_final_destination(self):
+        request = DirectDownloadRequest(
+            "https://example.com/file",
+            Path.cwd() / ".xenon-direct-abcdefgh" / "file",
+        )
+        with self.assertRaisesRegex(ValidationError, "staging directory"):
+            validate_direct_request(request)
+
     def test_request_requires_http_consent(self):
         request = DirectDownloadRequest("http://example.com/file", Path("file"))
         with self.assertRaisesRegex(ValidationError, "explicit consent"):

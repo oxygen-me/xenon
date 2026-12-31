@@ -24,7 +24,7 @@ def application(tmp_path, monkeypatch):
         "event_bus", "task_manager", "media_probe_service",
         "_ffmpeg_availability_service", "_ffmpeg_capability_service",
         "_ytdlp_availability_service", "_conversion_service",
-        "_remote_extraction_service", "_download_service", "_torrent_service",
+        "_remote_extraction_service", "_download_service", "_direct_download_service", "_torrent_service",
         "_library_service", "settings_service", "appearance_service",
         "_data_lock", "qt_app",
     ):

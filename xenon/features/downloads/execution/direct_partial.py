@@ -6,13 +6,13 @@ from hashlib import sha256
 import logging
 import os
 from pathlib import Path
-import re
 import stat
 import tempfile
 
 from xenon.features.downloads.validation.direct import validate_direct_filename
 from xenon.shared.errors import FileOperationError, OperationCancelledError, ValidationError
 from xenon.shared.files.validation import validate_local_path
+from xenon.shared.files.staging import DIRECT_STAGING_PREFIX, is_direct_staging_name, is_direct_staging_path
 
 
 logger = logging.getLogger(__name__)
@@ -61,6 +61,8 @@ def validate_staging_destination(destination: Path, *, overwrite: bool = False) 
         raise ValidationError("The download destination must be an absolute path.")
     if type(overwrite) is not bool:
         raise ValidationError("Overwrite permission must be boolean.")
+    if is_direct_staging_path(destination):
+        raise ValidationError("Cannot save into a direct-download staging directory.")
     validate_direct_filename(destination.name)
     if os.name == "nt":
         validate_local_path(destination)
@@ -79,7 +81,7 @@ class PartialCheckpoint:
     def __post_init__(self) -> None:
         if (
             not isinstance(self.directory_name, str)
-            or re.fullmatch(r"\.xenon-direct-[a-z0-9_]{8}", self.directory_name) is None
+            or not is_direct_staging_name(self.directory_name)
         ):
             raise ValidationError("Invalid retained download directory.")
         for values, length in (
@@ -129,7 +131,7 @@ class DirectPartialFile:
                 raise FileOperationError("The download destination already exists.")
 
             self._directory = Path(tempfile.mkdtemp(
-                prefix=".xenon-direct-", dir=destination.parent,
+                prefix=DIRECT_STAGING_PREFIX, dir=destination.parent,
             ))
             self._directory_identity = _identity(_directory_info(self._directory))
             self._path = self._directory / "payload.part"

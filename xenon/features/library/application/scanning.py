@@ -5,11 +5,14 @@ from pathlib import Path
 
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
+from xenon.shared.files.staging import is_direct_staging_path
 from xenon.features.library.domain.categories import MEDIA_EXTENSIONS
 
 
 def inspect_path(path: Path):
     """Reject reparse points in the path and its ancestors."""
+    if is_direct_staging_path(path):
+        raise ValidationError('Incomplete direct downloads cannot be indexed.')
     validate_local_path(path)
     if not path.is_absolute() or '..' in path.parts:
         raise ValidationError('Expected an absolute local path.')
@@ -30,6 +33,8 @@ def discover_files(paths, *, check_cancelled, on_error, include_non_media=False)
     while stack:
         check_cancelled()
         path, explicit = stack.pop()
+        if not explicit and is_direct_staging_path(path):
+            continue
         try:
             result = inspect_path(path)
             key = str(path).lower()

@@ -28,6 +28,10 @@ from xenon.features.torrents.persistence.store import TorrentStore
 from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
 from xenon.features.torrents.application.service import TorrentService
 from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.adapters.http.transport import DirectHttpTransport
+from xenon.features.downloads.execution.direct_engine import DirectDownloadEngine
+from xenon.features.downloads.execution.direct_resume import DirectResumeStore
+from xenon.features.downloads.execution.direct_service import DirectDownloadService
 from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
 from xenon.features.downloads.execution.engine import DownloadEngine
 from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
@@ -186,6 +190,14 @@ class XenonApplication:
             self.task_manager,
         )
 
+        self._direct_download_service = DirectDownloadService(
+            DirectDownloadEngine(
+                DirectHttpTransport(),
+                DirectResumeStore(self.data_directory / "direct-downloads"),
+            ),
+            self.task_manager,
+        )
+
         engine = TorrentEngine(experimental_magnets=True, peer_discovery=True)
         persistence = TorrentPersistenceService(
             engine, TorrentStore(self.data_directory / "torrents.json")
@@ -222,6 +234,7 @@ class XenonApplication:
             conversion_service=self._conversion_service,
             extraction_service=self._remote_extraction_service,
             download_service=self._download_service,
+            direct_download_service=self._direct_download_service,
             torrent_service=self._torrent_service,
             allow_magnets=True,
             library_service=self._library_service,

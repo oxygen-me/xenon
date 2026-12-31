@@ -8,6 +8,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QComboBox,
+    QButtonGroup,
     QCheckBox,
     QFileDialog,
     QLabel,
@@ -56,6 +57,8 @@ from xenon.shared.events.types import (
     TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
 from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.execution.direct_service import DirectDownloadService
+from xenon.features.downloads.presentation.direct_panel import DirectDownloadPanel
 from xenon.features.downloads.presentation.extraction_controller import (
     RemoteExtractionController,
 )
@@ -85,16 +88,20 @@ class DownloadPage(WorkspacePage):
         download_service: DownloadService,
         parent: QWidget | None = None,
         *,
+        direct_download_service: DirectDownloadService | None = None,
         ffmpeg_availability_service: FFmpegAvailabilityService | None = None,
         ytdlp_availability_service: YtDlpAvailabilityService | None = None,
     ) -> None:
-        super().__init__("Download media", parent)
+        super().__init__("Downloads" if direct_download_service is not None else "Download media", parent)
 
         self._disposed = False
         self._ffmpeg_availability_service = ffmpeg_availability_service
         self._ytdlp_availability_service = ytdlp_availability_service
         self._task_manager = task_manager
         self._download_service = download_service
+        self._event_bus = event_bus
+        self._direct_download_service = direct_download_service
+        self._direct_panel: DirectDownloadPanel | None = None
         self._active_download: Task | None = None
         self._submitting_download = False
         self._download_result: DownloadResult | None = None
@@ -145,7 +152,35 @@ class DownloadPage(WorkspacePage):
         )
 
     def _build_ui(self) -> None:
-        self.body.addWidget(self._build_source_section())
+        media_body = self.body
+        if self._direct_download_service is not None:
+            modes = QHBoxLayout()
+            modes.setSpacing(Spacing.SM)
+            self._media_mode_button = QPushButton("Media download")
+            self._direct_mode_button = QPushButton("Direct file")
+            self._mode_buttons = QButtonGroup(self)
+            for index, button in enumerate((self._media_mode_button, self._direct_mode_button)):
+                button.setCheckable(True)
+                button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+                self._mode_buttons.addButton(button, index)
+                modes.addWidget(button)
+            self._media_mode_button.setChecked(True)
+            self._mode_buttons.idClicked.connect(self._switch_download_mode)
+            modes.addStretch()
+            self.body.addLayout(modes)
+
+            self._media_workspace = QWidget()
+            media_body = QVBoxLayout(self._media_workspace)
+            media_body.setContentsMargins(0, 0, 0, 0)
+            media_body.setSpacing(Spacing.XL)
+            self.body.addWidget(self._media_workspace)
+            self._direct_panel = DirectDownloadPanel(
+                self._event_bus, self._task_manager, self._direct_download_service,
+            )
+            self.body.addWidget(self._direct_panel)
+            self._direct_panel.hide()
+
+        media_body.addWidget(self._build_source_section())
         self._media_section = self._build_media_section()
         self._formats_section = self._build_formats_section()
         self._selection_section = self._build_selection_section()
@@ -157,10 +192,19 @@ class DownloadPage(WorkspacePage):
             self._media_section, self._formats_section, self._selection_section,
             self._destination_section, self._execution_section, self._result_section,
         ):
-            self.body.addWidget(section)
+            media_body.addWidget(section)
             section.hide()
         self._refresh_result_presentation()
         self.body.addStretch()
+
+    def _switch_download_mode(self, mode: int) -> None:
+        if self._disposed or self._direct_panel is None:
+            return
+        direct = mode == 1
+        self._media_workspace.setVisible(not direct)
+        self._direct_panel.setVisible(direct)
+        if direct:
+            self._direct_panel.refresh_retained()
 
     @staticmethod
     def _create_section(title: str) -> tuple[WorkspaceSection, QVBoxLayout]:
@@ -449,6 +493,8 @@ class DownloadPage(WorkspacePage):
             return
 
         self._disposed = True
+        if self._direct_panel is not None:
+            self._direct_panel.dispose()
         self.cancel_download()
         self._active_download = None
         self._download_result = None

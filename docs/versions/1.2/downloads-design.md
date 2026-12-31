@@ -1,6 +1,6 @@
 # Xenon 1.2.0 — downloads design
 
-Status: implementation in progress; direct-download worker and recovery store implemented. See the
+Status: implementation in progress; direct file mode integrated with the shared Downloads workspace. See the
 [scope](scope.md). This document does not prescribe an exact widget layout.
 
 ## Existing architecture
@@ -20,8 +20,8 @@ Use an explicit mode selector between **Media download** and **Direct file**
 at the top of the existing Downloads workspace. Media remains the default.
 Preserve the current media URL/format/destination workflow when media mode
 is selected. Each mode retains its own inputs and results while switching;
-switching modes must not start or cancel work. Review the exact Qt layout
-during the UI integration batch.
+switching modes must not start or cancel work. Both modes use the existing
+single scrollable workspace; the direct mode does not depend on media tools.
 
 For a direct file:
 
@@ -37,8 +37,10 @@ For a direct file:
    rate, ETA if calculable, and Cancel.
 4. On completion, show the committed output and compatible
    [cross-feature actions](integration-design.md). Interrupted transfers
-   expose resume/retry/discard as appropriate, with a clear explanation
-   when continuation is unavailable.
+   appear in a retained-download selector with explicit selection for resume,
+   discard and recovery-record removal when safe ownership cannot be proven.
+   The user must supply the original URL again. Direct results initially
+   offer Show in Explorer rather than launching arbitrary downloaded files.
 
 Do not infer mode solely from URL suffix or hostname: a URL may have
 queries, redirects, or no filename. Do not automatically download a media
@@ -122,8 +124,10 @@ A closed, flushed partial can be registered in the application's recovery
 directory and restored against the original filesystem identities. The
 worker records a SHA-256 digest of the bytes it wrote and re-reads the
 retained partial to verify that digest before appending. This is local
-change detection, not a publisher-provided integrity guarantee. Exclude
-managed incomplete files from library folder indexing during integration.
+change detection, not a publisher-provided integrity guarantee. Library
+imports skip the reserved `.xenon-direct-*` staging directories,
+including when non-media imports are enabled. Explicit imports of incomplete
+staged files are rejected.
 
 Resume is conditional, not a guarantee:
 
@@ -188,7 +192,8 @@ separate UX/maintenance decision. None are prerequisites for direct downloads.
    (implemented). Tested with deterministic responses and an actual interrupted
    loopback HTTP stream followed by a new engine and range request.
 4. Integrate the direct service with application bootstrap, shared tasks
-   and dependency-independent mode UI. Keep current media mode working.
+   and dependency-independent mode UI. Keep current media mode working
+   (implemented; native Windows UI verification pending).
 5. Review measured media-download improvements and implement those agreed
    within scope. Integrate completed outputs with the handoff contract.
 
