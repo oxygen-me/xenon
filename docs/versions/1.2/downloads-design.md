@@ -1,6 +1,6 @@
 # Xenon 1.2.0 — downloads design
 
-Status: implementation in progress; direct-download transport and staging foundations. See the
+Status: implementation in progress; direct-download worker and recovery store implemented. See the
 [scope](scope.md). This document does not prescribe an exact widget layout.
 
 ## Existing architecture
@@ -89,7 +89,10 @@ a downloaded file automatically.
   reads, and close streams and handles on every terminal path. Do not spin
   on errors or retry indefinitely. The adapter requests identity encoding,
   accepts unambiguous length/chunked/close-delimited framing, and rejects
-  inconsistent known response lengths.
+  inconsistent known response lengths. Read available bytes in bounded
+  chunks rather than waiting for a full buffer; cancellation is checked
+  before and after each read. A blocked network operation may still need
+  to return or time out before cancellation finishes.
 - Treat response names and headers as untrusted. Handle missing or malformed
   `Content-Length` and `Content-Disposition`, percent-encoded names,
   separators, Windows reserved names, alternate data streams and filename
@@ -115,8 +118,11 @@ publication, close and flush the staged file, and use atomic no-replace
 publication for previously absent destinations. Approved overwrite uses an
 atomic replacement after rechecking the existing file; this is not a
 filesystem-wide lock against another process racing the replacement.
-The initial staging class supports in-process ownership only; persistent
-resume registration and recovery are part of the worker batch. Exclude
+A closed, flushed partial can be registered in the application's recovery
+directory and restored against the original filesystem identities. The
+worker records a SHA-256 digest of the bytes it wrote and re-reads the
+retained partial to verify that digest before appending. This is local
+change detection, not a publisher-provided integrity guarantee. Exclude
 managed incomplete files from library folder indexing during integration.
 
 Resume is conditional, not a guarantee:
@@ -132,9 +138,18 @@ Resume is conditional, not a guarantee:
   returns an inconsistent range or provides insufficient identity
   must not have its response appended to the partial. Offer a clean
   restart or a clear failure. Do not assume `416` proves completion.
-- Persist only minimal resume metadata; no credential secrets or full
-  signed URL history. A matching URL may be requested again after restart.
-  If safe recovery cannot be established, allow explicit discard/restart.
+- Persist only minimal resume metadata: destination, staging identities,
+  byte count, local digest, strong ETag, known total length and hashes of the
+  original/final URLs (not the URLs themselves). A matching URL must be
+  supplied again after restart; changed signed URLs require a clean
+  restart. A fresh download to a registered destination must explicitly
+  resume or discard the existing partial first.
+- Recovery is available only for a successfully recorded interruption
+  (network failure or cooperative cancellation). A hard termination while
+  writing may leave an unregistered or stale staging file; never guess its
+  ownership or append to it. Invalid recovery records may be explicitly
+  forgotten without deleting the referenced data. Do not masquerade
+  forgotten or unregistered data as a completed file.
 - Retain partial data on interruption only if a safe continuation can be
   established. Explicit discard and non-resumable partials are cleaned up.
   Retained partials are identified as incomplete, have a retry/discard
@@ -169,7 +184,9 @@ separate UX/maintenance decision. None are prerequisites for direct downloads.
    range validation, atomic publication and owned partial-file primitives;
    deterministic responses and loopback HTTP tests (implemented).
 3. **Worker:** orchestrate streaming, progress, cancellation, final publication
-   and safe conditional resume/restart, including retained-state registration.
+   and safe conditional resume/restart, including retained-state registration
+   (implemented). Tested with deterministic responses and an actual interrupted
+   loopback HTTP stream followed by a new engine and range request.
 4. Integrate the direct service with application bootstrap, shared tasks
    and dependency-independent mode UI. Keep current media mode working.
 5. Review measured media-download improvements and implement those agreed

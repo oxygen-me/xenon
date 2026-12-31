@@ -4,7 +4,9 @@ from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import os
+from pathlib import Path
 import ssl
+import tempfile
 from threading import Thread
 import unittest
 from unittest.mock import Mock, patch
@@ -21,6 +23,7 @@ from xenon.shared.errors import OperationCancelledError, ValidationError
 
 _PAYLOAD = b"hello direct file"
 _ETAG = '"revision-1"'
+_LARGE_PAYLOAD = b'A' * (256 * 1024) + b'B' * 8192
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -56,6 +59,17 @@ class _Handler(BaseHTTPRequestHandler):
             self.reply(302, headers=[("Location", "/loop")])
         elif path == "/bad-redirect":
             self.reply(302, headers=[("Location", "file:///C:/file")])
+        elif path == "/interrupted-file":
+            if self.headers.get("Range"):
+                offset = int(self.headers["Range"].removeprefix("bytes=").removesuffix("-"))
+                self.reply(206, _LARGE_PAYLOAD[offset:], headers=[
+                    ("ETag", _ETAG),
+                    ("Content-Range", f"bytes {offset}-{len(_LARGE_PAYLOAD) - 1}/{len(_LARGE_PAYLOAD)}"),
+                ])
+            else:
+                self.reply(200, _LARGE_PAYLOAD[:256 * 1024], headers=[
+                    ("ETag", _ETAG), ("Content-Length", str(len(_LARGE_PAYLOAD))),
+                ], length=False)
         elif path == "/unknown":
             self.reply(200, _PAYLOAD, length=False)
         elif path == "/chunked":
@@ -237,6 +251,33 @@ class TestDirectHttpTransport(unittest.TestCase):
             for size in (-1, 0, 1024 * 1024 + 1):
                 with self.subTest(size=size), self.assertRaises(ValueError):
                     response.read(size)
+
+    def test_worker_recovers_real_interrupted_http_response(self):
+        from dataclasses import replace
+        from xenon.features.downloads.domain.direct import DirectDownloadRequest
+        from xenon.features.downloads.execution.direct_engine import DirectDownloadEngine
+        from xenon.features.downloads.execution.direct_resume import DirectResumeStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            destination = root / "file"
+            registry = root / "recovery"
+            request = DirectDownloadRequest(
+                self.base + "/interrupted-file?token=example", destination,
+                allow_insecure_http=True,
+            )
+            engine = DirectDownloadEngine(self.transport, DirectResumeStore(registry))
+            with self.assertRaises(DirectTransportError):
+                engine.download(request)
+            self.assertFalse(destination.exists())
+            self.assertEqual(engine.retained(destination).condition.offset, 256 * 1024)
+
+            # Instantiate a new store and engine; nothing is shared in memory.
+            engine = DirectDownloadEngine(self.transport, DirectResumeStore(registry))
+            result = engine.download(replace(request, resume=True))
+            self.assertEqual(result.output_size, len(_LARGE_PAYLOAD))
+            self.assertEqual(destination.read_bytes(), _LARGE_PAYLOAD)
+            self.assertIsNone(engine.retained(destination))
 
     def test_http_error_does_not_expose_query(self):
         with self.assertRaises(DirectTransportError) as error:

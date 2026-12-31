@@ -1,5 +1,6 @@
 """Structural validation for direct downloads, without network or file I/O."""
 
+import os
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -83,4 +84,5 @@ def validate_direct_request(request: DirectDownloadRequest) -> None:
         raise ValidationError("The download destination must be an absolute local path.")
 
     validate_direct_filename(path.name)
-    validate_local_path(path)
+    if os.name == "nt":
+        validate_local_path(path)

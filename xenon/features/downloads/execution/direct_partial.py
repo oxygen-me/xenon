@@ -1,14 +1,17 @@
 """Owned, destination-volume staging for a direct file download."""
 
 from contextlib import contextmanager
+from dataclasses import dataclass
+from hashlib import sha256
 import logging
 import os
 from pathlib import Path
+import re
 import stat
 import tempfile
 
 from xenon.features.downloads.validation.direct import validate_direct_filename
-from xenon.shared.errors import FileOperationError, ValidationError
+from xenon.shared.errors import FileOperationError, OperationCancelledError, ValidationError
 from xenon.shared.files.validation import validate_local_path
 
 
@@ -47,25 +50,69 @@ def _destination_signature(path: Path) -> tuple[int, ...] | None:
     return _signature(info)
 
 
+def validate_staging_destination(destination: Path, *, overwrite: bool = False) -> None:
+    """Validate the local destination before creating or restoring staging."""
+
+    if (
+        not isinstance(destination, Path)
+        or not destination.is_absolute()
+        or ".." in destination.parts
+    ):
+        raise ValidationError("The download destination must be an absolute path.")
+    if type(overwrite) is not bool:
+        raise ValidationError("Overwrite permission must be boolean.")
+    validate_direct_filename(destination.name)
+    if os.name == "nt":
+        validate_local_path(destination)
+
+
+@dataclass(frozen=True)
+class PartialCheckpoint:
+    """Identity of a closed, flushed partial in its original staging folder."""
+
+    directory_name: str
+    parent_identity: tuple[int, int]
+    directory_identity: tuple[int, int]
+    file_signature: tuple[int, ...]
+    original_destination: tuple[int, ...] | None
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.directory_name, str)
+            or re.fullmatch(r"\.xenon-direct-[a-z0-9_]{8}", self.directory_name) is None
+        ):
+            raise ValidationError("Invalid retained download directory.")
+        for values, length in (
+            (self.parent_identity, 2), (self.directory_identity, 2),
+            (self.file_signature, 5),
+        ):
+            if not isinstance(values, tuple) or len(values) != length or any(
+                type(value) is not int for value in values
+            ):
+                raise ValidationError("Invalid retained download identity.")
+        if self.original_destination is not None and (
+            not isinstance(self.original_destination, tuple)
+            or len(self.original_destination) != 5
+            or any(type(value) is not int for value in self.original_destination)
+        ):
+            raise ValidationError("Invalid retained destination identity.")
+        if self.file_signature[2] < 0:
+            raise ValidationError("Invalid retained download length.")
+
+    @property
+    def size(self) -> int:
+        return self.file_signature[2]
+
+
 class DirectPartialFile:
     """A private staged file owned by one transfer, including in-process retry.
 
-    Callers must explicitly publish or discard it. They may retain the object
-    after interruption; no untrusted path can be adopted as this partial.
+    Callers must explicitly publish or discard it. A checkpoint may be
+    restored only if the observed staging identities still match.
     """
 
     def __init__(self, destination: Path, *, overwrite: bool = False) -> None:
-        if (
-            not isinstance(destination, Path)
-            or not destination.is_absolute()
-            or ".." in destination.parts
-        ):
-            raise ValidationError("The download destination must be an absolute path.")
-        if type(overwrite) is not bool:
-            raise ValidationError("Overwrite permission must be boolean.")
-        validate_direct_filename(destination.name)
-        if os.name == "nt":
-            validate_local_path(destination)
+        validate_staging_destination(destination, overwrite=overwrite)
 
         self._destination = destination
         self._writing = False
@@ -102,6 +149,68 @@ class DirectPartialFile:
                 raise
         except OSError as error:
             raise FileOperationError("Unable to create direct-download staging.") from error
+
+    @classmethod
+    def restore(cls, destination: Path, checkpoint: PartialCheckpoint):
+        """Reopen only the exact previously recorded, unmodified partial."""
+
+        validate_staging_destination(destination)
+        partial = cls.__new__(cls)
+        partial._destination = destination
+        partial._writing = False
+        partial._closed = False
+        partial._directory = destination.parent / checkpoint.directory_name
+        partial._path = partial._directory / "payload.part"
+        partial._parent_identity = checkpoint.parent_identity
+        partial._directory_identity = checkpoint.directory_identity
+        partial._file_signature = checkpoint.file_signature
+        partial._file_identity = checkpoint.file_signature[:2]
+        partial._original = checkpoint.original_destination
+        partial._checked_file()
+        return partial
+
+    def checkpoint(self) -> PartialCheckpoint:
+        self._checked_file()
+        return PartialCheckpoint(
+            self._directory.name, self._parent_identity, self._directory_identity,
+            self._file_signature, self._original,
+        )
+
+    def validate_destination(self, *, overwrite: bool) -> None:
+        """Require the original destination and renewed overwrite permission."""
+
+        self._checked_file()
+        if self._original is not None and not overwrite:
+            raise FileOperationError("Overwrite permission is required to resume.")
+        try:
+            if _destination_signature(self._destination) != self._original:
+                raise FileOperationError("The download destination has changed.")
+        except OSError as error:
+            raise FileOperationError("Unable to inspect the download destination.") from error
+
+    def hash_contents(self, *, is_cancelled=None):
+        """Hash the owned partial before trusting its persisted byte count."""
+
+        expected = self._checked_file()
+        digest = sha256()
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(self._path, flags)
+            try:
+                self._verify_opened(fd, expected)
+                while True:
+                    if is_cancelled is not None and is_cancelled():
+                        raise OperationCancelledError("Download cancelled.")
+                    chunk = os.read(fd, 1024 * 1024)
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                self._verify_opened(fd, expected)
+            finally:
+                os.close(fd)
+            return digest
+        except OSError as error:
+            raise FileOperationError("Unable to verify the download partial.") from error
 
     @property
     def destination(self) -> Path:
@@ -147,32 +256,29 @@ class DirectPartialFile:
         except OSError as error:
             raise FileOperationError("Unable to inspect the download partial.") from error
 
+    def _verify_opened(self, fd: int, expected: os.stat_result) -> None:
+        # Handle and path timestamps can differ on Windows. Check handle
+        # identity and size; compare timestamps only path-to-path.
+        info = os.fstat(fd)
+        self._check_file_identity(info)
+        self._check_directories()
+        current = self._path.lstat()
+        self._check_file_identity(current)
+        if info.st_size != expected.st_size or _signature(current) != _signature(expected):
+            raise FileOperationError("The download partial changed before opening.")
+
     @contextmanager
     def open_append(self):
         """Append only to the same owned, unmodified ordinary file."""
 
         expected_info = self._checked_file()
-        expected = _signature(expected_info)
         flags = os.O_WRONLY | os.O_APPEND | getattr(os, "O_BINARY", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0)
         self._writing = True
         try:
             fd = os.open(self._path, flags)
             try:
-                # Compare identity and size against the opened handle.
-                # Windows can report different timestamp metadata through
-                # fstat and lstat, particularly after an append. Compare
-                # timestamps path-to-path instead, once the handle is open.
-                info = os.fstat(fd)
-                self._check_file_identity(info)
-                self._check_directories()
-                current = self._path.lstat()
-                self._check_file_identity(current)
-                if (
-                    info.st_size != expected_info.st_size
-                    or _signature(current) != expected
-                ):
-                    raise FileOperationError("The download partial changed before opening.")
+                self._verify_opened(fd, expected_info)
                 # Closing this writer also closes the descriptor.
                 stream = os.fdopen(fd, "ab")
                 fd = None

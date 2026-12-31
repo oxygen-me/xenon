@@ -155,7 +155,10 @@ class DirectHttpResponse:
         if type(size) is not int or not 0 < size <= _MAX_READ:
             raise ValueError("A bounded positive read size is required.")
         try:
-            data = self._response.read(size)
+            # HTTPResponse.read1 returns available bytes rather than
+            # waiting to fill a large buffer on a slow connection.
+            # The worker can therefore check cancellation between reads.
+            data = self._response.read1(size)
         except (OSError, HTTPException):
             raise DirectTransportError("The download response was interrupted.") from None
 
