@@ -1,6 +1,6 @@
 # Xenon 1.2.0 — downloads design
 
-Status: proposed design for the first implementation batch. See the
+Status: implementation in progress; first direct-download foundation batch. See the
 [scope](scope.md). This document does not prescribe an exact widget layout.
 
 ## Existing architecture
@@ -16,17 +16,23 @@ different inputs and validation, not an additional yt-dlp format choice.
 
 ## Interaction
 
-Use an explicit choice between **Media download** and **Direct file** in the
-existing Downloads workspace (exact presentation to review). Preserve the
-current media URL/format/destination workflow when media mode is selected.
+Use an explicit mode selector between **Media download** and **Direct file**
+at the top of the existing Downloads workspace. Media remains the default.
+Preserve the current media URL/format/destination workflow when media mode
+is selected. Each mode retains its own inputs and results while switching;
+switching modes must not start or cancel work. Review the exact Qt layout
+during the UI integration batch.
 
 For a direct file:
 
-1. Enter the URL and choose the output destination. Suggest a safe filename
-   using the response header or URL when available; the user may edit it.
-2. Confirm a conflicting destination before any overwrite. Resolve the
-   output name before committing the file and never write outside the chosen
-   directory.
+1. Enter the URL, choose a folder, and confirm or edit a suggested filename.
+   Suggest a safe name from the final URL path segment (fall back to
+   `download`); extensionless files are valid. Do not require a separate
+   metadata lookup or HEAD request. If response metadata is later offered
+   as a suggestion, it must not silently replace an already confirmed name.
+2. Confirm a conflicting destination before any overwrite. The request
+   contains the chosen absolute output path before the transfer starts.
+   Never write outside the chosen directory.
 3. Start the transfer. Show received bytes, expected size if known, progress,
    rate, ETA if calculable, and Cancel.
 4. On completion, show the committed output and compatible
@@ -43,8 +49,10 @@ a downloaded file automatically.
 ## Boundary and proposed domain contract
 
 - A direct request contains a validated URL, absolute destination, an
-  explicitly approved overwrite decision and a resume choice, separate
-  from the existing `DownloadRequest` stream options.
+  explicitly approved overwrite decision, a resume choice and a separate
+  plain HTTP consent flag, separate from the existing `DownloadRequest`
+  stream options. The URL is omitted from the request's representation
+  to avoid leaking signed query parameters in routine diagnostics.
 - A direct result contains the committed local path, byte count and elapsed
   time; use a shared completed-file handoff contract where useful rather
   than weakening the existing typed media result.
@@ -115,10 +123,12 @@ Resume is conditional, not a guarantee:
 - Persist only minimal resume metadata; no credential secrets or full
   signed URL history. A matching URL may be requested again after restart.
   If safe recovery cannot be established, allow explicit discard/restart.
-- Define the cancellation/retention policy before coding: explicitly
-  discarded and non-resumable partials are cleaned up; retained partials are
-  identified as incomplete, have a retry/discard affordance, and must never
-  be indexed as completed results.
+- Retain partial data on interruption only if a safe continuation can be
+  established. Explicit discard and non-resumable partials are cleaned up.
+  Retained partials are identified as incomplete, have a retry/discard
+  affordance, and must never be indexed as completed results. The engine
+  must verify ownership and representation identity before using any
+  retained state.
 
 A stored byte count is not a verified cryptographic checksum. Do not claim
 integrity beyond the verified response and available user/publisher digest.
@@ -142,7 +152,9 @@ separate UX/maintenance decision. None are prerequisites for direct downloads.
 ## Proposed implementation batches
 
 1. Establish direct request/result/transfer-state models, URL and destination
-   validation, transport policy, partial ownership and local HTTP(S) fixtures.
+   validation, and redirect policy (foundation batch). Implement the transport
+   adapter, partial ownership and controlled HTTP(S) fixtures in the following
+   backend batch; the pure validation functions alone do not perform I/O.
 2. Implement streaming, progress, cancellation, final publication and
    safe conditional resume/restart. Test both deterministic fake responses
    and a local controlled test server.
