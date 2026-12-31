@@ -44,7 +44,7 @@ def source_media(locator, tmp_path_factory):
     subtitle_path.write_text(
         "1\n"
         "00:00:00,000 --> 00:00:01,500\n"
-        "xenon-122 integration test\n\n",
+        "Xenon integration test\n\n",
         encoding="utf-8",
     )
 

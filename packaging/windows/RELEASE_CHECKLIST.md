@@ -4,11 +4,14 @@ Complete on Windows x64 with Python 3.13 and the actual release artifacts.
 A successful unit test run or build alone is not a release sign-off.
 
 For the current stable release line, complete the common checks and the
-Ed25519-authenticated release path. Keep the existing application ID, data
-directory, executable name, installer naming convention, association
-registrations and embedded public key. The 0.1.0 manual-only and optional
+Ed25519-authenticated release path. Preserve the stable application ID,
+association registrations and embedded public key. Change deployment and
+storage identities only through the tested migration contract. Follow the
+[permanent legacy compatibility policy](../../docs/reference/legacy-compatibility.md). The 0.1.0 manual-only and optional
 Authenticode sections are not prerequisites for this release line. For 1.1,
 also complete the [Library release acceptance](../../docs/versions/1.1/release-checklist.md).
+For the identity migration, complete the
+[1.1.2 release acceptance](../../docs/versions/1.1/release-checklist-1.1.2.md).
 
 ## Build and distribution
 
@@ -28,9 +31,10 @@ also complete the [Library release acceptance](../../docs/versions/1.1/release-c
       packaged application's relaunch; verify the new process owns the same
       data directory and that staged managed tool replacements activate.
 - [ ] Verify an installation upgrade from the previous published stable build
-      (1.0.0 for 1.1) without uninstalling it first. Check saved settings,
-      indexed library, torrent state, managed tools, shortcuts and associations. Confirm no duplicate
-      installation or data directory is created.
+      without uninstalling it first. Check saved settings,
+      indexed library, torrent state, managed tools, shortcuts and associations.
+      Confirm one working installation and one active data directory; the
+      documented legacy recovery copy and uninstall ownership files are retained.
 - [ ] On a clean installation, verify the custom artwork in Windows light and
       dark modes and at normal/high DPI. Verify Start menu is selected and
       desktop is not by default; test opting out of Start menu and opting in
@@ -43,8 +47,9 @@ also complete the [Library release acceptance](../../docs/versions/1.1/release-c
       shortcut presence/absence, path, data, associations and uninstall
       registration. Repeat with neither shortcut present. Confirm Finish
       retains the optional unelevated launch.
-- [ ] With no live registered executable, confirm the normal fresh/repair
-      wizard is used rather than the abbreviated upgrade flow.
+- [ ] With no registered installation, confirm the normal fresh-install wizard
+      is used. A stale or incomplete registration must block for recovery,
+      not silently overwrite files or begin a parallel installation.
 - [ ] If moving from the older per-user development installer, uninstall it
       without deleting the user's data. Install the new all-user build.
 - [ ] On a separate standard Windows account, confirm the application is
@@ -56,6 +61,20 @@ also complete the [Library release acceptance](../../docs/versions/1.1/release-c
       requests elevation.
 - [ ] Inspect keyboard navigation, focus, scaling, long errors and light/dark
       rendering where supported.
+
+## Long-term legacy compatibility
+
+- [ ] Keep the legacy-name installer discovery and startup migration
+      regression fixtures for all future versions. Test actual on-disk
+      layout and saved migration state, independent of release numbers.
+- [ ] When installer, startup, data paths, locks, or persistence schemas
+      change, test a direct upgrade from a released pre-migration
+      machine-wide installation (1.1.1) to the current candidate, including
+      a standard Windows account whose legacy profile has never migrated.
+      Do not require any intermediate release to be installed.
+- [ ] Check that an already migrated profile does not replay migration or
+      overwrite newer state when the legacy source/backup still exists,
+      and that conflict/failure remains recoverable without blank data.
 
 ## Windows launch associations
 

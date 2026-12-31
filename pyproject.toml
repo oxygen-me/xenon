@@ -3,7 +3,7 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "xenon-122"
+name = "xenon"
 dynamic = ["version"]
 description = "Desktop application for media inspection, conversion, downloads, torrents, and library management."
 requires-python = ">=3.13,<3.14"
@@ -24,7 +24,7 @@ classifiers = [
 ]
 
 [project.gui-scripts]
-xenon-122 = "xenon.__main__:main"
+xenon = "xenon.__main__:main"
 
 [project.optional-dependencies]
 dev = [
@@ -37,8 +37,8 @@ release = [
 ]
 
 [project.urls]
-Repository = "https://github.com/oxygen-me/xenon-122"
-Releases = "https://github.com/oxygen-me/xenon-122/releases"
+Repository = "https://github.com/oxygen-me/xenon"
+Releases = "https://github.com/oxygen-me/xenon/releases"
 
 [tool.setuptools]
 include-package-data = true

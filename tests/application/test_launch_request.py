@@ -80,7 +80,7 @@ class TestLaunchRequest(unittest.TestCase):
             self.assertLess(len(server_name(root)), 80)
             identity = os.path.normcase(str(root.resolve()))
             digest = hashlib.sha256(os.fsencode(identity)).hexdigest()[:32]
-            self.assertEqual(server_name(root), f"xenon-122-launch-{digest}")
+            self.assertEqual(server_name(root), f"xenon-launch-{digest}")
 
     @unittest.skipUnless(os.name == "nt", "Windows path validation")
     def test_windows_file_normalization_and_unicode_roundtrip(self):

@@ -2,10 +2,15 @@
 
 import logging
 
-from PySide6.QtCore import QCoreApplication, QLockFile
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from xenon.application.paths import user_data_directory
+from xenon.application.paths import legacy_user_data_directory, user_data_directory
+from xenon.application.startup.profile import MigrationDeclined, acquire_profile
+from xenon.application.startup.migration_prompt import prompt_profile_migration
+from xenon.application.startup.notifications import (
+    StartupNotifications, show_startup_error, show_startup_warning,
+)
 from xenon.shared.errors import ConfigurationError, OperationError, ValidationError
 from xenon.application.launch.request import parse_launch_arguments
 from xenon.application.launch.restart import launch_restart
@@ -62,32 +67,31 @@ class XenonApplication:
         self.qt_app = QApplication(argv[:1] or [EXECUTABLE_NAME])
         self._configure_metadata()
         self._startup_error = None
+        self._startup_cancelled = False
         self._forward_only = False
+        apply_styles(self.qt_app)
         try:
             self._launch_request = parse_launch_arguments(argv[1:])
         except ValidationError as error:
             self._startup_error = str(error)
             return
 
-        apply_styles(self.qt_app)
-
         self.data_directory = user_data_directory()
 
-        # Exclude a second instance before changing any managed executables.
+        # Discover and migrate the profile before opening any stateful services.
         try:
-            self.data_directory.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            self._startup_error = "Unable to create the Xenon data directory."
+            self._data_lock = acquire_profile(
+                legacy_user_data_directory(), self.data_directory,
+                perform_migration=prompt_profile_migration,
+            )
+        except MigrationDeclined:
+            self._startup_cancelled = True
             return
-        self._data_lock = QLockFile(str(self.data_directory / "application.lock"))
-        self._data_lock.setStaleLockTime(0)
-        if not self._data_lock.tryLock(0):
-            if self._data_lock.error() == QLockFile.LockError.LockFailedError:
-                # No dependency recovery, databases, workers or torrent
-                # session may be opened by the forwarding-only process.
-                self._forward_only = True
-            else:
-                self._startup_error = "Unable to lock the Xenon data directory."
+        except ConfigurationError as error:
+            self._startup_error = str(error)
+            return
+        if self._data_lock.forward_only:
+            self._forward_only = True
             return
         self._dependency_recovery = recover_updates(self.data_directory / "tools")
         for message in self._dependency_recovery:
@@ -192,14 +196,16 @@ class XenonApplication:
         self._restart_requested = False
 
     def run(self) -> int:
+        if self._startup_cancelled:
+            return 0
         if self._startup_error is not None:
-            QMessageBox.critical(None, APPLICATION_NAME, self._startup_error)
+            show_startup_error(self._startup_error)
             return 1
         if self._forward_only:
             try:
                 forward_launch(self.data_directory, self._launch_request)
             except (ConfigurationError, ValidationError) as error:
-                QMessageBox.warning(None, APPLICATION_NAME, str(error))
+                show_startup_warning(str(error))
                 return 1
             return 0
 
@@ -242,23 +248,27 @@ class XenonApplication:
             # The data lock remains held; a second instance still cannot
             # access any state. Keep the primary GUI usable.
             logging.getLogger(__name__).warning("%s", error)
-            QMessageBox.warning(None, APPLICATION_NAME, str(error))
+            show_startup_warning(str(error))
 
         self.shell.show()
         if self._launch_request.source is not None:
             self.shell.accept_external_launch(self._launch_request)
 
         self._ffmpeg_availability_service.check()
+        notifications = StartupNotifications(self.shell)
+        notifications.start()
 
         try:
             exit_code = self.qt_app.exec()
         finally:
+            notifications.stop()
             launch_server.close()
         if (
                 exit_code == 0
                 and self._pending_application_update is not None
                 and self.shell.shutdown_complete
         ):
+            self._data_lock.unlock()
             try:
                 launch_update(self.data_directory / "updates", self._pending_application_update)
             except OperationError as error:
@@ -275,6 +285,8 @@ class XenonApplication:
                 logging.getLogger(__name__).error("Application restart failed: %s", error)
                 QMessageBox.critical(None, "Application restart", str(error))
                 return 1
+        elif exit_code == 0 and self.shell.shutdown_complete:
+            self._data_lock.unlock()
         return exit_code
 
     def _request_restart(self) -> None:

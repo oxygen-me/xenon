@@ -13,6 +13,7 @@ from xenon.shared.errors import OperationError
 def application(tmp_path, monkeypatch):
     app = bootstrap.XenonApplication.__new__(bootstrap.XenonApplication)
     app._startup_error = None
+    app._startup_cancelled = False
     app._forward_only = False
     app._pending_application_update = None
     app._restart_requested = False
@@ -30,6 +31,7 @@ def application(tmp_path, monkeypatch):
         setattr(app, name, Mock())
     app.shell = Mock(is_closing=False, shutdown_complete=True)
     monkeypatch.setattr(bootstrap, "Shell", Mock(return_value=app.shell))
+    monkeypatch.setattr(bootstrap, "StartupNotifications", Mock())
     app.qt_app.exec.return_value = 0
     return app
 
@@ -102,3 +104,44 @@ def test_reject_restart_during_existing_shutdown(application):
     assert not application._restart_requested
     assert application._pending_application_update is None
     application.shell.close.assert_not_called()
+
+
+def test_startup_updates_only_for_primary(application, monkeypatch):
+    monkeypatch.setattr(bootstrap, "LocalLaunchServer", Mock())
+    assert application.run() == 0
+    bootstrap.StartupNotifications.assert_called_once_with(application.shell)
+    bootstrap.StartupNotifications.return_value.start.assert_called_once_with()
+    bootstrap.StartupNotifications.return_value.stop.assert_called_once_with()
+    application._data_lock.unlock.assert_called_once_with()
+
+
+def test_secondary_launch_never_checks_updates(application, monkeypatch):
+    application._forward_only = True
+    forward = Mock()
+    monkeypatch.setattr(bootstrap, "forward_launch", forward)
+    assert application.run() == 0
+    forward.assert_called_once_with(application.data_directory, application._launch_request)
+    bootstrap.StartupNotifications.assert_not_called()
+    bootstrap.Shell.assert_not_called()
+
+
+def test_update_launch_releases_profile_after_shutdown(application, monkeypatch):
+    sequence = []
+    server = Mock()
+    server.close.side_effect = lambda: sequence.append("server closed")
+    monkeypatch.setattr(bootstrap, "LocalLaunchServer", Mock(return_value=server))
+    launch = Mock(side_effect=lambda *args: sequence.append("installer launched"))
+    monkeypatch.setattr(bootstrap, "launch_update", launch)
+    application._data_lock.unlock.side_effect = lambda: sequence.append("locks released")
+    staged = Mock()
+    application._pending_application_update = staged
+    assert application.run() == 0
+    launch.assert_called_once_with(application.data_directory / "updates", staged)
+    assert sequence == ["server closed", "locks released", "installer launched"]
+
+
+def test_declined_profile_migration_exits_without_shell(application):
+    application._startup_cancelled = True
+    assert application.run() == 0
+    bootstrap.Shell.assert_not_called()
+    bootstrap.StartupNotifications.assert_not_called()

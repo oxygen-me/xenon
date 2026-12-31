@@ -19,7 +19,7 @@ python packaging/windows/build_windows.py bundle
 The bundle is placed at:
 
 ```text
-dist/windows/<version>/bundle/xenon-122/xenon-122.exe
+dist/windows/<version>/bundle/xenon/xenon.exe
 ```
 
 Close any running Xenon instance, launch the EXE directly from the bundle and
@@ -70,16 +70,23 @@ python packaging/windows/build_windows.py installer --iscc "C:\Program Files\Inn
 The installer is placed at:
 
 ```text
-dist/windows/<version>/installer/xenon-122-<version>-win-x64-setup.exe
+dist/windows/<version>/installer/xenon-<version>-win-x64-setup.exe
 ```
 
-The default install is machine-wide under Program Files\xenon-122.
-The public display name is Xenon, supplied to the installer from
-`xenon/metadata.py`. The existing application ID, executable, install
-directory, shortcut paths, registered application identifiers, data directory
-and release asset names remain unchanged for upgrade compatibility. Do not
-rename these deployment identifiers until the dedicated upgrade migration is
-tested.
+The canonical machine-wide installation is Program Files\Xenon, with
+`xenon.exe` and Xenon shortcuts. The public display name and executable
+name are supplied to the installer from the validated build identity.
+The app ID, registered application identifiers, existing Default Apps
+ProgIDs and authenticated-release identity remain unchanged. The release
+asset prefix is `xenon`, independent of the executable name. The bundle
+manifest records the canonical executable identity; rebuild old bundles
+rather than renaming them or reusing their manifests.
+
+**1.1.2 migration candidate:** the permanent legacy-installation migration
+is implemented but must pass the native Windows acceptance tests. Do not
+finalize or publish until the complete
+[identity migration](../../docs/versions/1.1/migration-1.1.2.md) passes.
+Test on a disposable Windows installation before upgrading your primary copy.
 Windows requests administrator approval; Xenon itself runs normally without
 elevation. **Before moving from a development per-user installer to this
 machine-wide version, uninstall the old per-user application using Windows
@@ -89,14 +96,21 @@ A fresh install offers both shortcuts: Start menu is selected by default,
 desktop is not. Both can be deselected. It shows the branded welcome,
 destination, shortcuts, confirmation, progress and completion pages.
 
-When the machine-wide Xenon installation is registered and its executable
-still exists, Setup retains its directory (including a custom path) and the
-presence or absence of the two existing managed shortcuts. It goes directly
-to an explicit Install confirmation after UAC, without asking for destination
-or shortcuts again. This also applies when running an installer manually.
-A missing executable or missing registration uses the normal install flow.
-Changing the installation directory of an existing app is not part of this
-update; uninstall/reinstall or the dedicated migration is required.
+When a supported machine-wide installation is registered, Setup preserves
+its managed shortcut choices and custom location. It relocates an exact
+legacy default-path installation to Program Files\Xenon, preserving the
+same AppId and its original uninstall log. It goes directly to an explicit
+Install confirmation after UAC, showing the actual target. Close all old
+Xenon instances before confirming the migration. The installer verifies
+the new bundle against its embedded file hashes and checks registration
+and shortcuts before retiring the old executable and matching managed links.
+The old default directory may remain until normal uninstall: its log and
+remaining recorded runtime files are retained deliberately, not used by the
+new Xenon executable. Do not delete this folder manually. Conflicting,
+unsafe, or stale installations are blocked rather than overwritten.
+A post-commit verification or retirement failure reports incomplete migration,
+suppresses launch and leaves a retry record; rerun Setup after resolving the
+reported problem. See the migration design for cases requiring manual repair.
 The existing optional Launch Xenon action remains on completion.
 Uninstall removes installed application files and shortcuts, not the
 application data, downloads, library, or managed dependencies.
@@ -156,8 +170,8 @@ python packaging/windows/build_windows.py installer --output dist/windows/retry
 
 Installer compilation rechecks the bundle manifest and file hashes. If the
 bundle changed after building, create a new bundle rather than packaging
-modified or stale output. Bundles produced before the public branding change
-must be rebuilt, because the bundle manifest now records the display name.
+modified or stale output. Bundles produced before the canonical executable identity change
+must be rebuilt, because the bundle manifest records the display and executable names.
 
 Before public distribution, complete the applicable release checklist, including
 third-party notices and source availability, clean-machine installation,
@@ -166,11 +180,15 @@ optional for manual releases; in-app installer execution requires release authen
 
 ## Application update releases
 
-The Settings workspace checks the public GitHub repository's latest published
-stable release. Set `xenon/metadata.py` VERSION to the new version, build and
+Xenon checks the canonical public GitHub repository's latest published
+stable release once on primary startup. It asks before downloading and again
+before closing to install; the Settings workspace also supports a manual
+check through the same authenticated update flow. Set `xenon/metadata.py` VERSION to the new version, build and
 test a fresh bundle and installer, and create a matching stable release tag
-(e.g. `v1.1.0`). Upload the exact
-`xenon-122-1.1.0-win-x64-setup.exe` asset with its signed manifest and signature. The API must report its SHA-256
+(e.g. `v1.1.2`). Upload the exact
+`xenon-1.1.2-win-x64-setup.exe` asset with its signed manifest and signature.
+Do not attach a second installer with the legacy filename; the 1.1.1 bridge
+rejects such a release as ambiguous. The API must report its SHA-256
 digest and size. The application compares versions, so older releases and
 prereleases are not installed.
 
@@ -214,7 +232,7 @@ python packaging/windows/build_windows.py finalize-keyed-release --key-file "$HO
 Attach these three exact files to the matching v-prefixed stable GitHub
 release, along with required notices/source materials:
 
-- `installer/xenon-122-<version>-win-x64-setup.exe`
+- `installer/xenon-<version>-win-x64-setup.exe`
 - `release-manifest.json`
 - `release-manifest.sig` (raw 64-byte detached signature)
 

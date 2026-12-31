@@ -496,6 +496,19 @@ class Shell(QMainWindow):
         return super().nativeEvent(event_type, message)
 
     @property
+    def application_updates(self):
+        return self._settings_page.application_updates if self._settings_page else None
+
+    def show_application_updates(self) -> None:
+        if self.application_updates is not None and not self._closing:
+            self.navigate(PageId.SETTINGS)
+            self._settings_page.scroll.ensureWidgetVisible(self.application_updates)
+
+    @property
+    def has_pending_external_launch(self) -> bool:
+        return bool(self._external_launches or self._dispatching_external_launch)
+
+    @property
     def is_closing(self) -> bool:
         return self._closing
 

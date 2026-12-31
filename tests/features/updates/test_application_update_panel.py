@@ -1,7 +1,6 @@
 """Settings updater controls, with no network or real installer invocation."""
 from unittest.mock import Mock, patch
 
-from PySide6.QtWidgets import QMessageBox
 
 from xenon.shared.events.types import TaskFinished, TaskProgressChanged, TaskStateChanged
 from xenon.features.updates.presentation import panel as ui
@@ -66,10 +65,10 @@ def test_signed_update_requires_confirmation(qtbot, tmp_path):
         assert panel._check.isHidden()
         assert panel._download.isHidden()
         assert panel._progress.isHidden()
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+        with patch.object(ui, "ask_action", return_value=False):
             panel._install_update()
         install.assert_not_called()
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+        with patch.object(ui, "ask_action", return_value=True):
             panel._install_update()
         install.assert_called_once_with(staged)
         panel.dispose()
@@ -118,8 +117,89 @@ def test_install_rechecks_support_after_confirmation(qtbot, tmp_path):
     release = Release("99.1.2", "setup.exe", "url", 2048, "a" * 64)
     panel._staged = StagedUpdate(release, tmp_path / "setup.exe")
     with patch.object(ui, "install_supported", side_effect=[True, False]), patch.object(
-        QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes
+        ui, "ask_action", return_value=True
     ):
         panel._install_update()
     install.assert_not_called()
     panel.dispose()
+
+
+def test_startup_check_and_download_share_manual_state(qtbot, tmp_path):
+    with patch.object(ui, "install_supported", return_value=True):
+        panel, tasks, install, _ = make_panel(qtbot, tmp_path)
+        available = Mock()
+        ready = Mock()
+        panel.startup_update_available.connect(available)
+        panel.startup_update_ready.connect(ready)
+        panel.start_startup_check()
+        panel.start_startup_check()
+        panel._start_check()
+        tasks.submit.assert_called_once_with("Check for Xenon updates", ui.check_for_update)
+        release = Release("99.1.2", "setup.exe", "url", 2048, "a" * 64)
+        tasks.get.return_value.result = release
+        panel._finished(TaskFinished("check-id", "COMPLETED"))
+        available.assert_called_once_with(release)
+        assert panel._download.isEnabled()
+        install.assert_not_called()
+
+        tasks.submit.return_value.id = "download-id"
+        panel.start_startup_download(release)
+        panel._start_download()
+        assert tasks.submit.call_count == 2
+        staged = StagedUpdate(release, tmp_path / "setup.exe")
+        tasks.get.return_value.result = staged
+        panel._finished(TaskFinished("download-id", "COMPLETED"))
+        ready.assert_called_once_with(staged)
+        install.assert_not_called()
+        panel.dispose()
+
+
+def test_startup_check_failure_or_current_never_prompts(qtbot, tmp_path):
+    for status in ("FAILED", "CANCELLED", "COMPLETED"):
+        panel, tasks, install, _ = make_panel(qtbot, tmp_path)
+        available = Mock()
+        panel.startup_update_available.connect(available)
+        panel.start_startup_check()
+        tasks.get.return_value.result = None
+        panel._finished(TaskFinished("check-id", status))
+        available.assert_not_called()
+        install.assert_not_called()
+        panel.dispose()
+
+
+def test_manual_check_does_not_trigger_startup_prompt(qtbot, tmp_path):
+    panel, tasks, _, _ = make_panel(qtbot, tmp_path)
+    available = Mock()
+    panel.startup_update_available.connect(available)
+    panel._start_check()
+    panel.start_startup_check()
+    tasks.get.return_value.result = Release("99.1.2", "setup.exe", "url", 1, "a" * 64)
+    panel._finished(TaskFinished("check-id", "COMPLETED"))
+    available.assert_not_called()
+    tasks.submit.assert_called_once()
+    panel.dispose()
+
+def test_startup_download_progress_and_failure_are_shared(qtbot, tmp_path):
+    with patch.object(ui, "install_supported", return_value=True):
+        panel, tasks, install, _ = make_panel(qtbot, tmp_path)
+        progress = Mock()
+        failed = Mock()
+        panel.startup_download_progress.connect(progress)
+        panel.startup_download_failed.connect(failed)
+        panel.start_startup_check()
+        release = Release("99.1.2", "setup.exe", "url", 2048, "a" * 64)
+        tasks.get.return_value.result = release
+        panel._finished(TaskFinished("check-id", "COMPLETED"))
+        tasks.submit.return_value.id = "download-id"
+        assert panel.start_startup_download(release)
+        panel._progress_changed(TaskProgressChanged("other-task", 80))
+        progress.assert_not_called()
+        panel._progress_changed(TaskProgressChanged("download-id", 45))
+        progress.assert_called_once_with(45.0)
+        assert panel.cancel_startup_download()
+        tasks.request_cancellation.assert_called_once_with("download-id")
+        panel._finished(TaskFinished("download-id", "CANCELLED"))
+        failed.assert_called_once_with("Update download cancelled.")
+        assert not panel.cancel_startup_download()
+        install.assert_not_called()
+        panel.dispose()

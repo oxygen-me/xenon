@@ -31,7 +31,7 @@ class TestReleaseFinalization(unittest.TestCase):
         root_patch.start()
         self.addCleanup(root_patch.stop)
         self.version = "1.0.0"
-        self.installer = self.output / "installer" / "xenon-122-1.0.0-win-x64-setup.exe"
+        self.installer = self.output / "installer" / "xenon-1.0.0-win-x64-setup.exe"
         self.installer.parent.mkdir()
         self.installer.write_bytes(b"synthetic installer")
         self.original_signer_pin = build.update_signer_pin
@@ -61,6 +61,8 @@ class TestReleaseFinalization(unittest.TestCase):
         self.assertEqual(len(signature), 64)
         record = json.loads(raw)
         self.assertEqual(record["distribution"], "authenticated")
+        self.assertEqual(record["app_id"], "me.oxygen.xenon-122")
+        self.assertEqual(record["asset"]["name"], "xenon-1.0.0-win-x64-setup.exe")
         self.assertEqual(record["release_public_key"], public_key)
         self.assertEqual(record["asset"]["sha256"], hashlib.sha256(self.installer.read_bytes()).hexdigest())
         with patch.object(build, "getpass", return_value="test passphrase"):
