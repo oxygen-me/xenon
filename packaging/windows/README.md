@@ -19,7 +19,7 @@ python packaging/windows/build_windows.py bundle
 The bundle is placed at:
 
 ```text
-dist/windows/<version>/bundle/xenon-122/xenon-122.exe
+dist/windows/<version>/bundle/xenon/xenon.exe
 ```
 
 Close any running Xenon instance, launch the EXE directly from the bundle and
@@ -73,13 +73,22 @@ The installer is placed at:
 dist/windows/<version>/installer/xenon-<version>-win-x64-setup.exe
 ```
 
-The default install is machine-wide under Program Files\xenon-122.
-The public display name is Xenon, supplied to the installer from
-`xenon/metadata.py`. The existing application ID, executable, install
-directory, shortcut paths, registered application identifiers and data directory
-remain unchanged until their dedicated migrations are tested. The release
-asset prefix is now `xenon`, independent of the executable name. Do not publish
-an intermediate 1.1.2 development build before the complete
+The canonical machine-wide installation is Program Files\Xenon, with
+`xenon.exe` and Xenon shortcuts. The public display name and executable
+name are supplied to the installer from the validated build identity.
+The app ID, registered application identifiers, existing Default Apps
+ProgIDs and authenticated-release identity remain unchanged. The release
+asset prefix is `xenon`, independent of the executable name. The bundle
+manifest records the canonical executable identity; rebuild old bundles
+rather than renaming them or reusing their manifests.
+
+**Intermediate 1.1.2 development batch:** fresh installation and canonical
+upgrade wiring are in place, but the installer refuses existing legacy
+or ambiguous registered installations until relocation and retirement are
+implemented. Do not uninstall a working legacy installation just to test
+this batch. Build and launch the standalone bundle, or use a separate clean
+Windows test environment. Do not finalize or publish this intermediate
+installer before the complete
 [identity migration](../../docs/versions/1.1/migration-1.1.2.md) passes.
 Windows requests administrator approval; Xenon itself runs normally without
 elevation. **Before moving from a development per-user installer to this
@@ -90,14 +99,14 @@ A fresh install offers both shortcuts: Start menu is selected by default,
 desktop is not. Both can be deselected. It shows the branded welcome,
 destination, shortcuts, confirmation, progress and completion pages.
 
-When the machine-wide Xenon installation is registered and its executable
-still exists, Setup retains its directory (including a custom path) and the
-presence or absence of the two existing managed shortcuts. It goes directly
+When a canonical machine-wide Xenon installation is registered and its
+executable still exists, Setup retains its directory (including a custom
+path) and the presence or absence of the two existing managed shortcuts. It goes directly
 to an explicit Install confirmation after UAC, without asking for destination
 or shortcuts again. This also applies when running an installer manually.
-A missing executable or missing registration uses the normal install flow.
-Changing the installation directory of an existing app is not part of this
-update; uninstall/reinstall or the dedicated migration is required.
+A missing executable on a registered installation is treated as ambiguous
+and blocked, rather than silently creating another installation. Legacy
+location migration will be enabled in the next implementation batch.
 The existing optional Launch Xenon action remains on completion.
 Uninstall removes installed application files and shortcuts, not the
 application data, downloads, library, or managed dependencies.

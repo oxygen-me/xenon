@@ -6,8 +6,8 @@ APPLICATION_NAME = "Xenon"
 # Stable installer/manifest identity, independent of release asset naming.
 APPLICATION_ID = "me.oxygen.xenon-122"
 
-# The executable remains legacy until installer migration is in place.
-EXECUTABLE_NAME = "xenon-122"
+# Canonical physical names, independent of display branding.
+EXECUTABLE_NAME = "xenon"
 DATA_DIRECTORY_NAME = "Xenon"
 LAUNCH_SERVER_NAMESPACE = "xenon-launch"
 

@@ -59,6 +59,16 @@ release.
 
 ### Determine the installation target
 
+**Intermediate implementation checkpoint:** the canonical PyInstaller
+bundle, executable, fresh-install defaults, launch target, shortcut names and
+Default Apps command targets are wired. The bundle validator rejects legacy
+executables and manifests without the canonical executable identity. The
+development installer temporarily refuses legacy or ambiguous existing
+installations rather than allowing an unsafe partial upgrade. The next
+installer batch must replace this temporary gate with permanent relocation
+and retirement before release; do not publish or sign a setup from this
+checkpoint.
+
 | Detected installation | Target |
 | --- | --- |
 | No registered live installation | Normal fresh install; default `Program Files\Xenon` |

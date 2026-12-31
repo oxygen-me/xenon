@@ -1,8 +1,10 @@
 # PyInstaller one-folder build for Xenon (Windows x64).
 from importlib.metadata import distribution
 from pathlib import Path
+import runpy
 
 ROOT = Path(SPECPATH).resolve().parents[1]
+executable_name = runpy.run_path(str(ROOT / "xenon" / "metadata.py"))["EXECUTABLE_NAME"]
 ASSETS = ROOT / "xenon" / "assets"
 ICONS = ASSETS / "icons" / "lucide"
 if not ICONS.is_dir() or not any(ICONS.glob("*.svg")):
@@ -58,7 +60,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="xenon-122",
+    name=executable_name,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -74,5 +76,5 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name="xenon-122",
+    name=executable_name,
 )

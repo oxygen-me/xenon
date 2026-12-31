@@ -11,7 +11,7 @@ class TestApplicationIdentity(unittest.TestCase):
     def test_identity(self):
         self.assertEqual(metadata.APPLICATION_NAME, "Xenon")
         self.assertEqual(metadata.APPLICATION_ID, "me.oxygen.xenon-122")
-        self.assertEqual(metadata.EXECUTABLE_NAME, "xenon-122")
+        self.assertEqual(metadata.EXECUTABLE_NAME, "xenon")
         self.assertEqual(metadata.DATA_DIRECTORY_NAME, "Xenon")
         self.assertEqual(metadata.LEGACY_DATA_DIRECTORY_NAME, "xenon-122")
         self.assertEqual(metadata.RELEASE_ASSET_PREFIX, "xenon")

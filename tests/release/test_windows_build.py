@@ -18,7 +18,7 @@ SPEC.loader.exec_module(build)
 
 def make_bundle(path):
     files = [
-        "xenon-122.exe",
+        "xenon.exe",
         "_internal/xenon/assets/icons/lucide/example.svg",
         "_internal/PySide6/plugins/platforms/qwindows.dll",
         "_internal/PySide6/Qt6Core.dll",
@@ -93,7 +93,7 @@ class TestWindowsBuild(unittest.TestCase):
         make_metadata(self.root, "1.1.2")
         self.assertEqual(build.release_info(self.root), ("1.1.2", "1.1.2.0"))
         self.assertEqual(build.RELEASE_ASSET_PREFIX, "xenon")
-        self.assertEqual(build.EXECUTABLE_NAME, "xenon-122")
+        self.assertEqual(build.EXECUTABLE_NAME, "xenon")
         metadata = self.root / "xenon" / "metadata.py"
         metadata.write_text(metadata.read_text() + "\nRELEASE_ASSET_PREFIX = 'xenon-122'\n")
         with self.assertRaises(build.BuildError):
@@ -102,6 +102,24 @@ class TestWindowsBuild(unittest.TestCase):
     def test_verify_complete_bundle(self):
         bundle = make_bundle(self.root / "bundle")
         build.verify_bundle(bundle)
+
+    def test_legacy_only_executable_is_refused(self):
+        bundle = make_bundle(self.root / "bundle")
+        (bundle / "xenon.exe").rename(bundle / "xenon-122.exe")
+        with self.assertRaisesRegex(build.BuildError, "canonical Xenon executable"):
+            build.verify_bundle(bundle)
+
+    def test_duplicate_legacy_executable_is_refused(self):
+        bundle = make_bundle(self.root / "bundle")
+        (bundle / "XENON-122.EXE").write_bytes(b"obsolete")
+        with self.assertRaisesRegex(build.BuildError, "Legacy executable present"):
+            build.verify_bundle(bundle)
+
+    def test_spec_uses_metadata_for_executable_and_collection_names(self):
+        spec = (build.WINDOWS / "xenon.spec").read_text(encoding="utf-8")
+        self.assertIn('["EXECUTABLE_NAME"]', spec)
+        self.assertEqual(spec.count("name=executable_name,"), 2)
+        self.assertNotIn('name="xenon-122"', spec)
 
     def test_libtorrent_compiled_package_init(self):
         bundle = make_bundle(self.root / "bundle")
@@ -142,6 +160,7 @@ class TestWindowsBuild(unittest.TestCase):
             "version": "0.1.0",
             "app_id": build.APP_ID,
             "display_name": build.DISPLAY_NAME,
+            "executable_name": build.EXECUTABLE_NAME,
             "architecture": "win-x64",
             "sha256": build.bundle_hashes(bundle),
         }
@@ -167,6 +186,19 @@ class TestWindowsBuild(unittest.TestCase):
                 path.write_text(json.dumps(record))
                 build.verified_bundle(self.output, "0.1.0")
 
+    def test_legacy_bundle_manifest_requires_rebuild(self):
+        self.create_manifest()
+        path = self.output / "bundle-manifest.json"
+        record = json.loads(path.read_text())
+        for old in (None, "xenon-122"):
+            with self.subTest(old=old), self.assertRaisesRegex(build.BuildError, "executable identity"):
+                if old is None:
+                    record.pop("executable_name", None)
+                else:
+                    record["executable_name"] = old
+                path.write_text(json.dumps(record))
+                build.verified_bundle(self.output, "0.1.0")
+
     def test_version_mismatch(self):
         self.create_manifest()
         with self.assertRaisesRegex(build.BuildError, "identity/version"):
@@ -174,7 +206,7 @@ class TestWindowsBuild(unittest.TestCase):
 
     def test_modified_bundle(self):
         bundle = self.create_manifest()
-        (bundle / "xenon-122.exe").write_bytes(b"changed")
+        (bundle / "xenon.exe").write_bytes(b"changed")
         with self.assertRaisesRegex(build.BuildError, "files changed"):
             build.verified_bundle(self.output, "0.1.0")
 
@@ -286,16 +318,44 @@ class TestWindowsBuild(unittest.TestCase):
         self.assertIn('Tasks: desktopicon', setup)
         self.assertIn('me.oxygen.xenon-122_is1', setup)
         self.assertIn('RegQueryStringValue(HKLM64', setup)
-        self.assertIn("FileExists(AddBackslash(PreviousDir) + 'xenon-122.exe')", setup)
-        self.assertIn('WizardForm.DirEdit.Text := PreviousDir', setup)
-        self.assertIn("PreserveShortcut('startmenuicon', '{autoprograms}\\xenon-122.lnk')", setup)
-        self.assertIn("PreserveShortcut('desktopicon', '{autodesktop}\\xenon-122.lnk')", setup)
+        self.assertIn("FileExists(AddBackslash(PreviousInstallDir) + LegacyExecutableName)", setup)
+        self.assertIn("FileExists(AddBackslash(PreviousInstallDir) + CurrentExecutableName)", setup)
+        self.assertIn('WizardForm.DirEdit.Text := PreviousInstallDir', setup)
+        self.assertIn("PreserveShortcut('startmenuicon', '{autoprograms}\\Xenon.lnk')", setup)
+        self.assertIn("PreserveShortcut('desktopicon', '{autodesktop}\\Xenon.lnk')", setup)
         skip = setup.split("function ShouldSkipPage(", 1)[1].split("end;", 1)[0]
         for page in ("wpWelcome", "wpSelectDir", "wpSelectTasks"):
             self.assertIn(page, skip)
         for page in ("wpReady", "wpPreparing", "wpInstalling", "wpFinished"):
             self.assertNotIn(page, skip)
         self.assertIn("Result := ExistingInstallation and", skip)
+
+    def test_new_installer_paths_and_stable_association_identity(self):
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        self.assertIn(r"DefaultDirName={autopf}\Xenon", setup)
+        self.assertIn("DefaultGroupName=Xenon", setup)
+        self.assertIn(r"UninstallDisplayIcon={app}\{#AppExecutableName}.exe", setup)
+        self.assertNotIn(r"{app}\xenon-122.exe", setup)
+        self.assertIn(r'Name: "{autoprograms}\Xenon"', setup)
+        self.assertIn(r'Name: "{autodesktop}\Xenon"', setup)
+        for handler in ("me.oxygen.Xenon122.Torrent", "me.oxygen.Xenon122.Magnet"):
+            self.assertIn(handler, setup)
+            for key in ("DefaultIcon", r"shell\open\command"):
+                line = next(line for line in setup.splitlines() if handler + "\\" + key in line)
+                self.assertIn(r"{app}\{#AppExecutableName}.exe", line)
+        self.assertIn(r"Software\oxygen-me\xenon-122\Capabilities", setup)
+        self.assertIn('AppId=me.oxygen.xenon-122', setup)
+
+    def test_intermediate_installer_blocks_legacy_and_ambiguous_upgrades(self):
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        initialize = setup.split("function InitializeSetup: Boolean;", 1)[1].split(
+            "procedure PreserveShortcut", 1)[0]
+        self.assertIn("Result := False", initialize)
+        self.assertIn("RegKeyExists(HKLM64, UninstallKey)", initialize)
+        self.assertIn("FileExists(AddBackslash(PreviousInstallDir) + LegacyExecutableName)", initialize)
+        self.assertIn("not FileExists(AddBackslash(PreviousInstallDir) + CurrentExecutableName)", initialize)
+        self.assertIn("No files were changed.", initialize)
+        self.assertIn("Result := True", initialize)
 
     def test_installer_stage_uses_verified_bundle(self):
         bundle = self.create_manifest()
@@ -306,6 +366,7 @@ class TestWindowsBuild(unittest.TestCase):
         def fake_run(command, **kwargs):
             self.assertEqual(command[0], str(compiler))
             self.assertIn("--define=AppDisplayName=Xenon", command)
+            self.assertIn("--define=AppExecutableName=xenon", command)
             self.assertIn("--define=AppVersion=0.1.0", command)
             self.assertIn("--define=ReleaseAssetPrefix=xenon", command)
             self.assertIn("--define=FileVersion=0.1.0.0", command)

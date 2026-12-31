@@ -27,8 +27,9 @@ from packaging.version import InvalidVersion, Version
 
 ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = Path(__file__).resolve().parent
-# Fixed compatibility identities matching the Inno Setup script.
-EXECUTABLE_NAME = "xenon-122"
+# Fixed deployment identities matching the metadata and installer.
+EXECUTABLE_NAME = "xenon"
+LEGACY_EXECUTABLE_NAME = "xenon-122"
 RELEASE_ASSET_PREFIX = "xenon"
 APP_ID = "me.oxygen.xenon-122"
 DISPLAY_NAME = runpy.run_path(str(ROOT / "xenon" / "metadata.py"))["APPLICATION_NAME"]
@@ -133,7 +134,10 @@ def verify_bundle(bundle):
     internal = bundle / "_internal"
     icons = internal / "xenon" / "assets" / "icons" / "lucide"
     if not (bundle / (EXECUTABLE_NAME + ".exe")).is_file():
-        raise BuildError("Missing Xenon executable in the bundle.")
+        raise BuildError("Missing canonical Xenon executable in the bundle.")
+    if any(path.name.casefold() == LEGACY_EXECUTABLE_NAME + ".exe"
+           for path in bundle.iterdir()):
+        raise BuildError("Legacy executable present in the canonical bundle. Rebuild from a clean output.")
     if not icons.is_dir() or not any(icons.glob("*.svg")):
         raise BuildError("Missing packaged SVG icons in the bundle.")
     for name in ("qwindows.dll", "Qt6Core.dll", "Qt6Widgets.dll", "Qt6Svg.dll"):
@@ -219,6 +223,7 @@ def finalize_bundle(output, version, *, tool_version=None):
         "version": version,
         "app_id": APP_ID,
         "display_name": DISPLAY_NAME,
+        "executable_name": EXECUTABLE_NAME,
         "architecture": "win-x64",
         "update_signer_sha256": update_signer_pin(),
         "update_release_public_key": update_release_key(),
@@ -251,6 +256,8 @@ def verified_bundle(output, version):
         raise BuildError("Release public key changed after the bundle was built. Create a new bundle.")
     if record.get("display_name") != DISPLAY_NAME:
         raise BuildError("Bundle display name changed or is missing. Create a new bundle.")
+    if record.get("executable_name") != EXECUTABLE_NAME:
+        raise BuildError("Bundle executable identity changed or is missing. Create a new bundle.")
     verify_bundle(bundle)
     if record.get("sha256") != bundle_hashes(bundle):
         raise BuildError("Bundle files changed since the build. Create a new bundle.")
@@ -290,6 +297,7 @@ def build_installer(output, version, file_version, iscc=None):
     arguments = [
         str(compiler),
         "--define=AppDisplayName=" + DISPLAY_NAME,
+        "--define=AppExecutableName=" + EXECUTABLE_NAME,
         "--define=AppVersion=" + version,
         "--define=ReleaseAssetPrefix=" + RELEASE_ASSET_PREFIX,
         "--define=FileVersion=" + file_version,

@@ -2,6 +2,9 @@
   #error "AppDisplayName is required; use build_windows.py."
 #endif
 ; Compile with packaging/windows/build_windows.py installer.
+#ifndef AppExecutableName
+  #error "AppExecutableName is required; use build_windows.py."
+#endif
 #ifndef AppVersion
   #error "AppVersion is required; use build_windows.py."
 #endif
@@ -28,8 +31,8 @@ AppSupportURL=https://github.com/oxygen-me/xenon/issues
 AppUpdatesURL=https://github.com/oxygen-me/xenon/releases
 VersionInfoVersion={#FileVersion}
 VersionInfoTextVersion={#AppVersion}
-DefaultDirName={autopf}\xenon-122
-DefaultGroupName=xenon-122
+DefaultDirName={autopf}\Xenon
+DefaultGroupName=Xenon
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 DisableDirPage=no
@@ -41,7 +44,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.17763
-UninstallDisplayIcon={app}\xenon-122.exe
+UninstallDisplayIcon={app}\{#AppExecutableName}.exe
 OutputDir={#InstallerDir}
 OutputBaseFilename={#ReleaseAssetPrefix}-{#AppVersion}-win-x64-setup
 Compression=lzma2
@@ -66,24 +69,23 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-; Keep existing shortcut paths until the tested executable/shortcut migration.
-Name: "{autoprograms}\xenon-122"; Filename: "{app}\xenon-122.exe"; WorkingDir: "{app}"; Tasks: startmenuicon
-Name: "{autodesktop}\xenon-122"; Filename: "{app}\xenon-122.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Xenon"; Filename: "{app}\{#AppExecutableName}.exe"; WorkingDir: "{app}"; Tasks: startmenuicon
+Name: "{autodesktop}\Xenon"; Filename: "{app}\{#AppExecutableName}.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\xenon-122.exe"; Description: "Launch {#AppDisplayName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent unchecked runasoriginaluser
+Filename: "{app}\{#AppExecutableName}.exe"; Description: "Launch {#AppDisplayName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent unchecked runasoriginaluser
 
 [Registry]
 ; Advertise both handlers to Windows Default Apps without setting the shared
 ; .torrent default, the magnet default, or any user's protected UserChoice.
 Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Torrent"; ValueType: string; ValueName: ""; ValueData: "Torrent file"; Flags: uninsdeletekey
-Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Torrent\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\xenon-122.exe"",0"
-Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Torrent\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\xenon-122.exe"" --open ""%1"""
+Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Torrent\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExecutableName}.exe"",0"
+Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Torrent\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExecutableName}.exe"" --open ""%1"""
 Root: HKLM; Subkey: "Software\Classes\.torrent\OpenWithProgids"; ValueType: string; ValueName: "me.oxygen.Xenon122.Torrent"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet"; ValueType: string; ValueName: ""; ValueData: "URL:Magnet link"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\xenon-122.exe"",0"
-Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\xenon-122.exe"" --open ""%1"""
+Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExecutableName}.exe"",0"
+Root: HKLM; Subkey: "Software\Classes\me.oxygen.Xenon122.Magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExecutableName}.exe"" --open ""%1"""
 Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppDisplayName}"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Xenon media and torrent manager"
 Root: HKLM; Subkey: "Software\oxygen-me\xenon-122\Capabilities\FileAssociations"; ValueType: string; ValueName: ".torrent"; ValueData: "me.oxygen.Xenon122.Torrent"
@@ -94,9 +96,48 @@ Root: HKLM; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 [Code]
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\me.oxygen.xenon-122_is1';
+  LegacyExecutableName = 'xenon-122.exe';
+  CurrentExecutableName = '{#AppExecutableName}.exe';
 
 var
   ExistingInstallation: Boolean;
+  PreviousInstallDir: String;
+
+// INTERMEDIATE DEVELOPMENT GATE: The canonical bundle and fresh-install
+// targets are ready, but legacy relocation/retirement is a separate batch.
+// Refuse legacy or ambiguous registered installs rather than overwrite them
+// or create a parallel installed application.
+function InitializeSetup: Boolean;
+begin
+  Result := False;
+  ExistingInstallation := False;
+  PreviousInstallDir := '';
+  if RegKeyExists(HKLM64, UninstallKey) then
+  begin
+    if not RegQueryStringValue(HKLM64, UninstallKey, 'Inno Setup: App Path', PreviousInstallDir) then
+    begin
+      SuppressibleMsgBox('The existing Xenon installation record is incomplete. No files were changed.',
+        mbError, MB_OK, IDOK);
+      Exit;
+    end;
+    if (PreviousInstallDir = '') or
+       FileExists(AddBackslash(PreviousInstallDir) + LegacyExecutableName) or
+       not FileExists(AddBackslash(PreviousInstallDir) + CurrentExecutableName) then
+    begin
+      SuppressibleMsgBox('This development installer cannot migrate the existing Xenon installation yet. No files were changed.',
+        mbError, MB_OK, IDOK);
+      Exit;
+    end;
+    ExistingInstallation := True;
+  end
+  else if FileExists(ExpandConstant('{autopf}\xenon-122\') + LegacyExecutableName) then
+  begin
+    SuppressibleMsgBox('An unregistered legacy Xenon installation was found. No files were changed.',
+      mbError, MB_OK, IDOK);
+    Exit;
+  end;
+  Result := True;
+end;
 
 procedure PreserveShortcut(TaskName, ShortcutPath: String);
 begin
@@ -107,28 +148,29 @@ begin
 end;
 
 procedure InitializeWizard;
-var
-  PreviousDir: String;
 begin
-  ExistingInstallation := False;
-
-  // Only the actual machine-wide installation of this AppId qualifies.
-  // A stale uninstall record or a source checkout is not an update target.
-  if not RegQueryStringValue(HKLM64, UninstallKey, 'Inno Setup: App Path', PreviousDir) then
-    Exit;
-  if PreviousDir = '' then
-    Exit;
-  if not FileExists(AddBackslash(PreviousDir) + 'xenon-122.exe') then
+  if not ExistingInstallation then
     Exit;
 
-  ExistingInstallation := True;
-  // Preserve even a custom install path. Moving the app is a separate migration.
-  WizardForm.DirEdit.Text := PreviousDir;
+  // Ordinary canonical upgrades retain the selected directory and choices.
+  WizardForm.DirEdit.Text := PreviousInstallDir;
+  PreserveShortcut('startmenuicon', '{autoprograms}\Xenon.lnk');
+  PreserveShortcut('desktopicon', '{autodesktop}\Xenon.lnk');
+end;
 
-  // Older installers did not record a Start menu task because that shortcut
-  // was unconditional. Use the actual managed shortcuts, not task defaults.
-  PreserveShortcut('startmenuicon', '{autoprograms}\xenon-122.lnk');
-  PreserveShortcut('desktopicon', '{autodesktop}\xenon-122.lnk');
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  TargetDir: String;
+begin
+  Result := '';
+  TargetDir := AddBackslash(WizardDirValue);
+  if ExistingInstallation and
+     (CompareText(TargetDir, AddBackslash(PreviousInstallDir)) <> 0) then
+    Result := 'An existing installation cannot change location in this development build.'
+  else if FileExists(TargetDir + LegacyExecutableName) then
+    Result := 'The selected directory contains a legacy Xenon executable. Migration is not enabled in this development build.'
+  else if not ExistingInstallation and FileExists(TargetDir + CurrentExecutableName) then
+    Result := 'The selected directory contains an unregistered Xenon executable. Choose another directory.';
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
