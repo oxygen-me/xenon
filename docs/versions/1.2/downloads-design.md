@@ -1,0 +1,155 @@
+# Xenon 1.2.0 — downloads design
+
+Status: proposed design for the first implementation batch. See the
+[scope](scope.md). This document does not prescribe an exact widget layout.
+
+## Existing architecture
+
+Downloads already has separate yt-dlp extraction and download operations.
+`xenon/features/downloads/domain`, `execution`, `adapters/ytdlp` and
+`presentation` own the current media flow. The application bootstrap composes
+services with the shared task manager. `xenon/infrastructure/network/https.py`
+provides native certificate validation using truststore and controls redirects.
+
+Keep the media flow intact. A direct transfer is a different use case with
+different inputs and validation, not an additional yt-dlp format choice.
+
+## Interaction
+
+Use an explicit choice between **Media download** and **Direct file** in the
+existing Downloads workspace (exact presentation to review). Preserve the
+current media URL/format/destination workflow when media mode is selected.
+
+For a direct file:
+
+1. Enter the URL and choose the output destination. Suggest a safe filename
+   using the response header or URL when available; the user may edit it.
+2. Confirm a conflicting destination before any overwrite. Resolve the
+   output name before committing the file and never write outside the chosen
+   directory.
+3. Start the transfer. Show received bytes, expected size if known, progress,
+   rate, ETA if calculable, and Cancel.
+4. On completion, show the committed output and compatible
+   [cross-feature actions](integration-design.md). Interrupted transfers
+   expose resume/retry/discard as appropriate, with a clear explanation
+   when continuation is unavailable.
+
+Do not infer mode solely from URL suffix or hostname: a URL may have
+queries, redirects, or no filename. Do not automatically download a media
+page or silently switch to a different engine. Direct files may be non-media;
+their size/name alone does not make them safe or editable. Never execute
+a downloaded file automatically.
+
+## Boundary and proposed domain contract
+
+- A direct request contains a validated URL, absolute destination, an
+  explicitly approved overwrite decision and a resume choice, separate
+  from the existing `DownloadRequest` stream options.
+- A direct result contains the committed local path, byte count and elapsed
+  time; use a shared completed-file handoff contract where useful rather
+  than weakening the existing typed media result.
+- A direct execution service submits work through `TaskManager` and
+  `TaskContext`. The existing shared progress, detail, cancellation and
+  terminal-state behavior remains authoritative. Add a typed transfer
+  snapshot if necessary for byte counts, rate and ETA; no new independent
+  task manager.
+- HTTP response I/O and validation belong in an adapter/infrastructure
+  boundary, not the Qt page. Reuse standard-library HTTP streaming and
+  the existing native HTTPS context. Generalize only the transfer
+  behavior that other features demonstrably need.
+- Direct file mode operates without managed/external media tools; media
+  mode retains its existing dependency availability and stream processing.
+
+## Network policy
+
+- Accept ordinary explicit HTTP(S) resource URLs for authorized downloads.
+  Prefer HTTPS. For an explicitly selected plain HTTP URL, disclose that
+  transport is unencrypted before transferring; never silently downgrade
+  HTTPS to HTTP. A redirect may upgrade HTTP to HTTPS.
+- Validate each redirect and bound redirect depth. Reject non-HTTP(S)
+  destinations and embedded credentials. Do not forward sensitive
+  authentication information across origins. Do not persist or include
+  signed query tokens in routine logs.
+- For HTTPS, use native hostname and certificate verification with no weaker
+  retry. The existing updater and managed-tool policies remain stricter
+  HTTPS-only policies, including their repository, origin and port
+  restrictions. Do not relax them to satisfy general file transfers.
+- Set bounded connection/read timeouts, handle errors explicitly, check
+  cancellation before/between reads, and close streams and handles on every
+  terminal path. Do not spin on errors or retry indefinitely.
+- Treat response names and headers as untrusted. Handle missing or malformed
+  `Content-Length` and `Content-Disposition`, percent-encoded names,
+  separators, Windows reserved names, alternate data streams and filename
+  collisions. A server response cannot set an arbitrary local path.
+- Do not add a general HTTP dependency, browser-cookie extraction, arbitrary
+  request scripting, or multi-connection segmented transfers to this batch.
+
+## Transfer and partial-file contract
+
+Use bounded chunks, not an entire response buffered in memory. Count bytes
+as they are written; use a monotonic clock and bounded-rate estimate for
+speed. When total size or rate is unknown, show an indeterminate percentage
+or no ETA instead of inventing one. A slow connection must not block Qt's
+event loop. Treat end-of-stream as success only after verifying applicable
+response length and completion semantics.
+
+Stage in a managed temporary/partial location on the destination volume,
+with safe ownership and collision checks. Keep an existing output intact
+until a successful commit. Do not follow arbitrary links or overwrite a
+changed/conflicting target. Recheck the destination before commit, close and
+flush the staged file, and atomically publish where supported.
+
+Resume is conditional, not a guarantee:
+
+- Track the partial byte length and enough trustworthy representation
+  identity to establish that the resource is unchanged (prefer a strong
+  ETag); verify the saved state belongs to the intended destination.
+- Request the remaining range with an appropriate validator, and verify
+  a `206 Partial Content` response has precisely the requested starting
+  offset, a compatible total length, and the expected representation.
+  Avoid content-encoding transformations that invalidate byte offsets.
+- A server that ignores ranges and returns `200`, changes a resource,
+  returns an inconsistent range or provides insufficient identity
+  must not have its response appended to the partial. Offer a clean
+  restart or a clear failure. Do not assume `416` proves completion.
+- Persist only minimal resume metadata; no credential secrets or full
+  signed URL history. A matching URL may be requested again after restart.
+  If safe recovery cannot be established, allow explicit discard/restart.
+- Define the cancellation/retention policy before coding: explicitly
+  discarded and non-resumable partials are cleaned up; retained partials are
+  identified as incomplete, have a retry/discard affordance, and must never
+  be indexed as completed results.
+
+A stored byte count is not a verified cryptographic checksum. Do not claim
+integrity beyond the verified response and available user/publisher digest.
+
+## Existing media-download improvements
+
+The goal is reliability and usability, not a second download-engine
+rewrite. Keep extraction, format selection, stream copy/merge, validation
+and output transactions consistent with the released media workflow.
+
+Before changing optimization settings, measure the existing pipeline with
+authorized test media: metadata extraction latency, redundant probes,
+progress update frequency, transfer vs postprocessing time and disk I/O.
+Improve clear bottlenecks and feedback where justified. Preserve format
+selection, cancellation, safe output and yt-dlp/FFmpeg capability behavior.
+
+Playlist selection, generalized output templates, persistent download history,
+global download queue/scheduler and parallel range acceleration need a
+separate UX/maintenance decision. None are prerequisites for direct downloads.
+
+## Proposed implementation batches
+
+1. Establish direct request/result/transfer-state models, URL and destination
+   validation, transport policy, partial ownership and local HTTP(S) fixtures.
+2. Implement streaming, progress, cancellation, final publication and
+   safe conditional resume/restart. Test both deterministic fake responses
+   and a local controlled test server.
+3. Integrate the direct service with application bootstrap, shared tasks
+   and dependency-independent mode UI. Keep current media mode working.
+4. Review measured media-download improvements and implement those agreed
+   within scope. Integrate completed outputs with the handoff contract.
+
+The [release acceptance checklist](release-checklist.md#download-checks)
+covers failure cases and native verification.

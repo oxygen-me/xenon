@@ -7,12 +7,21 @@ scripts in [packaging/windows](../packaging/windows/README.md).
 
 ## Reference
 
-- [Dependencies](reference/dependencies.md)
+- [Dependencies and policy](reference/dependencies.md)
+- [Product roadmap and backlog](reference/roadmap.md) — proposed future work, not release commitments.
 - [Legacy compatibility policy](reference/legacy-compatibility.md) — permanent installer and startup migration guarantees.
 - [Windows build instructions](../packaging/windows/README.md)
 - [Windows release checklist](../packaging/windows/RELEASE_CHECKLIST.md)
 
 ## Versions
+
+### 1.2 — Direct downloads and basic editing (planned)
+
+- [Scope](versions/1.2/scope.md) — release boundaries, priorities and batch order.
+- [Downloads design](versions/1.2/downloads-design.md) — direct-file transfers, resumability and media download improvements.
+- [Cross-feature actions design](versions/1.2/integration-design.md) — local-file handoffs across workspaces.
+- [Editor design](versions/1.2/editor-design.md) — preview feasibility, edit/export contract and operation proposals.
+- [Release acceptance](versions/1.2/release-checklist.md) — feature, compatibility and Windows release gates.
 
 ### 1.1 — Library and identity migration
 
