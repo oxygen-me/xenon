@@ -94,6 +94,7 @@ class Sidebar(QWidget):
             PageId.DOWNLOAD,
             PageId.TORRENT,
             PageId.CONVERT,
+            PageId.EDIT,
             PageId.INSPECT,
             PageId.LIBRARY,
             PageId.TASKS,

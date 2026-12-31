@@ -1,0 +1,191 @@
+"""Local Qt Multimedia playback, isolated from authoritative edit timing."""
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimediaWidgets import QVideoWidget
+from PySide6.QtWidgets import QLabel, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
+
+from xenon.gui.icons import set_themed_icon
+from xenon.gui.components.workspace_page import workspace_label
+from xenon.gui.theme.tokens import Spacing
+
+
+class MediaPreview(QWidget):
+    """Each loaded source owns its player, audio output and video surface."""
+
+    changed = Signal()
+    position_changed = Signal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._player = None
+        self._video = None
+        self._audio = None
+        self._volume = 25
+        self._source = None
+        self._error = ""
+        self.setProperty("workspacePanel", True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setMinimumHeight(150)
+
+        self._stack = QStackedWidget(self)
+        placeholder = QWidget()
+        layout = QVBoxLayout(placeholder)
+        layout.setSpacing(Spacing.SM)
+        layout.addStretch()
+        self._icon = QLabel()
+        self._icon.setFixedSize(48, 48)
+        layout.addWidget(self._icon, alignment=Qt.AlignmentFlag.AlignCenter)
+        self._label = workspace_label("Open a local media file", "subheading")
+        self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._label)
+        layout.addStretch()
+        self._stack.addWidget(placeholder)
+        self._placeholder = placeholder
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(Spacing.XS, Spacing.XS, Spacing.XS, Spacing.XS)
+        outer.addWidget(self._stack)
+        self._show_placeholder("Open a local media file", "video")
+
+    def _show_placeholder(self, message, icon):
+        self._label.setText(message)
+        set_themed_icon(self._icon, icon, size=48)
+        self._stack.setCurrentWidget(self._placeholder)
+
+    @property
+    def playing(self):
+        return (self._player is not None and
+                self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState)
+
+    @property
+    def can_play(self):
+        return self._player is not None and not self._error and self._player.mediaStatus() in (
+            QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferingMedia,
+            QMediaPlayer.MediaStatus.BufferedMedia, QMediaPlayer.MediaStatus.StalledMedia,
+            QMediaPlayer.MediaStatus.EndOfMedia,
+        )
+
+    @property
+    def can_seek(self):
+        return self.can_play and self._player.isSeekable() and self._player.duration() > 0
+
+    @property
+    def status(self):
+        if self._error:
+            return f"Preview unavailable: {self._error}"
+        if self._player is None:
+            return ""
+        if self._player.mediaStatus() == QMediaPlayer.MediaStatus.LoadingMedia:
+            return "Loading preview…"
+        if self._player.mediaStatus() == QMediaPlayer.MediaStatus.InvalidMedia:
+            return "Preview unavailable for this file."
+        if self.can_play and not self.can_seek:
+            return "This preview does not support seeking."
+        return ""
+
+    @property
+    def has_error(self):
+        return bool(self._error) or (
+            self._player is not None and
+            self._player.mediaStatus() == QMediaPlayer.MediaStatus.InvalidMedia
+        )
+
+    @property
+    def audio_track_count(self):
+        return len(self._player.audioTracks()) if self._player is not None else 0
+
+    @property
+    def active_audio_track(self):
+        return self._player.activeAudioTrack() if self._player is not None else -1
+
+    def load(self, source):
+        self.release()
+        self._source = source
+        player = QMediaPlayer(self)
+        self._player = player
+        self._audio = QAudioOutput(player)
+        self._audio.setVolume(self._volume / 100)
+        player.setAudioOutput(self._audio)
+
+        if source.video_track is not None:
+            video = QVideoWidget(self._stack)
+            video.setStyleSheet("background-color: #000000;")
+            video.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+            self._video = video
+            self._stack.addWidget(video)
+            self._stack.setCurrentWidget(video)
+            player.setVideoOutput(video)
+        else:
+            self._show_placeholder("Audio preview", "audio")
+
+        # Ignore signals from retired players, including already queued signals.
+        def changed(*args):
+            if self._player is player:
+                self._sync()
+
+        def position_changed(position):
+            if self._player is player:
+                self.position_changed.emit(position)
+
+        def error_occurred(error, message):
+            if self._player is player and error != QMediaPlayer.Error.NoError:
+                self._error = message or "The playback backend could not open the file."
+                self._sync()
+
+        for signal in (player.mediaStatusChanged, player.durationChanged,
+                       player.seekableChanged, player.playbackStateChanged,
+                       player.tracksChanged, player.activeTracksChanged):
+            signal.connect(changed)
+        player.positionChanged.connect(position_changed)
+        player.errorOccurred.connect(error_occurred)
+        player.setSource(QUrl.fromLocalFile(str(source.path)))
+        self._sync()
+
+    def _sync(self):
+        if self.has_error:
+            self._show_placeholder("Preview unavailable", "video")
+        self.changed.emit()
+
+    def toggle_playback(self):
+        if self.playing:
+            self.pause()
+        elif self.can_play:
+            if self._player.mediaStatus() == QMediaPlayer.MediaStatus.EndOfMedia:
+                self._player.setPosition(0)
+            self._player.play()
+
+    def pause(self):
+        if self.playing:
+            self._player.pause()
+
+    def seek(self, position_ms):
+        if self.can_seek:
+            self._player.setPosition(max(0, min(position_ms, self._player.duration())))
+
+    def set_volume(self, value):
+        self._volume = max(0, min(100, value))
+        if self._audio is not None:
+            self._audio.setVolume(self._volume / 100)
+
+    def set_audio_track(self, index):
+        if self._player is not None and 0 <= index < self.audio_track_count:
+            self._player.setActiveAudioTrack(index)
+
+    def release(self):
+        # Retire first, then disconnect the native rendering/audio endpoints and
+        # clear the URL. The old player's callbacks cannot affect the new source.
+        player, video = self._player, self._video
+        self._player = self._video = self._audio = self._source = None
+        self._error = ""
+        if player is not None:
+            player.stop()
+            player.setVideoOutput(None)
+            player.setAudioOutput(None)
+            player.setSource(QUrl())
+            player.deleteLater()
+        if video is not None:
+            self._stack.removeWidget(video)
+            video.hide()
+            video.deleteLater()
+        self._show_placeholder("Open a local media file", "video")
+        self.changed.emit()

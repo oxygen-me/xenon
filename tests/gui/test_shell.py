@@ -206,6 +206,7 @@ def test_existing_pages_remain_registered(shell_context):
     for page_id in (
         PageId.HOME,
         PageId.INSPECT,
+        PageId.EDIT,
         PageId.TASKS,
     ):
         assert shell._workspace.has_page(page_id)
@@ -1081,3 +1082,14 @@ def test_shutdown_waits_for_library_preview_workers(shell_context, monkeypatch):
     shell.closeEvent(second)
     assert second.isAccepted()
     library.dispose.assert_called_once_with()
+
+
+def test_editor_registered_and_disposed(shell_context):
+    shell, *_ = shell_context
+    from xenon.features.editing.presentation.page import EditPage
+
+    assert isinstance(shell._workspace.get_page(PageId.EDIT), EditPage)
+    shell.navigate(PageId.EDIT)
+    assert shell._sidebar.current_page == PageId.EDIT
+    shell.close()
+    assert shell._edit_page._disposed

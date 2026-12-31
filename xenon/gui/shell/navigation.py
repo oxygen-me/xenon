@@ -7,6 +7,7 @@ class PageId(StrEnum):
     HOME = "home"
     DOWNLOAD = "download"
     CONVERT = "convert"
+    EDIT = "edit"
     INSPECT = "inspect"
     LIBRARY = "library"
     TASKS = "tasks"
@@ -19,6 +20,7 @@ _PAGE_LABELS = {
     PageId.DOWNLOAD: "Downloads",
     PageId.TORRENT: "Torrents",
     PageId.CONVERT: "Convert",
+    PageId.EDIT: "Edit",
     PageId.INSPECT: "Inspect",
     PageId.LIBRARY: "Library",
     PageId.TASKS: "Tasks",

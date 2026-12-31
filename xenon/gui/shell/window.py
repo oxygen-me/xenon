@@ -62,6 +62,7 @@ from xenon.features.downloads.execution.direct_service import DirectDownloadServ
 from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
 from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
+from xenon.features.editing.presentation.page import EditPage
 from xenon.features.conversion.execution.service import ConversionService
 
 
@@ -275,6 +276,13 @@ class Shell(QMainWindow):
             PageId.CONVERT,
             self._convert_page,
         )
+
+        self._edit_page = EditPage(
+            event_bus=self._event_bus,
+            task_manager=self._task_manager,
+            media_probe_service=self._media_probe_service,
+        )
+        self.register_page(PageId.EDIT, self._edit_page)
 
         self._download_page = DownloadPage(
             event_bus=self._event_bus,
@@ -570,6 +578,7 @@ class Shell(QMainWindow):
             self._torrent_timer.stop()
             self._external_launch_timer.stop()
             self._external_launches.clear()
+            self._edit_page.dispose()
 
             self._sidebar.setEnabled(False)
             self._workspace.setEnabled(False)

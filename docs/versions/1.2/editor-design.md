@@ -1,8 +1,8 @@
 # Xenon 1.2.0 — basic media editor design
 
 Status: standalone Qt Multimedia probe full pass reported by maintainer;
-trim domain, validation and transactional export implemented. Transform/UI review
-and composition pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
+trim domain, validation, transactional export and first playback/timeline
+workspace implemented. Export UI, transform review and handoffs pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
 
 ## Product boundary
 
@@ -69,6 +69,34 @@ stack of conversion forms. Keep these layout priorities in the draft:
         In / Out time fields     Range duration
 ```
 
+### First workspace implementation
+
+The Edit entry sits immediately below Convert, using a scissors icon.
+The first pass contains an open/close source header, expandable preview,
+play/pause and seek-to-start controls, preview volume and audio track
+selection, a theme-aware timeline ruler and independently draggable
+in/out handles, exact HH:MM:SS.mmm fields, set-in/out-from-playhead
+buttons and range reset. It has no dormant export or transform buttons:
+those are added when their workflows are connected.
+
+Source loading uses the existing asynchronous MediaProbeService; bind
+the returned media to a captured local source identity and reject stale
+or invalid results. Replacing/closing a source cancels pending inspection,
+releases the old Qt Multimedia player/outputs and resets the timeline.
+Playback pauses on navigation away; shutdown retires the player before
+waiting on background tasks. No playback backend is created on shell
+startup. Preview uses the validated FFprobe timeline and requires
+successful inspection; a decoder/preview failure does not invalidate a
+successfully inspected range. Preview-only audio track/volume changes
+do not modify exported stream selection or audio levels.
+
+Use keyboard seeking (left/right 100 ms, Shift 1 second, Home/End) and
+the editable boundary fields. The range stays independent of the
+playhead. Ruler clicks seek even at overlapping boundary positions;
+dragging in/out handles never initiates playback. At minimum workspace
+size the preview can shrink to keep the timeline controls visible;
+scrolling remains the fallback for long/error messages and scaling.
+
 The highlighted range and playhead are independent. Audio-only sources
 use an audio playback state on the same timeline; do not require an
 artificial video frame. The tool area can move below the preview at
@@ -122,7 +150,8 @@ No advanced format-specific codec controls in the editor.
 
 The foundation uses a feature-owned `xenon/features/editing/` package following existing
 domain/validation/execution/presentation boundaries. Domain, validation and
-trim execution are implemented. Composition in application bootstrap is pending. The editing
+trim execution and initial presentation are implemented. Export service
+composition in application bootstrap is pending. The editing
 domain owns a source identity, trim range, approved transform parameters,
 export mode and absolute destination; it does not own Qt playback state,
 ffmpeg processes or arbitrary command arguments. A successful result
@@ -231,7 +260,7 @@ not a claim of output quality or native encoder availability.
   Integrated Windows and packaged acceptance remain required.
 
 Pixel transforms and audio removal remain pending explicit review.
-The task service is implemented; no editor page has been registered yet.
+The task service is implemented; its export action is not yet connected to the registered editor page.
 
 ### Stream copy versus precise export
 
