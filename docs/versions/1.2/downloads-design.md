@@ -1,6 +1,6 @@
 # Xenon 1.2.0 — downloads design
 
-Status: implementation in progress; first direct-download foundation batch. See the
+Status: implementation in progress; direct-download transport and staging foundations. See the
 [scope](scope.md). This document does not prescribe an exact widget layout.
 
 ## Existing architecture
@@ -74,17 +74,22 @@ a downloaded file automatically.
   Prefer HTTPS. For an explicitly selected plain HTTP URL, disclose that
   transport is unencrypted before transferring; never silently downgrade
   HTTPS to HTTP. A redirect may upgrade HTTP to HTTPS.
-- Validate each redirect and bound redirect depth. Reject non-HTTP(S)
-  destinations and embedded credentials. Do not forward sensitive
-  authentication information across origins. Do not persist or include
-  signed query tokens in routine logs.
+- Validate each redirect and bound redirect depth (five hops). Reject
+  non-HTTP(S) destinations and embedded credentials. Do not forward sensitive
+  authentication information across origins. Send range validators only to
+  the same previously observed final resource, identified by a SHA-256
+  fingerprint of its exact URL excluding the fragment. Do not persist or
+  include signed query tokens in routine logs.
 - For HTTPS, use native hostname and certificate verification with no weaker
   retry. The existing updater and managed-tool policies remain stricter
   HTTPS-only policies, including their repository, origin and port
   restrictions. Do not relax them to satisfy general file transfers.
-- Set bounded connection/read timeouts, handle errors explicitly, check
-  cancellation before/between reads, and close streams and handles on every
-  terminal path. Do not spin on errors or retry indefinitely.
+- Set bounded connection/read timeouts (15 seconds by default per blocking
+  operation), handle errors explicitly, check cancellation before/between
+  reads, and close streams and handles on every terminal path. Do not spin
+  on errors or retry indefinitely. The adapter requests identity encoding,
+  accepts unambiguous length/chunked/close-delimited framing, and rejects
+  inconsistent known response lengths.
 - Treat response names and headers as untrusted. Handle missing or malformed
   `Content-Length` and `Content-Disposition`, percent-encoded names,
   separators, Windows reserved names, alternate data streams and filename
@@ -101,11 +106,18 @@ or no ETA instead of inventing one. A slow connection must not block Qt's
 event loop. Treat end-of-stream as success only after verifying applicable
 response length and completion semantics.
 
-Stage in a managed temporary/partial location on the destination volume,
-with safe ownership and collision checks. Keep an existing output intact
-until a successful commit. Do not follow arbitrary links or overwrite a
-changed/conflicting target. Recheck the destination before commit, close and
-flush the staged file, and atomically publish where supported.
+Stage in a uniquely created `.xenon-direct-*` directory on the destination
+volume. Keep an existing output intact until a successful commit. The
+staging owner checks directory/file identity, detects ordinary external
+changes, rejects symlinks/reparse points and hard-linked partials, and
+removes only the owned partial on discard. Recheck the destination before
+publication, close and flush the staged file, and use atomic no-replace
+publication for previously absent destinations. Approved overwrite uses an
+atomic replacement after rechecking the existing file; this is not a
+filesystem-wide lock against another process racing the replacement.
+The initial staging class supports in-process ownership only; persistent
+resume registration and recovery are part of the worker batch. Exclude
+managed incomplete files from library folder indexing during integration.
 
 Resume is conditional, not a guarantee:
 
@@ -151,16 +163,16 @@ separate UX/maintenance decision. None are prerequisites for direct downloads.
 
 ## Proposed implementation batches
 
-1. Establish direct request/result/transfer-state models, URL and destination
-   validation, and redirect policy (foundation batch). Implement the transport
-   adapter, partial ownership and controlled HTTP(S) fixtures in the following
-   backend batch; the pure validation functions alone do not perform I/O.
-2. Implement streaming, progress, cancellation, final publication and
-   safe conditional resume/restart. Test both deterministic fake responses
-   and a local controlled test server.
-3. Integrate the direct service with application bootstrap, shared tasks
+1. **Foundation:** establish direct request/result/transfer-state models, URL
+   and destination validation, redirect policy (implemented).
+2. **Transport and staging:** bounded response streaming adapter, conditional
+   range validation, atomic publication and owned partial-file primitives;
+   deterministic responses and loopback HTTP tests (implemented).
+3. **Worker:** orchestrate streaming, progress, cancellation, final publication
+   and safe conditional resume/restart, including retained-state registration.
+4. Integrate the direct service with application bootstrap, shared tasks
    and dependency-independent mode UI. Keep current media mode working.
-4. Review measured media-download improvements and implement those agreed
+5. Review measured media-download improvements and implement those agreed
    within scope. Integrate completed outputs with the handoff contract.
 
 The [release acceptance checklist](release-checklist.md#download-checks)
