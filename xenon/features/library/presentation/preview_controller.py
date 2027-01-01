@@ -7,6 +7,12 @@ from xenon.features.library.application.preview_scheduler import PreviewSchedule
 from xenon.features.library.domain.previews import MAX_VISIBLE_PREVIEWS, PreviewTools, preview_key
 
 
+# Normal scrolling/resize changes are sampled immediately. Periodically
+# recheck a stable viewport too: QListView can complete its deferred item
+# layout without changing the viewport, scroll values or model row count.
+VISIBILITY_RESCAN_TICKS = 6
+
+
 def visible_entries(grid, model):
     """Sample the uniform cells intersecting the actually visible viewport."""
     rect = grid.viewport().visibleRegion().boundingRect()
@@ -40,6 +46,7 @@ class GridPreviewController(QObject):
         self._scheduler = PreviewScheduler(generate)
         self._pixmaps = {}
         self._state = None
+        self._ticks_since_scan = 0
         self._active = False
         self._closed = False
         self._timer = QTimer(self)
@@ -82,14 +89,19 @@ class GridPreviewController(QObject):
         grid = self._grid
         visible = grid.isVisible()
         region = grid.viewport().visibleRegion().boundingRect()
+        count = self._model.rowCount()
         state = (visible, region.x(), region.y(), region.width(), region.height(),
                  grid.verticalScrollBar().value(), grid.horizontalScrollBar().value(),
-                 grid.gridSize().width(), grid.gridSize().height(),
-                 self._model.rowCount(), self._tools)
-        if self._state != state:
-            self._state = state
-            self._scheduler.set_visible(visible_entries(grid, self._model) if visible else (),
-                                        self._tools)
+                 grid.gridSize().width(), grid.gridSize().height(), count, self._tools)
+        self._ticks_since_scan += 1
+        if self._state != state or self._ticks_since_scan >= VISIBILITY_RESCAN_TICKS:
+            entries = visible_entries(grid, self._model) if visible else ()
+            self._scheduler.set_visible(entries, self._tools)
+            self._ticks_since_scan = 0
+            # If a populated, exposed view produced no indices, don't mark
+            # it settled. Retry on the next tick rather than stranding jobs
+            # until the user happens to scroll or resize.
+            self._state = None if visible and not region.isEmpty() and count and not entries else state
         self._scheduler.pump()
         results = self._scheduler.results
         changed = False

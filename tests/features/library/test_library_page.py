@@ -550,23 +550,28 @@ def test_show_in_folder_revalidates_without_opening_file(context, tmp_path, monk
 
 def test_grid_icon_palette_tracks_light_and_dark(monkeypatch):
     from xenon.features.library.presentation import category_icons
-    from xenon.gui.theme.tokens import DARK_COLORS, LIGHT_COLORS
+    from xenon.gui.theme.tokens import colors_for
+    from xenon.shared.appearance import Theme
 
     render = Mock()
     monkeypatch.setattr(category_icons, "get_icon", render)
     for category in LibraryMediaType:
         if category is LibraryMediaType.ALL:
             continue
-        monkeypatch.setattr(category_icons, "current_colors", lambda: DARK_COLORS)
-        category_icons.category_icon(category)
-        dark_call = render.call_args
-        monkeypatch.setattr(category_icons, "current_colors", lambda: LIGHT_COLORS)
-        category_icons.category_icon(category)
-        light_call = render.call_args
-        expected = "file" if category is LibraryMediaType.UNKNOWN else category.value
-        assert dark_call.args == light_call.args == (expected,)
-        assert dark_call.kwargs["color"] != light_call.kwargs["color"]
-        assert dark_call.kwargs["preserve_selection_color"]
+        calls = {}
+        for theme in Theme:
+            monkeypatch.setattr(category_icons, "current_theme", lambda theme=theme: theme)
+            for accent in (None, "#C76BE3"):
+                monkeypatch.setattr(category_icons, "current_colors",
+                                    lambda theme=theme, accent=accent: colors_for(theme, accent))
+                category_icons.category_icon(category)
+                calls[theme, accent] = render.call_args
+                expected = "file" if category is LibraryMediaType.UNKNOWN else category.value
+                assert render.call_args.args == (expected,)
+                assert render.call_args.kwargs["preserve_selection_color"]
+            # A custom accent must not change semantic category icon colors.
+            assert calls[theme, None] == calls[theme, "#C76BE3"]
+        assert calls[Theme.DARK, None].kwargs["color"] != calls[Theme.LIGHT, None].kwargs["color"]
 
 
 def test_edit_action_requires_single_timed_media_selection(context, tmp_path):
@@ -749,6 +754,7 @@ def test_keyboard_multiselect_across_views(context, qtbot, mode, key):
 
 def test_thumbnails_are_opt_in_visible_grid_only(context, qtbot, tmp_path):
     from PySide6.QtGui import QColor, QImage
+    from PySide6.QtWidgets import QAbstractItemView
     from xenon.features.library.persistence.preferences import LibraryPreferencesStore
 
     _, service, bus, manager, entry = context
@@ -758,6 +764,8 @@ def test_thumbnails_are_opt_in_visible_grid_only(context, qtbot, tmp_path):
     calls = []
 
     def generate(record, key, tools, cancelled):
+        if cancelled():
+            return None
         calls.append(record.path)
         image = QImage(128, 72, QImage.Format.Format_RGB32)
         image.fill(QColor("#77aaff"))
@@ -776,19 +784,44 @@ def test_thumbnails_are_opt_in_visible_grid_only(context, qtbot, tmp_path):
         qtbot.wait(180)
         assert not calls
         page._thumbnail_option.setChecked(True)
-        qtbot.waitUntil(lambda: page._preview_controller.preview_for(records[0]) is not None)
+        grid = page._grid
+        first = page._model.index(0, 0)
+        grid.scrollTo(first, QAbstractItemView.ScrollHint.PositionAtTop)
+        def visible_records():
+            region = grid.viewport().visibleRegion()
+            return tuple(record for row, record in enumerate(records)
+                         if region.intersects(grid.visualRect(page._model.index(row, 0))))
+
+        qtbot.waitUntil(lambda: bool(visible_records()))
+        # Check an independently observed visible tile. Window clipping or
+        # DPI differences must not turn an offscreen row into the test target.
+        target = visible_records()[0]
+        controller = page._preview_controller
+        qtbot.waitUntil(lambda: controller.preview_for(target) is not None)
         assert 0 < len(calls) < len(records)
         assert all(path in {record.path for record in records} for path in calls)
+        scheduler = controller._scheduler
+        already_submitted = {future for future, _ in scheduler._running.values()}
         page._details_button.click()
         assert page._thumbnail_option.isHidden()
         assert page._thumbnail_option.isChecked()
-        assert page._preview_controller.preview_for(records[0]) is None
+        assert controller.preview_for(target) is None
+        assert not controller._active
+        assert not scheduler._wanted
+        assert all(future in already_submitted and cancel.is_set()
+                   for future, cancel in scheduler._running.values())
+        # A previously admitted worker can enter/finish concurrently with
+        # switching views. Drain those futures before counting invocations;
+        # no new work or stale images may appear in Details or List.
+        qtbot.waitUntil(lambda: all(future.done() for future in already_submitted))
         prior = len(calls)
         qtbot.wait(180)
         assert len(calls) == prior
         page._list_button.click()
         qtbot.wait(180)
         assert len(calls) == prior
+        assert not scheduler._wanted
+        assert not scheduler.results
         page.dispose()
         assert store.load().thumbnails
     finally:
@@ -923,3 +956,74 @@ def test_batch_selection_limit(context, tmp_path):
     assert not page._convert_button.isHidden()
     assert not page._convert_button.isEnabled()
     assert str(MAX_BATCH_SIZE) in page._selection_notice.text()
+
+
+def test_preview_visibility_resamples_after_delayed_layout(context, qtbot, monkeypatch):
+    """A delayed Qt item layout need not change viewport geometry or scroll values."""
+    from PySide6.QtGui import QColor, QImage
+    from PySide6.QtWidgets import QAbstractItemView
+    from xenon.features.library.domain.previews import preview_key
+    from xenon.features.library.presentation import preview_controller
+
+    _, service, bus, manager, entry = context
+    records = tuple(LibraryEntry(entry.path.with_name(f"video_{i}.mp4"), 100, 0) for i in range(90))
+    service.query.return_value = records
+    service.statistics.return_value = LibraryStatistics(len(records), 0, 9000)
+
+    def generate(record, key, tools, cancelled):
+        image = QImage(128, 72, QImage.Format.Format_RGB32)
+        image.fill(QColor("#77aaff"))
+        return image
+
+    page = LibraryPage(service, bus, manager, preview_generator=generate)
+    qtbot.addWidget(page)
+    try:
+        page.resize(1000, 720)
+        page.reload()
+        page.show()
+        page._grid_button.click()
+        page._thumbnail_option.setChecked(True)
+        controller = page._preview_controller
+        # Drive the controller explicitly so timer scheduling cannot hide a
+        # missed visibility refresh. Wait only for the real grid geometry.
+        controller._timer.stop()
+        grid = page._grid
+        first = page._model.index(0, 0)
+        grid.scrollTo(first, QAbstractItemView.ScrollHint.PositionAtTop)
+        qtbot.waitUntil(lambda: grid.viewport().visibleRegion().intersects(grid.visualRect(first)))
+        actual_visible = preview_controller.visible_entries
+        visible = actual_visible(grid, page._model)
+        assert records[0] in visible and 2 <= len(visible) < len(records)
+        samples = []
+
+        def delayed_sample(grid, model):
+            samples.append(1)
+            if len(samples) == 1:
+                return ()
+            if len(samples) == 2:
+                return (visible[1],)
+            return actual_visible(grid, model)
+
+        monkeypatch.setattr(preview_controller, "visible_entries", delayed_sample)
+        controller.tick()
+        assert len(samples) == 1
+        assert not controller._scheduler._wanted
+        controller.tick()
+        assert len(samples) == 2
+        assert set(controller._scheduler._wanted) == {preview_key(visible[1])}
+
+        # A partial sample must also be corrected after layout settles, even
+        # when the geometry-based cache key never changes.
+        for _ in range(preview_controller.VISIBILITY_RESCAN_TICKS):
+            controller.tick()
+        assert len(samples) == 3
+        assert set(controller._scheduler._wanted) == {preview_key(record) for record in visible}
+
+        def preview_ready():
+            controller.tick()
+            return controller.preview_for(records[0]) is not None
+
+        qtbot.waitUntil(preview_ready)
+    finally:
+        page.dispose()
+        qtbot.waitUntil(page.shutdown_previews)
