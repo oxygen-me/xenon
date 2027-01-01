@@ -141,3 +141,23 @@ keep existing single-item workflows available.
 - Queue persistence, bounded task history and explicit retry rules.
 - Aggregate progress when sizes/durations are unknown, worker cancellation,
   exit/restart behavior and concurrency tests on modest computers.
+
+### Direct download batch workspace
+
+Direct file downloads now offer independent Single file and Batch modes.
+Batch mode accepts up to 256 nonempty URL lines and one output folder.
+Review is local-only: editable proposed filenames are derived from URL
+paths, invalid links and duplicate destinations are flagged, and rows
+can be explicitly excluded. Unencrypted HTTP and replacement of existing
+files require separate per-row consent. A changed replacement destination
+invalidates consent; reviewed claims are compared again during atomic
+admission. Retained partials are not implicitly resumed or discarded;
+use Single file recovery or choose a different filename.
+
+Submitting a batch registers all included, valid rows or none of them.
+The panel shows per-member status and known progress, an aggregate count
+of finished jobs (not a byte percentage), and whole-batch cancellation.
+Individual jobs remain available in Tasks. Switching modes preserves the
+current draft and does not cancel either workflow. Drafts and batch
+summaries are session-only; review again to start another batch. The
+existing single-file recovery and saved-file handoff remain unchanged.

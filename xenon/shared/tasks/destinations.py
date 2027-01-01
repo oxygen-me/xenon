@@ -121,6 +121,9 @@ class DestinationReservations:
         self._owners: dict[tuple, str] = {}
         self._readers: dict[tuple, set[str]] = {}
 
+    def conflicts_with_output(self, claim: DestinationClaim) -> bool:
+        return any(key in self._owners or key in self._readers for key in claim.keys)
+
     def reserve_many(self, claims: dict[str, DestinationClaim],
                      sources: dict[str, tuple[SourceClaim, ...]] | None = None) -> None:
         sources = sources or {}

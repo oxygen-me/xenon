@@ -126,6 +126,11 @@ class TaskManager(QObject):
         tasks, _ = self._submit_many((submission,))
         return tasks[0]
 
+    def is_destination_reserved(self, claim: DestinationClaim) -> bool:
+        """Read-only preview; submission still checks all reservations atomically."""
+        self._assert_thread()
+        return self._reservations.conflicts_with_output(claim)
+
     def submit_batch(self, name: str, submissions: tuple[TaskSubmission, ...]) -> TaskBatch:
         """Reserve and register a complete batch before admitting any member."""
         if not isinstance(name, str) or not name.strip():
@@ -191,6 +196,8 @@ class TaskManager(QObject):
             if batch is not None:
                 task.batch_id = batch.id
             claim = DestinationClaim.capture(submission.destination) if submission.destination is not None else None
+            if submission.expected_destination is not None and claim != submission.expected_destination:
+                raise ValidationError("An output destination changed. Review the batch again.")
             if claim is not None:
                 if submission.allow_existing is False and claim.file_signature is not None:
                     raise ValidationError(f"Output already exists: {claim.canonical}")

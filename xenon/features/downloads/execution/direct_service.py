@@ -11,6 +11,7 @@ from xenon.features.downloads.execution.direct_engine import DirectDownloadEngin
 from xenon.features.downloads.execution.direct_resume import RetainedDirectDownload
 from xenon.features.downloads.validation.direct import validate_direct_request
 from xenon.shared.tasks.context import TaskContext
+from xenon.shared.tasks.destinations import DestinationClaim
 from xenon.shared.tasks.models import Task
 from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.shared.tasks.batches import MAX_BATCH_SIZE, TaskBatch, TaskSubmission
@@ -61,11 +62,20 @@ class DirectDownloadService:
             destination=request.output_path,
         )
 
-    def submit_batch(self, requests: tuple[DirectDownloadRequest, ...]) -> TaskBatch:
+    def submit_batch(
+        self, requests: tuple[DirectDownloadRequest, ...], *,
+        reviewed_destinations: tuple[DestinationClaim, ...] | None = None,
+    ) -> TaskBatch:
         if not isinstance(requests, tuple) or not 1 <= len(requests) <= MAX_BATCH_SIZE:
             raise ValidationError(f"Expected 1–{MAX_BATCH_SIZE} batch requests.")
+        if reviewed_destinations is not None and (
+            not isinstance(reviewed_destinations, tuple)
+            or len(reviewed_destinations) != len(requests)
+            or any(not isinstance(claim, DestinationClaim) for claim in reviewed_destinations)
+        ):
+            raise ValidationError("Invalid reviewed destinations.")
         submissions = []
-        for request in requests:
+        for index, request in enumerate(requests):
             if not isinstance(request, DirectDownloadRequest):
                 raise ValidationError("Invalid batch request.")
             validate_direct_request(request)
@@ -73,6 +83,7 @@ class DirectDownloadService:
                 f"Download {request.output_path.name}", self._execute, (request,),
                 category=TaskCategory.DIRECT_DOWNLOAD, destination=request.output_path,
                 allow_existing=request.overwrite,
+                expected_destination=reviewed_destinations[index] if reviewed_destinations is not None else None,
             ))
         return self._task_manager.submit_batch("Download files", tuple(submissions))
 

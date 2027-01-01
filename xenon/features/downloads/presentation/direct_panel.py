@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import QProcess, QSignalBlocker, QStandardPaths, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit,
+    QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit,
     QMessageBox, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -14,6 +14,7 @@ from xenon.features.downloads.domain.direct import DirectDownloadRequest, Direct
 from xenon.features.downloads.execution.direct_service import DirectDownloadService
 from xenon.features.downloads.execution.direct_resume import RetainedDirectDownload
 from xenon.features.downloads.presentation.formatting import format_bytes
+from xenon.features.downloads.presentation.direct_batch_panel import DirectBatchPanel
 from xenon.features.downloads.validation.direct import (
     suggest_direct_filename, validate_direct_filename, validate_direct_request,
 )
@@ -57,11 +58,36 @@ class DirectDownloadPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Spacing.XL)
-        layout.addWidget(self._build_recovery())
-        layout.addWidget(self._build_source())
-        layout.addWidget(self._build_destination())
-        layout.addWidget(self._build_transfer())
-        layout.addWidget(self._build_result())
+        modes = QHBoxLayout()
+        modes.setSpacing(Spacing.SM)
+        self._single_mode_button = QPushButton("Single file")
+        self._batch_mode_button = QPushButton("Batch")
+        self._mode_group = QButtonGroup(self)
+        self._mode_group.setExclusive(True)
+        for button in (self._single_mode_button, self._batch_mode_button):
+            button.setCheckable(True)
+            button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+            self._mode_group.addButton(button)
+            modes.addWidget(button)
+        modes.addStretch()
+        self._single_mode_button.setChecked(True)
+        layout.addLayout(modes)
+
+        self._single_workspace = QWidget()
+        single = QVBoxLayout(self._single_workspace)
+        single.setContentsMargins(0, 0, 0, 0)
+        single.setSpacing(Spacing.XL)
+        single.addWidget(self._build_recovery())
+        single.addWidget(self._build_source())
+        single.addWidget(self._build_destination())
+        single.addWidget(self._build_transfer())
+        single.addWidget(self._build_result())
+        layout.addWidget(self._single_workspace)
+        self._batch_panel = DirectBatchPanel(event_bus, task_manager, service, self)
+        self._batch_panel.finished.connect(self.refresh_retained)
+        self._batch_panel.hide()
+        layout.addWidget(self._batch_panel)
+        self._single_mode_button.toggled.connect(self._switch_mode)
 
         self._subscriptions = tuple(
             event_bus.subscribe(event_type, self._on_task_event)
@@ -75,6 +101,12 @@ class DirectDownloadPanel(QWidget):
         self._http_checkbox.toggled.connect(self._refresh_controls)
         self._refresh_controls()
         self.refresh_retained()
+
+    def _switch_mode(self, single: bool) -> None:
+        self._single_workspace.setVisible(single)
+        self._batch_panel.setVisible(not single)
+        if single:
+            self.refresh_retained()
 
     @staticmethod
     def _feedback() -> FeedbackLabel:
@@ -568,6 +600,7 @@ class DirectDownloadPanel(QWidget):
         if self._disposed:
             return
         self._disposed = True
+        self._batch_panel.dispose()
         self.cancel_download()
         for subscription in self._subscriptions:
             subscription.cancel()
