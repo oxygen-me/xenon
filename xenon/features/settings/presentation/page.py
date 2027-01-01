@@ -1,6 +1,7 @@
 """Application and media tool settings workspace."""
 
 from dataclasses import replace
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSignalBlocker, Signal
@@ -15,8 +16,9 @@ from xenon.shared.errors import XenonError
 from xenon.shared.events.types import (
     SchedulingPreferencesChanged, TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
-from xenon.infrastructure.dependencies.installer import install, managed_status, stage_update
-from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
+from xenon.application.dependencies.catalogue import ManagedDependencyCatalogue
+from xenon.shared.dependencies import DEPENDENCIES, ManagedOperation
+from xenon.shared.events.types import FFmpegAvailabilityChanged, FFmpegCapabilitiesChanged, YtDlpAvailabilityChanged
 from xenon.features.settings.domain.models import ApplicationSettings
 from xenon.shared.tasks.preferences import SchedulingPreferences, SCHEDULING_MAXIMUMS
 from xenon.features.settings.presentation.catalogue import (
@@ -28,6 +30,7 @@ from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.gui.presentation.dependency_status import (
     availability_tone, format_availability_source, format_availability_status,
+    format_managed_state, format_capability_state,
 )
 from xenon.application.dependencies.availability import ToolAvailabilityStatus
 from xenon.features.settings.presentation.formatting import (
@@ -39,7 +42,7 @@ from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 class SettingsPage(WorkspacePage):
     appearance_changed = Signal(object)
 
-    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None, appearance_service=None, request_restart=None):
+    def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None, appearance_service=None, request_restart=None, ffmpeg_capabilities=None):
         super().__init__("Settings", parent)
         self._service = service
         self._appearance_service = appearance_service
@@ -48,7 +51,9 @@ class SettingsPage(WorkspacePage):
         self._ytdlp = ytdlp
         self._disposed = False
         self._task_manager = task_manager
-        self._tools_root = tools_root
+        self._catalogue = (ManagedDependencyCatalogue(tools_root, task_manager)
+                           if tools_root is not None and task_manager is not None else None)
+        self._ffmpeg_capabilities = ffmpeg_capabilities
         self._install_id = None
         self._installed = False
         self._install_buttons = []
@@ -83,6 +88,7 @@ class SettingsPage(WorkspacePage):
             event_bus.subscribe(TaskProgressChanged, self._install_progress_changed),
             event_bus.subscribe(TaskStateChanged, self._install_state_changed),
             event_bus.subscribe(FFmpegAvailabilityChanged, self._availability_changed),
+            event_bus.subscribe(FFmpegCapabilitiesChanged, self._availability_changed),
             event_bus.subscribe(YtDlpAvailabilityChanged, self._availability_changed),
         )
         self._refresh_managed()
@@ -452,20 +458,17 @@ class SettingsPage(WorkspacePage):
         self._update_notice()
 
     def _build_tools(self, dependency_recovery):
-        tools = WorkspaceSection("Media tools", framed=True)
+        tools = WorkspaceSection("Dependency catalogue", framed=True)
         self._check_tools_button = QPushButton("Check current tools")
         self._check_tools_button.clicked.connect(self._check_tools)
         tools.header.addWidget(self._check_tools_button)
         self._tool_rows = {}
         self._tool_sections = {}
-        self._ffmpeg_status = self._build_tool(
-            tools, "ffmpeg", "FFmpeg / FFprobe", "Inspect, convert and process media files.",
-            self._ffmpeg, "directory",
-        )
-        self._ytdlp_status = self._build_tool(
-            tools, "yt-dlp", "yt-dlp", "Find and download media from supported links.",
-            self._ytdlp, "executable_path",
-        )
+        services = {"ffmpeg": self._ffmpeg, "yt-dlp": self._ytdlp}
+        statuses = {key: self._build_tool(tools, spec, services[key])
+                    for key, spec in DEPENDENCIES.items()}
+        self._ffmpeg_status = statuses["ffmpeg"]
+        self._ytdlp_status = statuses["yt-dlp"]
         self._install_section = WorkspaceSection("Tool installation")
         self._install_target = workspace_label("", "secondary")
         self._install_section.header.addWidget(self._install_target)
@@ -491,16 +494,36 @@ class SettingsPage(WorkspacePage):
             tools.body.addWidget(recovery)
         self._register_section(SettingsCategory.DEPENDENCIES, tools, tuple(self._tool_sections), rows=self._tool_sections)
 
-    def _build_tool(self, tools, tool, title, purpose, service, path_attribute):
-        section = WorkspaceSection(title)
+    def _build_tool(self, tools, spec, service):
+        tool = spec.key
+        section = WorkspaceSection(spec.title)
         status = self._feedback_label()
         section.header.addWidget(status)
-        section.body.addWidget(workspace_label(purpose, "secondary"))
+        section.body.addWidget(workspace_label(
+            spec.purpose + "\nUsed by: " + ", ".join(spec.features), "secondary",
+        ))
+        provider = workspace_label(
+            f"{spec.provider} · {spec.platform} · {spec.release_policy}", "secondary",
+        )
+        section.body.addWidget(provider)
+        links = workspace_label("", "secondary")
+        links.setTextFormat(Qt.TextFormat.RichText)
+        links.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        links.setOpenExternalLinks(True)
+        links.setText(" · ".join(
+            f'<a href="{escape(url, quote=True)}">{title}</a>'
+            for title, url in (("Releases", spec.release_url), ("Source", spec.source_url),
+                               ("Notices", spec.notice_url))
+        ))
+        section.body.addWidget(links)
         details = self._label("")
         details.hide()
         section.body.addWidget(details)
-        self._tool_rows[tool] = (service, status, details, path_attribute)
-        if self._task_manager is not None and self._tools_root is not None:
+        self._tool_rows[tool] = (service, status, details, spec.installation_path_attribute)
+        if tool == "ffmpeg" and self._ffmpeg_capabilities is not None:
+            self._capability_label = self._label("")
+            section.body.addWidget(self._capability_label)
+        if self._catalogue is not None:
             label = self._feedback_label()
             row = QHBoxLayout()
             row.addWidget(label, 1)
@@ -511,13 +534,14 @@ class SettingsPage(WorkspacePage):
             update = QPushButton("Update / repair")
             update.setAccessibleName("Update or repair managed " + tool)
             update.clicked.connect(lambda checked=False, tool=tool: self._install(tool, replacement=True))
-            row.addWidget(button)
-            row.addWidget(update)
+            for action in (button, update):
+                action.setToolTip(spec.verification)
+                row.addWidget(action)
             section.body.addLayout(row)
             self._install_buttons.extend((button, update))
             self._managed_controls[tool] = (label, button, update)
         tools.body.addWidget(section)
-        self._tool_sections["ffmpeg_tool" if tool == "ffmpeg" else "ytdlp_tool"] = section
+        self._tool_sections[spec.search_key] = section
         return status
 
     def _build_paths(self):
@@ -599,14 +623,22 @@ class SettingsPage(WorkspacePage):
     def _check_tools(self):
         if self._disposed or not self.isEnabled() or self._install_id is not None:
             return
-        for service, *_ in self._tool_rows.values():
+        self._refresh_managed()
+        self._update_notice()
+        for service in self._tool_check_services():
             if not service.availability.is_checking:
                 service.refresh()
+
+    def _tool_check_services(self):
+        services = [row[0] for row in self._tool_rows.values()]
+        if self._ffmpeg_capabilities is not None:
+            services.append(self._ffmpeg_capabilities)
+        return services
 
     def _update_check_button(self):
         self._check_tools_button.setEnabled(
             not self._disposed and self._install_id is None
-            and any(not service.availability.is_checking for service, *_ in self._tool_rows.values())
+            and any(not service.availability.is_checking for service in self._tool_check_services())
         )
 
     def _change_theme(self, index):
@@ -647,17 +679,16 @@ class SettingsPage(WorkspacePage):
     def _refresh_managed(self):
         self._pending_replacement = False
         for tool, (label, install_button, update_button) in self._managed_controls.items():
-            installed, queued, status = managed_status(self._tools_root, tool)
-            self._pending_replacement |= queued and 'pending' in status
-            label.set_feedback(
-                f"Managed installation: {status}",
-                FeedbackTone.WARNING if queued else FeedbackTone.NEUTRAL,
-            )
-            idle = not self._disposed and self._install_id is None and not queued
-            install_button.setVisible(not queued and not installed)
-            update_button.setVisible(not queued and installed)
-            install_button.setEnabled(idle and not installed)
-            update_button.setEnabled(idle and installed)
+            spec = DEPENDENCIES[tool]
+            state = self._catalogue.snapshot(tool)
+            self._pending_replacement |= state.restart_required
+            label.set_feedback(*format_managed_state(state))
+            idle = not self._disposed and self._install_id is None
+            for button, operation in ((install_button, ManagedOperation.INSTALL),
+                                      (update_button, ManagedOperation.UPDATE_REPAIR)):
+                allowed = state.allows(spec, operation)
+                button.setVisible(allowed)
+                button.setEnabled(idle and allowed)
         self._update_check_button()
 
     def _install(self, tool, *, replacement=False):
@@ -665,18 +696,18 @@ class SettingsPage(WorkspacePage):
             return
         if tool not in self._managed_controls:
             return
-        installed, queued, _ = managed_status(self._tools_root, tool)
-        if queued or installed != replacement:
+        spec = DEPENDENCIES[tool]
+        operation = ManagedOperation.UPDATE_REPAIR if replacement else ManagedOperation.INSTALL
+        if not self._catalogue.snapshot(tool).allows(spec, operation):
             self._refresh_managed()
             self._update_notice()
             return
-        action = 'Update / repair' if replacement else 'Install'
+        action = "Update / repair" if replacement else "Install"
         message = (
-            f'Download and verify the current {tool} release? '
-            'It will replace only the managed installation on restart. '
-            'The previous files will be retained.'
-            if replacement else
-            f'Download and install {tool} from its official distribution?'
+            f"Download and verify {spec.title} from {spec.provider}? "
+            + ("The replacement will activate on restart. Previous managed files will be retained."
+               if replacement else "Install into Xenon's managed directory. Restart to use it.")
+            + " Configured paths are not changed."
         )
         if QMessageBox.question(self, action + ' dependency', message,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -684,22 +715,23 @@ class SettingsPage(WorkspacePage):
             return
         if self._disposed or not self.isEnabled() or self._install_id is not None:
             return
-        installed, queued, _ = managed_status(self._tools_root, tool)
-        if queued or installed != replacement:
+        try:
+            task = self._catalogue.submit(tool, operation)
+        except (XenonError, RuntimeError) as error:
+            self._install_target.setText(spec.title)
+            self._install_feedback.set_feedback(str(error), FeedbackTone.ERROR)
+            self._install_feedback.show()
+            self._install_section.show()
             self._refresh_managed()
             self._update_notice()
             return
-        task = self._task_manager.submit(
-            action + ' ' + tool, stage_update if replacement else install,
-            self._tools_root, tool,
-        )
         self._replacement = replacement
         self._install_id = task.id
         self._refresh_managed()
         self._update_notice()
         self._install_feedback.set_feedback("")
         self._install_feedback.hide()
-        self._install_target.setText("FFmpeg / FFprobe" if tool == "ffmpeg" else tool)
+        self._install_target.setText(spec.title)
         self._install_detail_label.set_feedback(f"{action} {tool}: starting…", FeedbackTone.INFO)
         self._install_section.show()
         self._install_progress_bar.setRange(0, 0)
@@ -877,7 +909,7 @@ class SettingsPage(WorkspacePage):
                 installation = snapshot.installation
                 source = format_availability_source(installation.source)
                 version = getattr(installation, "version", None)
-                lines.append(f"{source} · {version}" if isinstance(version, str) and version else source)
+                lines.append("Selected: " + (f"{source} · {version}" if isinstance(version, str) and version else source))
                 lines.append(str(getattr(installation, attribute)))
             if snapshot.error:
                 lines.append(snapshot.error)
@@ -885,6 +917,10 @@ class SettingsPage(WorkspacePage):
                 lines.append("No valid installation found.")
             details.setText("\n".join(lines))
             details.setVisible(bool(lines))
+        if self._ffmpeg_capabilities is not None:
+            self._capability_label.setText(format_capability_state(
+                self._ffmpeg.availability, self._ffmpeg_capabilities.availability,
+            ))
         self._update_check_button()
 
     def dispose(self):
@@ -893,6 +929,8 @@ class SettingsPage(WorkspacePage):
         self._disposed = True
         self._restart_button.setEnabled(False)
         self._settings_search.setEnabled(False)
+        for button in (*self._install_buttons, self._check_tools_button, self._cancel_install_button):
+            button.setEnabled(False)
         if self._appearance_service is not None:
             self._theme_combo.setEnabled(False)
             self._accent_button.setEnabled(False)

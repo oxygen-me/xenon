@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 import re
 
+from xenon.shared.dependencies import DEPENDENCIES
+
 
 class SettingsCategory(StrEnum):
     APPEARANCE = "appearance"
@@ -84,12 +86,11 @@ ENTRIES = {entry.key: entry for entry in (
                  "Custom highlight, selection and focus color; applies immediately.",
                  "colour picker hex rgb tint highlight selection focus palette default reset ui visual"),
     *SCHEDULING_ENTRIES,
-    SettingEntry("ffmpeg_tool", SettingsCategory.DEPENDENCIES, "FFmpeg / FFprobe",
-                 "Inspect, convert and process media files.",
-                 "ffmpeg ffprobe check install repair managed dependencies version status"),
-    SettingEntry("ytdlp_tool", SettingsCategory.DEPENDENCIES, "yt-dlp",
-                 "Find and download media from supported links.",
-                 "ytdlp yt dlp check install repair managed dependencies version status"),
+    *(SettingEntry(
+        spec.search_key, SettingsCategory.DEPENDENCIES, spec.title, spec.purpose,
+        " ".join((spec.provider, *spec.features, spec.key.replace("-", ""),
+                  "check install repair managed dependencies version status source notices catalogue")),
+    ) for spec in DEPENDENCIES.values()),
     SettingEntry("ffmpeg_path", SettingsCategory.DEPENDENCIES, "FFmpeg / FFprobe directory",
                  "Custom tool path or automatic discovery; requires restart.",
                  "folder executable location directory dependency path paths custom tool override"),

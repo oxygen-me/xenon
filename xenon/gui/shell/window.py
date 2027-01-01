@@ -353,6 +353,7 @@ class Shell(QMainWindow):
                 request_update_install=self._request_update_install,
                 request_restart=self._request_restart,
                 appearance_service=self._appearance_service,
+                ffmpeg_capabilities=self._ffmpeg_capability_service,
             )
             self._settings_page.appearance_changed.connect(
                 self._apply_appearance

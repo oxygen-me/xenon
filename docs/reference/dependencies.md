@@ -52,9 +52,10 @@ not reimplement codecs or mature protocol engines just to reduce dependencies.
 A new Qt module, plugin or native runtime also requires actual bundle testing
 and distribution review even if its Python package is already installed.
 
-A [curated dependency catalogue](roadmap.md#dependency-catalogue) is a future
-option when another distinct external tool is justified, not a prerequisite
-for 1.2.0.
+The [curated dependency catalogue](../versions/2.0/dependency-catalogue.md)
+is exposed in Settings → Dependencies in 2.0. Managed installation and
+update/repair are user-authorized, use the existing verified release
+workflow, and do not overwrite a user-provided installation.
 
 ## Development and distribution
 

@@ -22,6 +22,8 @@ class TestSettingsCatalogue(TestCase):
         self.assertEqual(self.matches("  Dark THEME "), {"theme"})
         self.assertEqual(self.matches("accent palette"), {"accent"})
         self.assertEqual(self.matches("YT-DLP executable"), {"ytdlp_path"})
+        self.assertEqual(self.matches("gyan essentials"), {"ffmpeg_tool"})
+        self.assertEqual(self.matches("upstream releases"), {"ytdlp_tool"})
         self.assertEqual(self.matches("custom tool paths"), {"ffmpeg_path", "ytdlp_path"})
         self.assertEqual(self.matches("release page"), {"application_updates"})
         self.assertEqual(self.matches("concurrency"), {entry.key for entry in SCHEDULING_ENTRIES})

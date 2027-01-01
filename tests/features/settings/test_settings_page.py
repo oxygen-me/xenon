@@ -313,21 +313,33 @@ def test_tools_status_and_recheck(context, qtbot, tmp_path):
 
 
 def test_pending_replacement_has_no_install_action(context, qtbot, tmp_path, monkeypatch):
-    from xenon.features.settings.presentation import page as ui
+    from xenon.application.dependencies import catalogue
+    from xenon.application.dependencies.availability import ToolAvailabilityStatus
+    from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpInstallation
+    from xenon.shared.dependencies import ManagedDependencyState, ManagedRecordState
     _, service, _ = context
+    active = YtDlpInstallation(tmp_path / "external" / "yt-dlp.exe", "2026.12.01", "configured")
 
-    def managed_status(root, tool):
-        return (True, True, "installed; replacement pending") if tool == "yt-dlp" else (False, False, "not installed")
+    def managed_snapshot(root, tool):
+        return ManagedDependencyState(
+            installed=True, record=ManagedRecordState.RECORDED, recorded_version="2026.11.01",
+            files_complete=True, replacement_pending=True, staged_version="2026.12.31",
+        ) if tool == "yt-dlp" else ManagedDependencyState()
 
-    monkeypatch.setattr(ui, "managed_status", managed_status)
+    monkeypatch.setattr(catalogue, "managed_snapshot", managed_snapshot)
     page = SettingsPage(
         service, EventBus(), Mock(availability=FFmpegAvailability()),
-        Mock(availability=YtDlpAvailability()), task_manager=Mock(), tools_root=tmp_path,
+        Mock(availability=YtDlpAvailability(ToolAvailabilityStatus.AVAILABLE, active)),
+        task_manager=Mock(), tools_root=tmp_path,
         request_restart=Mock(),
     )
     qtbot.addWidget(page)
     label, install_button, update_button = page._managed_controls["yt-dlp"]
-    assert "replacement pending" in label.text()
+    assert "recorded version 2026.11.01" in label.text()
+    assert "replacement pending: 2026.12.31" in label.text()
+    details = page._tool_rows["yt-dlp"][2].text()
+    assert "Configured path · 2026.12.01" in details
+    assert str(active.executable_path) in details
     assert label.property("textRole") == "warning"
     assert install_button.isHidden() and update_button.isHidden()
     assert not install_button.isEnabled() and not update_button.isEnabled()
@@ -639,3 +651,55 @@ def test_failed_accent_save_keeps_current_swatch_and_does_not_emit(context, qtbo
         assert changed == []
     finally:
         page.dispose()
+
+
+def test_capability_summary_tracks_selected_tool(context, qtbot, tmp_path):
+    from xenon.application.dependencies.availability import ToolAvailabilityStatus
+    from xenon.application.dependencies.capability_availability import FFmpegCapabilityAvailability
+    from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegInstallation
+    from xenon.shared.events.types import FFmpegCapabilitiesChanged
+    from xenon.shared.media.capabilities import FFmpegCapabilities, FormatCapability
+
+    _, service, _ = context
+    bus = EventBus()
+    active = FFmpegInstallation(tmp_path, tmp_path / "ffmpeg.exe", tmp_path / "ffprobe.exe", "managed", "9.1")
+    ffmpeg = Mock(availability=FFmpegAvailability(ToolAvailabilityStatus.AVAILABLE, active))
+    capabilities = Mock(availability=FFmpegCapabilityAvailability())
+    page = SettingsPage(service, bus, ffmpeg, Mock(availability=YtDlpAvailability()),
+                        ffmpeg_capabilities=capabilities)
+    qtbot.addWidget(page)
+    assert "not checked" in page._capability_label.text()
+    discovered = FFmpegCapabilities(muxers=(FormatCapability(("mp4",), "MP4"),))
+    capabilities.availability = FFmpegCapabilityAvailability(ToolAvailabilityStatus.AVAILABLE, active, discovered)
+    bus.publish(FFmpegCapabilitiesChanged())
+    assert "1 muxers" in page._capability_label.text()
+    assert "9.1" in page._tool_rows["ffmpeg"][2].text()
+    ffmpeg.availability = FFmpegAvailability(ToolAvailabilityStatus.UNCHECKED)
+    page._availability_changed()
+    assert "not confirmed" in page._capability_label.text()
+    page._check_tools_button.click()
+    capabilities.refresh.assert_called_once()
+    page.dispose()
+
+
+
+def test_install_revalidates_managed_state_after_confirmation(context, qtbot, tmp_path, monkeypatch):
+    _, service, _ = context
+    manager = Mock()
+    root = tmp_path / "tools"
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()),
+                        Mock(availability=YtDlpAvailability()), task_manager=manager, tools_root=root)
+    qtbot.addWidget(page)
+
+    def confirm(*args):
+        (root / "ffmpeg").mkdir(parents=True)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", confirm)
+    _, install, repair = page._managed_controls["ffmpeg"]
+    install.click()
+    manager.submit.assert_not_called()
+    assert "state changed" in page._install_feedback.text()
+    assert install.isHidden()
+    assert repair.isEnabled()
+    page.dispose()

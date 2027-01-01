@@ -10,7 +10,7 @@ def mock_executable_validation(monkeypatch):
     monkeypatch.setattr(
         FFmpegLocator,
         "_validate_executable",
-        staticmethod(lambda executable, expected_name: True),
+        staticmethod(lambda executable, expected_name: "9.1"),
     )
 
 

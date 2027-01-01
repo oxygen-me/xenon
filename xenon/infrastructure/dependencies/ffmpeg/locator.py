@@ -17,6 +17,7 @@ class FFmpegInstallation:
     ffmpeg_path: Path
     ffprobe_path: Path
     source: str
+    version: str | None = None
 
 
 class FFmpegLocator:
@@ -45,7 +46,8 @@ class FFmpegLocator:
         if not ffmpeg_path.is_file() or not ffprobe_path.is_file():
             return None
 
-        if not FFmpegLocator._validate_executable(ffmpeg_path, "ffmpeg"):
+        version = FFmpegLocator._validate_executable(ffmpeg_path, "ffmpeg")
+        if not version:
             return None
 
         if not FFmpegLocator._validate_executable(ffprobe_path, "ffprobe"):
@@ -56,6 +58,7 @@ class FFmpegLocator:
             ffmpeg_path=ffmpeg_path,
             ffprobe_path=ffprobe_path,
             source=source,
+            version=version,
         )
 
     def _candidate_allowed(self, directory: Path) -> bool:
@@ -117,19 +120,17 @@ class FFmpegLocator:
     def _validate_executable(
             executable: Path,
             expected_name: str,
-    ) -> bool:
+    ) -> str | None:
         try:
             result = run_managed(
                 [str(executable), "-version"],
                 timeout=5,
             )
-
         except (OSError, subprocess.TimeoutExpired):
-            return False
+            return None
 
-        return (
-                result.returncode == 0
-                and result.stdout.startswith(
-            f"{expected_name} version "
-        )
-        )
+        prefix = f"{expected_name} version "
+        if result.returncode != 0 or not result.stdout.startswith(prefix):
+            return None
+        parts = result.stdout[len(prefix):].split(maxsplit=1)
+        return parts[0] if parts else None

@@ -9,6 +9,7 @@ from tests._paths import REPOSITORY_ROOT
 
 SHARED_MODULES = (
     "xenon.shared.appearance",
+    "xenon.shared.dependencies",
     "xenon.shared.errors",
     "xenon.shared.events.bus",
     "xenon.shared.events.types",

@@ -165,3 +165,15 @@ def test_rejects_wrong_executable(
         tmp_path / "ffprobe.exe",
         "ffprobe",
     )
+
+
+def test_directory_reports_version_without_an_extra_probe(tmp_path, capture):
+    (tmp_path / "ffmpeg.exe").touch()
+    (tmp_path / "ffprobe.exe").touch()
+    capture.side_effect = (
+        subprocess.CompletedProcess([], 0, "ffmpeg version 9.1-essentials_build\n", ""),
+        subprocess.CompletedProcess([], 0, "ffprobe version 9.1-essentials_build\n", ""),
+    )
+    installation = FFmpegLocator._validate_directory(tmp_path, "configured")
+    assert installation.version == "9.1-essentials_build"
+    assert capture.call_count == 2

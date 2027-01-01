@@ -14,14 +14,17 @@ from time import sleep
 from uuid import uuid4
 
 from xenon.shared.errors import OperationError, XenonError
+from xenon.shared.dependencies import (
+    DEPENDENCIES, ManagedDependencyState, ManagedRecordState, dependency_spec,
+)
 
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegInstallation, FFmpegLocator
 from xenon.infrastructure.network.https import open_https
 from xenon.infrastructure.processes.capture import run_managed
 from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 
-FFMPEG = 'https://api.github.com/repos/GyanD/codexffmpeg/releases/latest'
-YTDLP = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/'
+FFMPEG = DEPENDENCIES["ffmpeg"].release_endpoint
+YTDLP = DEPENDENCIES["yt-dlp"].release_endpoint
 LIMIT = 512 * 1024 * 1024
 
 
@@ -136,7 +139,7 @@ def extract_pair(context, archive, destination):
                     output.write(chunk)
 
 
-TOOLS = ('ffmpeg', 'yt-dlp')
+TOOLS = tuple(DEPENDENCIES)
 MANIFEST = '.xenon-installation.json'
 _LOCK = Lock()
 
@@ -161,13 +164,12 @@ def _check_path(path, *, directory):
 
 
 def _paths(root, tool):
-    if tool not in TOOLS:
-        raise OperationError('Unknown dependency.')
+    tool = dependency_spec(tool).key
     return root / tool, root / ('.pending-' + tool), root / ('.backup-' + tool)
 
 
 def _executables(tool):
-    return ('bin/ffmpeg.exe', 'bin/ffprobe.exe') if tool == 'ffmpeg' else ('yt-dlp.exe',)
+    return dependency_spec(tool).executables
 
 
 def _validate(directory, tool):
@@ -191,6 +193,8 @@ def _version(tool, installation):
         return version if isinstance(version, str) else None
     if not isinstance(installation, FFmpegInstallation):
         return None
+    if installation.version:
+        return installation.version
     try:
         result = run_managed([str(installation.ffmpeg_path), '-version'], timeout=5)
         match = re.match(r'ffmpeg version (\S+)', result.stdout)
@@ -309,8 +313,7 @@ def _resolve_ffmpeg_release(context, work):
     asset = matches[0]
 
     url = (
-        'https://github.com/GyanD/codexffmpeg/releases/download/'
-        f'{version}/{asset_name}'
+        DEPENDENCIES['ffmpeg'].release_url + f'/download/{version}/{asset_name}'
     )
 
     if asset.get('browser_download_url') != url:
@@ -536,30 +539,66 @@ def recover_updates(root: Path) -> tuple[str, ...]:
     return tuple(messages)
 
 
-def managed_status(root: Path, tool: str) -> tuple[bool, bool, str]:
-    """Cheap UI snapshot; no download or execution."""
+def managed_snapshot(root: Path, tool: str) -> ManagedDependencyState:
+    """Observe managed files and recorded versions without running or hashing them."""
     target, pending, backup = _paths(root, tool)
+    installed = queued = recovery = complete = False
+    record = ManagedRecordState.ABSENT
+    version = staged_version = None
     try:
         if _present(root):
             _check_path(root, directory=True)
         installed = _present(target)
-        queued = _present(pending) or _present(backup)
-        status = 'not installed'
+        queued = _present(pending)
+        recovery = _present(backup)
         if installed:
             _check_path(target, directory=True)
-            status = 'installed (version not recorded)'
+            record = ManagedRecordState.UNRECORDED
             if _present(target / MANIFEST):
                 try:
                     version = _read_record(target, tool).get('version')
-                    if version:
-                        status = 'installed: ' + version
+                    record = ManagedRecordState.RECORDED
                 except (OperationError, OSError):
-                    status = 'installed (invalid version record; repair available)'
-        if _present(pending):
-            version = _read_record(pending, tool).get('version')
-            status += '; replacement pending' + (': ' + version if version else '')
-        if _present(backup):
-            status += '; recovery pending'
-        return installed, queued, status
+                    record = ManagedRecordState.INVALID
+            # Only inspect the known executable paths; missing/damaged files
+            # are repairable by staging a replacement, never by deleting them.
+            try:
+                if tool == 'ffmpeg':
+                    _check_path(target / 'bin', directory=True)
+                for name in _executables(tool):
+                    _check_path(target / name, directory=False)
+                complete = True
+            except (OperationError, OSError):
+                complete = False
+        if queued:
+            staged_version = _read_record(pending, tool).get('version')
+        if recovery:
+            _check_path(backup, directory=True)
     except (OperationError, OSError) as error:
-        return False, True, f'managed state unavailable: {error}'
+        problem = str(error)
+    else:
+        problem = None
+    return ManagedDependencyState(
+        installed=installed, record=record, recorded_version=version,
+        files_complete=complete, replacement_pending=queued,
+        staged_version=staged_version, recovery_pending=recovery, error=problem,
+    )
+
+
+def managed_status(root: Path, tool: str) -> tuple[bool, bool, str]:
+    """Compatibility summary for callers of the original installer contract."""
+    state = managed_snapshot(root, tool)
+    if state.error:
+        return False, True, f'managed state unavailable: {state.error}'
+    status = 'not installed'
+    if state.installed:
+        status = 'installed (version not recorded)'
+        if state.record is ManagedRecordState.INVALID:
+            status = 'installed (invalid version record; repair available)'
+        elif state.recorded_version:
+            status = 'installed: ' + state.recorded_version
+    if state.replacement_pending:
+        status += '; replacement pending' + (': ' + state.staged_version if state.staged_version else '')
+    if state.recovery_pending:
+        status += '; recovery pending'
+    return state.installed, state.blocked, status
