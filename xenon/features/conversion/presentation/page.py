@@ -370,11 +370,18 @@ class ConvertPage(WorkspacePage):
             self._single_workspace.setVisible(single)
             self._batch_panel.setVisible(not single)
 
-    def add_batch_files(self, paths: tuple[Path, ...]) -> bool:
+    def show_single_mode(self) -> None:
+        """Reveal the existing single-file configuration without replacing it."""
+        if not self._disposed and self._batch_panel is not None:
+            self._single_mode_button.setChecked(True)
+
+    def add_batch_files(self, paths: tuple[Path, ...], *, raise_on_error: bool = False) -> bool:
         """Add a selection to the independent batch workspace."""
         if self._disposed or self._batch_panel is None:
+            if raise_on_error:
+                raise ValidationError("Batch conversion is unavailable.")
             return False
-        if not self._batch_panel.add_files(paths):
+        if not self._batch_panel.add_files(paths, raise_on_error=raise_on_error):
             return False
         self._batch_mode_button.setChecked(True)
         return True
@@ -637,8 +644,7 @@ class ConvertPage(WorkspacePage):
                 self.container,
             )
 
-        if self._batch_panel is not None:
-            self._single_mode_button.setChecked(True)
+        self.show_single_mode()
         self._invalidate_probe()
 
         self._input_path = path

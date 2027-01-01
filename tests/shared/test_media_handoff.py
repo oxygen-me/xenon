@@ -10,7 +10,7 @@ from unittest.mock import patch
 from xenon.shared.errors import ValidationError
 from xenon.shared.media.handoff import (
     HandoffTarget, direct_media_targets, inspected_can_convert, inspected_can_edit,
-    committed_media_can_edit, validate_handoff_file,
+    committed_media_can_edit, validate_handoff_file, MediaBatchHandoff, validate_batch_handoff,
 )
 from xenon.shared.media.models import MediaFormat, MediaInfo, AudioStream, VideoStream
 
@@ -113,3 +113,41 @@ class TestMediaHandoff(unittest.TestCase):
             with patch("xenon.shared.files.validation.validate_local_path"), patch.object(Path, "lstat", lstat):
                 with self.assertRaisesRegex(ValidationError, "Linked paths"):
                     validate_handoff_file(root / "clip.mp4")
+
+    def test_batch_shape_is_validated_before_filesystem_access(self):
+        from xenon.shared.tasks.batches import MAX_BATCH_SIZE
+        a, b = Path("first.mp4"), Path("second.mp4")
+        for paths, target in (
+            ((a,), HandoffTarget.CONVERT),
+            ((a, b), HandoffTarget.EDIT),
+            ((a, Path("FIRST.MP4")), HandoffTarget.CONVERT),
+            ((a, "second.mp4"), HandoffTarget.CONVERT),
+            ([a, b], HandoffTarget.CONVERT),
+            (tuple(Path(f"{i}.mp4") for i in range(MAX_BATCH_SIZE + 1)), HandoffTarget.CONVERT),
+        ):
+            with self.subTest(paths=paths, target=target), patch(
+                "xenon.shared.media.handoff.validate_handoff_file"
+            ) as validate, self.assertRaises(ValidationError):
+                validate_batch_handoff(MediaBatchHandoff(paths, target))
+            validate.assert_not_called()
+
+    def test_batch_file_validation_rejects_any_invalid_member(self):
+        from contextlib import nullcontext
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            first, second = root / "first.mp4", root / "second.flac"
+            first.touch()
+            second.touch()
+            image = root / "cover.png"
+            image.touch()
+            staging = root / ".xenon-direct-abcdefgh"
+            staging.mkdir()
+            partial = staging / "clip.mp4"
+            partial.touch()
+            syntax = (nullcontext() if os.name == "nt"
+                      else patch("xenon.shared.files.validation.validate_local_path"))
+            with syntax:
+                validate_batch_handoff(MediaBatchHandoff((first, second), HandoffTarget.CONVERT))
+                for invalid in (root / "missing.mp4", root, image, partial):
+                    with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                        validate_batch_handoff(MediaBatchHandoff((first, invalid), HandoffTarget.CONVERT))

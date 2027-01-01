@@ -226,5 +226,21 @@ actual per-member status and aggregate completed-job counts. Cancel batch
 requests cancellation of every remaining member. Switching modes leaves
 both workflows independent. Transient probe tasks are removed on release;
 conversion tasks and their outcomes remain in Tasks. Adding files after
-completion starts a new draft. Library multi-selection routing can use
-the public Convert batch-entry method in the next checkpoint.
+completion starts a new draft.
+
+### Library batch handoff
+
+Select multiple indexed audio/video files with usable metadata in List,
+Details or Grid to reveal Convert batch, also available in the selection
+menu. The whole selection is required: marked-missing files, unsupported
+or uninspected entries, and selections over 256 files block the action.
+A stale selection or a file that disappears before dispatch is rejected
+without navigating. The shell validates every path and tool availability
+before appending the selection in Library display order to the current
+Convert batch draft. Existing draft paths are deduplicated. An active
+batch or a selection exceeding remaining draft capacity rejects the
+whole handoff; no partial additions are made. A completed batch can be
+replaced by a new draft. Neither inspection nor conversion is started
+implicitly. The single-file configuration remains independent, and
+single-file handoffs reveal Single file mode. Inspect and Edit remain
+single-selection actions.

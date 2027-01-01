@@ -15,7 +15,9 @@ from PySide6.QtWidgets import (
 
 from xenon.shared.appearance import Theme
 from xenon.shared.errors import ValidationError, XenonError
-from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, validate_handoff_file
+from xenon.shared.media.handoff import (
+    HandoffTarget, MediaBatchHandoff, MediaHandoff, validate_batch_handoff, validate_handoff_file,
+)
 from xenon.shared.media.extensions import IMAGE_EXTENSIONS
 from xenon.gui.components.action_popup import ask_action
 from xenon.application.launch.request import LaunchRequest, MAX_PENDING
@@ -412,12 +414,20 @@ class Shell(QMainWindow):
             if not self._external_launches:
                 self._external_launch_timer.stop()
 
-    def _dispatch_handoff(self, request: MediaHandoff, report_error) -> None:
+    def _dispatch_handoff(self, request: MediaHandoff | MediaBatchHandoff, report_error) -> None:
         """Route explicit media actions; never submit conversion/export work."""
         if self._closing or self._dispatching_handoff:
             return
         self._dispatching_handoff = True
         try:
+            if isinstance(request, MediaBatchHandoff):
+                validate_batch_handoff(request)
+                if not self._ffmpeg_availability_service.availability.is_available:
+                    raise ValidationError("Media processing tools are not ready. Check tools in Settings.")
+                if not self._convert_page.add_batch_files(request.paths, raise_on_error=True):
+                    raise ValidationError("Unable to add files to the conversion batch.")
+                self.navigate(PageId.CONVERT)
+                return
             if not isinstance(request, MediaHandoff) or not isinstance(request.target, HandoffTarget):
                 raise ValidationError("Invalid media action.")
             if request.target not in (HandoffTarget.INSPECT, HandoffTarget.CONVERT, HandoffTarget.EDIT):
@@ -444,6 +454,7 @@ class Shell(QMainWindow):
                 raise ValidationError("Conversion or source inspection is already active.")
             current = self._convert_page.input_path
             if current == path:
+                self._convert_page.show_single_mode()
                 self.navigate(PageId.CONVERT)
                 return
             if current is not None and not ask_action(

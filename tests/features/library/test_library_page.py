@@ -1,6 +1,6 @@
 from pathlib import Path
 from unittest.mock import Mock
-from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, MediaBatchHandoff
 
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
@@ -828,3 +828,98 @@ def test_preview_jobs_cancel_when_grid_hidden(context, qtbot):
     finally:
         page.dispose()
         qtbot.waitUntil(page.shutdown_previews)
+
+
+def test_multi_convert_dispatch(context, tmp_path):
+    page, service, *_ = context
+    video, audio = tmp_path / "clip.mp4", tmp_path / "track.flac"
+    video.touch()
+    audio.touch()
+    service.query.return_value = (
+        LibraryEntry(video, 0, 0, video_codec="h264"),
+        LibraryEntry(audio, 0, 0, audio_codec="flac"),
+    )
+    page.reload()
+    select_entry(page, 1)
+    select_entry(page, 0, extend=True)
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    assert page._convert_button.text() == "Convert batch"
+    assert not page._convert_button.isHidden()
+    assert page._convert_button.isEnabled()
+    assert page._inspect_button.isHidden()
+    assert page._edit_button.isHidden()
+    page._details_button.click()
+    page._convert_button.click()
+    callback.assert_called_once_with(MediaBatchHandoff((video, audio), HandoffTarget.CONVERT))
+    callback.reset_mock()
+    menu = page._selection_menu()
+    action = next(action for action in menu.actions() if action.text() == "Convert batch")
+    action.trigger()
+    callback.assert_called_once_with(MediaBatchHandoff((video, audio), HandoffTarget.CONVERT))
+    callback.reset_mock()
+    select_entry(page, 0)
+    action.trigger()
+    callback.assert_not_called()
+    assert "selection changed" in page._feedback.text()
+    assert page._convert_button.text() == "Convert"
+    page._convert_button.click()
+    callback.assert_called_once_with(MediaHandoff(video, HandoffTarget.CONVERT))
+
+
+def test_mixed_batch_disabled(context, tmp_path):
+    page, service, *_ = context
+    valid = tmp_path / "clip.mp4"
+    valid.touch()
+    service.query.return_value = (
+        LibraryEntry(valid, 0, 0, video_codec="h264"),
+        LibraryEntry(tmp_path / "notes.txt", 0, 0),
+        LibraryEntry(tmp_path / "missing.mp4", 0, 0, video_codec="h264", missing=True),
+    )
+    page.reload()
+    page._list.selectAll()
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    assert not page._convert_button.isHidden()
+    assert not page._convert_button.isEnabled()
+    assert "1 marked missing" in page._selection_notice.text()
+    assert "1 unsupported or uninspected" in page._selection_notice.text()
+    menu = page._selection_menu()
+    action = next(action for action in menu.actions() if action.text() == "Convert batch")
+    assert not action.isEnabled()
+    page._open_selected(HandoffTarget.CONVERT)
+    callback.assert_not_called()
+    assert "Deselect" in page._feedback.text()
+
+
+def test_stale_batch_file_rejected(context, tmp_path):
+    page, service, *_ = context
+    first, second = tmp_path / "first.mp4", tmp_path / "second.mp4"
+    first.touch()
+    second.touch()
+    service.query.return_value = tuple(
+        LibraryEntry(path, 0, 0, video_codec="h264") for path in (first, second)
+    )
+    page.reload()
+    page._list.selectAll()
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    assert page._convert_button.isEnabled()
+    second.unlink()
+    page._convert_button.click()
+    callback.assert_not_called()
+    assert second.name in page._feedback.text()
+
+
+def test_batch_selection_limit(context, tmp_path):
+    from xenon.shared.tasks.batches import MAX_BATCH_SIZE
+    page, service, *_ = context
+    service.query.return_value = tuple(
+        LibraryEntry(tmp_path / f"{i}.mp4", 0, 0, video_codec="h264")
+        for i in range(MAX_BATCH_SIZE + 1)
+    )
+    page.reload()
+    page._list.selectAll()
+    assert not page._convert_button.isHidden()
+    assert not page._convert_button.isEnabled()
+    assert str(MAX_BATCH_SIZE) in page._selection_notice.text()

@@ -12,7 +12,7 @@ from xenon.application.dependencies.capability_availability import (
 )
 from xenon.features.torrents.application.service import TorrentService
 from xenon.shared.events.bus import EventBus
-from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, MediaBatchHandoff
 from xenon.shared.tasks.models import Task
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.application.dependencies.availability import FFmpegAvailability
@@ -1183,3 +1183,72 @@ def test_editor_registered_and_disposed(shell_context):
     assert shell._sidebar.current_page == PageId.EDIT
     shell.close()
     assert shell._edit_page._disposed
+
+
+def test_batch_handoff_preserves_independent_drafts(shell_context, tmp_path, monkeypatch):
+    shell, _, availability, _, service = shell_context
+    availability.availability = Mock(is_available=True)
+    page = shell._convert_page
+    single, first, second = tuple(tmp_path / name for name in ("single.mp4", "first.mp4", "second.flac"))
+    for path in (single, first, second):
+        path.touch()
+    page._input_path = single
+    assert page.add_batch_files((first,))
+    page.show_single_mode()
+    ask = Mock()
+    select = Mock()
+    monkeypatch.setattr("xenon.gui.shell.window.ask_action", ask)
+    monkeypatch.setattr(page, "select_file", select)
+    error = Mock()
+    shell._dispatch_handoff(MediaBatchHandoff((first, second), HandoffTarget.CONVERT), error)
+    assert shell._sidebar.current_page == PageId.CONVERT
+    assert page._batch_mode_button.isChecked()
+    assert tuple(entry.path for entry in page._batch_panel._entries) == (first, second)
+    assert page.input_path == single
+    assert not page._batch_panel._inspection_rows
+    service.submit_batch.assert_not_called()
+    error.assert_not_called()
+    ask.assert_not_called()
+    select.assert_not_called()
+
+    shell._dispatch_handoff(MediaHandoff(single, HandoffTarget.CONVERT), error)
+    assert page._single_mode_button.isChecked()
+    assert tuple(entry.path for entry in page._batch_panel._entries) == (first, second)
+    error.assert_not_called()
+    ask.assert_not_called()
+    select.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["missing", "directory", "image", "duplicate", "single", "target", "tools", "busy", "capacity"])
+def test_batch_handoff_rejected_without_changing_draft(shell_context, tmp_path, monkeypatch, reason):
+    shell, _, availability, _, service = shell_context
+    availability.availability = Mock(is_available=reason != "tools")
+    page = shell._convert_page
+    existing, first, second = tuple(
+        tmp_path / name for name in ("existing.mp4", "first.mp4", "cover.png" if reason == "image" else "second.mp4")
+    )
+    existing.touch()
+    first.touch()
+    if reason == "directory":
+        second.mkdir()
+    elif reason != "missing":
+        second.touch()
+    assert page.add_batch_files((existing,))
+    page.show_single_mode()
+    panel = page._batch_panel
+    if reason == "busy":
+        panel._active = True
+    if reason == "capacity":
+        monkeypatch.setattr("xenon.features.conversion.presentation.batch_panel.MAX_BATCH_SIZE", 2)
+    paths = (first,) if reason == "single" else (first, first) if reason == "duplicate" else (first, second)
+    target = HandoffTarget.EDIT if reason == "target" else HandoffTarget.CONVERT
+    error = Mock()
+    try:
+        shell._dispatch_handoff(MediaBatchHandoff(paths, target), error)
+        error.assert_called_once()
+        assert tuple(entry.path for entry in panel._entries) == (existing,)
+        assert page._single_mode_button.isChecked()
+        assert shell._sidebar.current_page == PageId.HOME
+        service.submit_batch.assert_not_called()
+    finally:
+        panel._active = False

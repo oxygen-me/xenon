@@ -35,7 +35,10 @@ from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
 
 
-from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+from xenon.shared.media.handoff import (
+    HandoffTarget, MediaBatchHandoff, MediaHandoff, validate_batch_handoff,
+)
+from xenon.shared.tasks.batches import MAX_BATCH_SIZE
 
 
 class LibraryPage(WorkspacePage):
@@ -646,6 +649,21 @@ class LibraryPage(WorkspacePage):
     def _ready(self):
         return not self._disposed and self._task_id is None and self.isEnabled()
 
+    @staticmethod
+    def _batch_conversion_error(entries) -> str:
+        if len(entries) > MAX_BATCH_SIZE:
+            return f"Batch conversion accepts at most {MAX_BATCH_SIZE} files. Reduce the selection."
+        missing = sum(entry.missing for entry in entries)
+        unsupported = sum(not entry.missing and not entry.can_convert for entry in entries)
+        if missing or unsupported:
+            reasons = []
+            if missing:
+                reasons.append(f"{missing} marked missing")
+            if unsupported:
+                reasons.append(f"{unsupported} unsupported or uninspected")
+            return "Batch conversion requires available indexed audio/video files. Deselect " + " and ".join(reasons) + "."
+        return ""
+
     def _update_actions(self):
         ready = self._ready()
         entries = self._selected_entries()
@@ -656,9 +674,19 @@ class LibraryPage(WorkspacePage):
         entry = entries[0] if len(entries) == 1 else None
         available = ready and entry is not None and not entry.missing
         self._inspect_button.setEnabled(available and entry.can_inspect)
-        self._convert_button.setEnabled(available and entry.can_convert)
+        multi = len(entries) > 1
+        batch_visible = multi and any(item.can_convert for item in entries)
+        batch_error = self._batch_conversion_error(entries) if multi else ""
+        self._convert_button.setText("Convert batch" if multi else "Convert")
+        self._convert_button.setEnabled(
+            ready and not batch_error if batch_visible else available and entry.can_convert
+        )
+        self._convert_button.setToolTip(
+            batch_error or "Add selected files to the conversion batch."
+            if batch_visible else ""
+        )
         self._inspect_button.setVisible(entry is not None and entry.can_inspect)
-        self._convert_button.setVisible(entry is not None and entry.can_convert)
+        self._convert_button.setVisible(batch_visible or (entry is not None and entry.can_convert))
         self._edit_button.setVisible(entry is not None and entry.can_edit)
         self._edit_button.setEnabled(available and entry.can_edit)
         self._selected_section.setVisible(bool(entries))
@@ -673,7 +701,7 @@ class LibraryPage(WorkspacePage):
         self._selected_technical.setVisible(bool(technical))
         notice = (
             "Marked missing. Refresh the library to check whether the file is available."
-            if entry and entry.missing else ""
+            if entry and entry.missing else batch_error if batch_visible else ""
         )
         self._selection_notice.set_feedback(notice, FeedbackTone.WARNING)
         self._selection_notice.setVisible(bool(notice))
@@ -728,11 +756,20 @@ class LibraryPage(WorkspacePage):
             action = menu.addAction(get_icon(icon), label)
             action.triggered.connect(callback)
             action.setEnabled(enabled)
+            return action
 
         if single is not None and single.can_inspect:
             add_action("inspect", "Inspect", self._inspect_button.click, available)
         if single is not None and single.can_convert:
             add_action("convert", "Convert", self._convert_button.click, available)
+        elif len(entries) > 1 and any(entry.can_convert for entry in entries):
+            error = self._batch_conversion_error(entries)
+            paths = tuple(entry.path for entry in entries)
+            action = add_action(
+                "convert", "Convert batch", lambda: self._open_batch_selection(paths), ready and not error
+            )
+            if error:
+                action.setToolTip(error)
         if single is not None and single.can_edit:
             add_action("edit", "Edit", self._edit_button.click, available)
         if menu.actions():
@@ -778,8 +815,32 @@ class LibraryPage(WorkspacePage):
     def set_handoff_error(self, message: str) -> None:
         self.set_operation_error(message)
 
+    def _open_batch_selection(self, expected_paths: tuple[Path, ...] | None = None):
+        if not self._ready():
+            return
+        entries = self._selected_entries()
+        paths = tuple(entry.path for entry in entries)
+        if len(paths) < 2 or (expected_paths is not None and paths != expected_paths):
+            self.set_operation_error("The library selection changed. Select the files again.")
+            return
+        error = self._batch_conversion_error(entries)
+        if error:
+            self.set_operation_error(error)
+            return
+        request = MediaBatchHandoff(paths, HandoffTarget.CONVERT)
+        try:
+            validate_batch_handoff(request)
+        except (OSError, XenonError) as error:
+            self.set_operation_error(str(error))
+            return
+        self.set_operation_error("")
+        self.handoff_requested.emit(request)
+
     def _open_selected(self, target: HandoffTarget):
         if not self._ready():
+            return
+        if target is HandoffTarget.CONVERT and len(self._selected_entries()) > 1:
+            self._open_batch_selection()
             return
         path = self._selected_available_path(target)
         if path is None:

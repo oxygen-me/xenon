@@ -8,6 +8,7 @@ import stat
 
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import inspect_ordinary_local_path
+from xenon.shared.tasks.batches import MAX_BATCH_SIZE
 from xenon.shared.media.models import MediaInfo
 from xenon.shared.media.extensions import (
     VIDEO_EXTENSIONS, AUDIO_EXTENSIONS, IMAGE_PROBE_EXTENSIONS,
@@ -24,6 +25,14 @@ class HandoffTarget(StrEnum):
 @dataclass(frozen=True)
 class MediaHandoff:
     path: Path
+    target: HandoffTarget
+
+
+@dataclass(frozen=True)
+class MediaBatchHandoff:
+    """An ordered, explicit multi-file request to a batch-capable workspace."""
+
+    paths: tuple[Path, ...]
     target: HandoffTarget
 
 
@@ -73,3 +82,23 @@ def validate_handoff_file(path: Path) -> None:
     info = inspect_ordinary_local_path(path)
     if not stat.S_ISREG(info.st_mode):
         raise ValidationError("Expected a regular file.")
+
+
+def validate_batch_handoff(request: MediaBatchHandoff) -> None:
+    """Recheck the complete selection; never pass through just a valid subset."""
+    if not isinstance(request, MediaBatchHandoff) or request.target is not HandoffTarget.CONVERT:
+        raise ValidationError("Only batch conversion is supported for a multi-file media action.")
+    paths = request.paths
+    if not isinstance(paths, tuple) or not 2 <= len(paths) <= MAX_BATCH_SIZE:
+        raise ValidationError(f"Select between 2 and {MAX_BATCH_SIZE} files for batch conversion.")
+    if any(not isinstance(path, Path) for path in paths):
+        raise ValidationError("Expected local media file paths.")
+    if len({str(path).casefold() for path in paths}) != len(paths):
+        raise ValidationError("The batch selection contains duplicate file paths.")
+    for path in paths:
+        if path.suffix.casefold() in IMAGE_EXTENSIONS:
+            raise ValidationError(f"Still-image conversion is not supported here: {path.name}")
+        try:
+            validate_handoff_file(path)
+        except (OSError, ValidationError) as error:
+            raise ValidationError(f"Unable to open batch input {path.name}: {error}") from error

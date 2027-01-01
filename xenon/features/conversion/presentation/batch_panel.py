@@ -372,13 +372,23 @@ class ConversionBatchPanel(QWidget):
         if path:
             self._directory_field.setText(path)
 
-    def add_files(self, paths: tuple[Path, ...]) -> bool:
-        """Append local inputs without starting network or processing work."""
-        if not self.can_add_files or not paths:
+    def add_files(self, paths: tuple[Path, ...], *, raise_on_error: bool = False) -> bool:
+        """Append local inputs; optionally surface rejection to the calling workspace."""
+        try:
+            return self._append_files(paths)
+        except ValidationError as error:
+            if raise_on_error:
+                raise
+            self._message(str(error), FeedbackTone.ERROR)
             return False
-        if any(not isinstance(path, Path) or not path.is_absolute() for path in paths):
-            self._message("Choose absolute local file paths.", FeedbackTone.ERROR)
-            return False
+
+    def _append_files(self, paths: tuple[Path, ...]) -> bool:
+        if not self.can_add_files:
+            raise ValidationError("A batch inspection or conversion is already active.")
+        if not isinstance(paths, tuple) or not paths or any(
+            not isinstance(path, Path) or not path.is_absolute() for path in paths
+        ):
+            raise ValidationError("Choose absolute local file paths.")
         existing = self._entries if self._batch_id is None else ()
         seen = {str(entry.path).casefold() for entry in existing}
         additions = []
@@ -391,8 +401,7 @@ class ConversionBatchPanel(QWidget):
             seen.add(key)
             additions.append(ConversionBatchEntry(path, suggest_batch_filename(path, self._extension)))
         if len(existing) + len(additions) > MAX_BATCH_SIZE:
-            self._message(f"Choose at most {MAX_BATCH_SIZE} files per batch.", FeedbackTone.ERROR)
-            return False
+            raise ValidationError(f"Adding these files would exceed the {MAX_BATCH_SIZE}-file batch limit.")
         if self._batch_id is not None:
             self.clear()
         self._entries = existing + tuple(additions)
