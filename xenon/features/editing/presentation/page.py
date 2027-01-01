@@ -5,11 +5,12 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QSignalBlocker
 from PySide6.QtWidgets import (
     QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSizePolicy, QSlider, QVBoxLayout, QWidget,
+    QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from xenon.features.editing.presentation.preview import MediaPreview
 from xenon.features.editing.presentation.timeline import TrimTimeline
+from xenon.features.editing.presentation.volume import VolumeSlider
 from xenon.features.editing.presentation.timeline_state import (
     TimelineState, format_timecode, parse_timecode,
 )
@@ -126,12 +127,9 @@ class EditPage(WorkspacePage):
         transport.addWidget(self._audio_tracks)
         self._volume_label = QLabel("Volume")
         transport.addWidget(self._volume_label)
-        self._volume = QSlider(Qt.Orientation.Horizontal)
+        self._volume = VolumeSlider()
         self._volume.setObjectName("editorVolume")
         self._volume.setAccessibleName("Preview volume")
-        self._volume.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._volume.setRange(0, 100)
-        self._volume.setFixedWidth(85)
         self._volume.setValue(25)
         self._volume.valueChanged.connect(self._preview.set_volume)
         self._volume.setToolTip("Preview volume (does not change export)")
@@ -158,6 +156,7 @@ class EditPage(WorkspacePage):
         timeline_layout.addLayout(header)
         self._timeline = TrimTimeline()
         self._timeline.seek_started.connect(self._preview.pause)
+        self._timeline.boundary_drag_started.connect(self._preview.pause)
         self._timeline.seek_requested.connect(self._seek)
         self._timeline.boundary_requested.connect(self._drag_boundary)
         timeline_layout.addWidget(self._timeline)

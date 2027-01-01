@@ -88,12 +88,16 @@ waiting on background tasks. No playback backend is created on shell
 startup. Preview uses the validated FFprobe timeline and requires
 successful inspection; a decoder/preview failure does not invalidate a
 successfully inspected range. Preview-only audio track/volume changes
-do not modify exported stream selection or audio levels.
+do not modify exported stream selection or audio levels. The preview volume
+slider retains keyboard/accessibility behavior while painting its own
+light/dark rail and thumb to avoid native subcontrol rendering artifacts.
 
 Use keyboard seeking (left/right 100 ms, Shift 1 second, Home/End) and
 the editable boundary fields. The range stays independent of the
 playhead. Ruler clicks seek even at overlapping boundary positions;
-dragging in/out handles never initiates playback. At minimum workspace
+dragging in/out handles pauses playback and snaps the handle to the exact
+playhead time within eight logical pixels, without moving the playhead.
+Hold Shift to bypass snapping. A snap cannot collapse the selected range. At minimum workspace
 size the preview can shrink to keep the timeline controls visible;
 scrolling remains the fallback for long/error messages and scaling.
 

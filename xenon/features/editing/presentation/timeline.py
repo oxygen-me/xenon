@@ -15,12 +15,17 @@ class TrimTimeline(QWidget):
     seek_requested = Signal(object)
     boundary_requested = Signal(str, object)
     seek_started = Signal()
+    boundary_drag_started = Signal()
+    SNAP_DISTANCE = 8
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.state = TimelineState()
         self._drag = None
         self._drag_offset = 0
+        self._press_x = 0
+        self._drag_moved = False
+        self._snapped = False
         self._seekable = False
         self.setFixedHeight(70)
         self.setMinimumWidth(190)
@@ -29,8 +34,10 @@ class TrimTimeline(QWidget):
         self.setAccessibleName("Playback timeline")
         self.setAccessibleDescription(
             "Left and right arrows seek; Home and End jump to the ends. "
+            "Trim handles snap to the playhead; hold Shift to bypass snapping. "
             "Use the In and Out fields to set the trim range with the keyboard."
         )
+        self.setToolTip("Trim handles snap to the playhead. Hold Shift to bypass snapping.")
         self.setMouseTracking(True)
 
     def set_state(self, state, *, seekable):
@@ -38,6 +45,7 @@ class TrimTimeline(QWidget):
         self._seekable = seekable
         if not state.duration_ms:
             self._drag = None
+            self._snapped = False
             self.unsetCursor()
         self.setEnabled(bool(state.duration_ms))
         self.update()
@@ -104,7 +112,7 @@ class TrimTimeline(QWidget):
                 painter.setPen(Qt.PenStyle.NoPen)
             # Independent contrasting playhead; handle band starts below ruler.
             x = self._x(self.state.position_ms)
-            painter.setPen(QPen(QColor(colors.TEXT_PRIMARY), 2))
+            painter.setPen(QPen(QColor(colors.TEXT_PRIMARY), 3 if self._snapped else 2))
             painter.drawLine(QPointF(x, 24), QPointF(x, 65))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(colors.TEXT_PRIMARY))
@@ -114,10 +122,21 @@ class TrimTimeline(QWidget):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(QRectF(1, 1, self.width()-2, self.height()-2), 4, 4)
 
-    def _move(self, point):
-        position = self._position(point.x() - self._drag_offset)
+    def _move(self, point, modifiers):
+        handle_x = point.x() - self._drag_offset
+        position = self._position(handle_x)
         if self._drag in ("start", "end"):
-            self.boundary_requested.emit(self._drag, position)
+            if not self._drag_moved and abs(point.x() - self._press_x) < 1:
+                return
+            self._drag_moved = True
+            playhead = self.state.position_ms
+            legal = (playhead < self.state.end_ms if self._drag == "start"
+                     else playhead > self.state.start_ms)
+            self._snapped = (
+                legal and not modifiers & Qt.KeyboardModifier.ShiftModifier
+                and abs(handle_x - self._x(playhead)) <= self.SNAP_DISTANCE
+            )
+            self.boundary_requested.emit(self._drag, playhead if self._snapped else position)
         elif self._drag == "seek" and self._seekable:
             self.seek_requested.emit(position)
 
@@ -127,21 +146,25 @@ class TrimTimeline(QWidget):
         point = event.position()
         self._drag = self._handle_at(point)
         self._drag_offset = 0
+        self._press_x = point.x()
+        self._drag_moved = False
+        self._snapped = False
         if self._drag in ("start", "end"):
             boundary = self.state.start_ms if self._drag == "start" else self.state.end_ms
             self._drag_offset = point.x() - self._x(boundary)
+            self.boundary_drag_started.emit()
         if self._drag is None:
             if not self._seekable:
                 return
             self._drag = "seek"
             self.seek_started.emit()
-        self._move(point)
+        self._move(point, event.modifiers())
         event.accept()
 
     def mouseMoveEvent(self, event):
         point = event.position()
         if self._drag is not None:
-            self._move(point)
+            self._move(point, event.modifiers())
         else:
             handle = self._handle_at(point)
             self.setCursor(Qt.CursorShape.SizeHorCursor if handle else
@@ -151,8 +174,10 @@ class TrimTimeline(QWidget):
 
     def mouseReleaseEvent(self, event):
         if self._drag is not None and event.button() == Qt.MouseButton.LeftButton:
-            self._move(event.position())
+            self._move(event.position(), event.modifiers())
             self._drag = None
+            self._snapped = False
+            self.update()
             event.accept()
         else:
             super().mouseReleaseEvent(event)

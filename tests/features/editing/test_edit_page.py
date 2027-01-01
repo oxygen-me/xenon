@@ -231,3 +231,67 @@ def test_controls_fit_at_minimum_workspace(editor, qtbot):
     page.resize(692, 522)
     qtbot.waitUntil(lambda: page.scroll.horizontalScrollBar().maximum() == 0
                     and page.scroll.verticalScrollBar().maximum() == 0)
+
+
+def test_trim_handles_snap_to_playhead_without_moving_it(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    timeline = page._timeline
+    page._apply_range(1000, 5000)
+    page._seek(2537)
+    qtbot.waitUntil(lambda: timeline.isVisible())
+
+    def drag(boundary, offset, modifiers=Qt.KeyboardModifier.NoModifier):
+        value = page.trim_range.start_ms if boundary == "start" else page.trim_range.end_ms
+        start = QPoint(round(timeline._x(value)), 45)
+        end = QPoint(round(timeline._x(2537)) + offset, 45)
+        qtbot.mousePress(timeline, Qt.MouseButton.LeftButton, pos=start)
+        qtbot.mouseMove(timeline, end)
+        qtbot.mouseRelease(timeline, Qt.MouseButton.LeftButton, modifier=modifiers, pos=end)
+
+    page._play.click()
+    assert page._preview.playing
+    drag("start", -5)
+    assert page.trim_range == TrimRange(2537, 5000)
+    assert not page._preview.playing
+    assert page._state.position_ms == 2537
+
+    page._apply_range(1000, 5000)
+    drag("end", 5)
+    assert page.trim_range == TrimRange(1000, 2537)
+    assert page._state.position_ms == 2537
+
+    page._apply_range(1000, 5000)
+    drag("start", -5, Qt.KeyboardModifier.ShiftModifier)
+    assert page.trim_range.start_ms < 2537
+    assert page.trim_range.start_ms != 2537
+
+    page._apply_range(2500, 5000)
+    qtbot.mouseClick(timeline, Qt.MouseButton.LeftButton, pos=QPoint(round(timeline._x(2500)), 45))
+    assert page.trim_range == TrimRange(2500, 5000)
+
+    # The playhead cannot snap an Out point onto an equal In point.
+    page._apply_range(2537, 5000)
+    drag("end", 0)
+    assert page.trim_range.end_ms > page.trim_range.start_ms
+
+
+def test_preview_volume_click_drag_and_keyboard(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    slider = page._volume
+    assert slider.value() == 25
+    left, right = slider._edges()
+    y = slider.height() // 2
+    qtbot.mouseClick(slider, Qt.MouseButton.LeftButton, pos=QPoint(right, y))
+    assert slider.value() == 100
+    page._preview.set_volume.assert_called_with(100)
+    qtbot.mousePress(slider, Qt.MouseButton.LeftButton, pos=QPoint(right, y))
+    endpoint = QPoint(left, y)
+    qtbot.mouseMove(slider, endpoint)
+    qtbot.mouseRelease(slider, Qt.MouseButton.LeftButton, pos=endpoint)
+    assert slider.value() == 0
+    page._preview.set_volume.assert_called_with(0)
+    qtbot.keyClick(slider, Qt.Key.Key_Right)
+    assert slider.value() == slider.singleStep()
+    assert page.trim_range == TrimRange(0, 6000)

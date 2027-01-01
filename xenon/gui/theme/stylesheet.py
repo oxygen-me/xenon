@@ -657,27 +657,6 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         
-        /* Editor preview volume control */
-        QSlider#editorVolume {{
-            background: transparent;
-            border: none;
-        }}
-        QSlider#editorVolume::groove:horizontal {{
-            height: 4px;
-            border-radius: 2px;
-            background: {colors.BORDER};
-        }}
-        QSlider#editorVolume::handle:horizontal {{
-            width: 10px;
-            height: 10px;
-            margin: -3px 0;
-            background: {colors.TEXT_PRIMARY};
-            border-radius: 5px;
-        }}
-        QSlider#editorVolume:disabled::handle:horizontal {{
-            background: {colors.TEXT_DISABLED};
-        }}
-
         /* Shared workspace layout */
 
         QWidget[workspacePanel="true"] {{
