@@ -161,3 +161,35 @@ Individual jobs remain available in Tasks. Switching modes preserves the
 current draft and does not cancel either workflow. Drafts and batch
 summaries are session-only; review again to start another batch. The
 existing single-file recovery and saved-file handoff remain unchanged.
+
+### Media download batch workspace
+
+Media download now has separate Single media and Batch modes, independent
+of the Direct file workspace. Batch inspection starts only on **Inspect
+links**, never on paste. Up to 256 nonempty lines are shown in order;
+invalid URLs are kept visible without making extraction requests. The
+metadata-only inspection batch uses the scheduler's remote-extraction
+lane. Cancel inspection stops queued and running work, and Retry
+unresolved reuses successful metadata without inspecting it again.
+Transient inspection tasks are released after copying their results; the
+actual download tasks remain in Tasks.
+
+The batch has a common content mode, default output container and output
+directory. Each row resolves its own compatible format IDs using the
+existing stream-copy selection policy; known DRM-protected formats are
+excluded from automatic batch selection. No transcoding or silent
+container substitution is introduced. Filenames are proposed from titles,
+and editable including the extension so a row can use another compatible
+container. Changing the global output policy reapplies the default
+extension and clears replacement consent. Hover on the format cell to see
+the selected IDs, quality, size when known, and merge/remux requirements.
+
+Uninspected, incompatible, duplicate and reserved outputs prevent
+submission unless resolved or explicitly excluded. Existing files require
+per-row replacement consent bound to the reviewed destination snapshot.
+The actual batch submits concrete selected IDs and reviewed destinations
+atomically; execution revalidates them using the existing engine. Mode
+switches do not cancel inspection or downloads. The panel displays
+per-job state and completed-job counts; whole-batch cancellation and
+individual Tasks cancellation use the same scheduler. Drafts and results
+are in-memory; detailed manual stream selection remains in Single media.

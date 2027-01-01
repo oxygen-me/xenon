@@ -60,6 +60,7 @@ from xenon.shared.events.types import (
 from xenon.features.downloads.execution.service import DownloadService
 from xenon.features.downloads.execution.direct_service import DirectDownloadService
 from xenon.features.downloads.presentation.direct_panel import DirectDownloadPanel
+from xenon.features.downloads.presentation.media_batch_panel import MediaBatchPanel
 from xenon.features.downloads.presentation.extraction_controller import (
     RemoteExtractionController,
 )
@@ -102,6 +103,7 @@ class DownloadPage(WorkspacePage):
         self._ytdlp_availability_service = ytdlp_availability_service
         self._task_manager = task_manager
         self._download_service = download_service
+        self._extraction_service = extraction_service
         self._event_bus = event_bus
         self._direct_download_service = direct_download_service
         self._direct_panel: DirectDownloadPanel | None = None
@@ -184,7 +186,34 @@ class DownloadPage(WorkspacePage):
             self.body.addWidget(self._direct_panel)
             self._direct_panel.hide()
 
-        media_body.addWidget(self._build_source_section())
+        media_modes = QHBoxLayout()
+        media_modes.setSpacing(Spacing.SM)
+        self._media_single_button = QPushButton("Single media")
+        self._media_batch_button = QPushButton("Batch")
+        self._media_mode_group = QButtonGroup(self)
+        for button in (self._media_single_button, self._media_batch_button):
+            button.setCheckable(True)
+            button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+            self._media_mode_group.addButton(button)
+            media_modes.addWidget(button)
+        self._media_single_button.setChecked(True)
+        media_modes.addStretch()
+        media_body.addLayout(media_modes)
+        self._media_single_workspace = QWidget()
+        single_body = QVBoxLayout(self._media_single_workspace)
+        single_body.setContentsMargins(0, 0, 0, 0)
+        single_body.setSpacing(Spacing.XL)
+        media_body.addWidget(self._media_single_workspace)
+        self._media_batch_panel = MediaBatchPanel(
+            self._event_bus, self._task_manager, self._extraction_service, self._download_service,
+            ffmpeg_availability_service=self._ffmpeg_availability_service,
+            ytdlp_availability_service=self._ytdlp_availability_service,
+        )
+        media_body.addWidget(self._media_batch_panel)
+        self._media_batch_panel.hide()
+        self._media_single_button.toggled.connect(self._switch_media_mode)
+
+        single_body.addWidget(self._build_source_section())
         self._media_section = self._build_media_section()
         self._formats_section = self._build_formats_section()
         self._selection_section = self._build_selection_section()
@@ -196,10 +225,15 @@ class DownloadPage(WorkspacePage):
             self._media_section, self._formats_section, self._selection_section,
             self._destination_section, self._execution_section, self._result_section,
         ):
-            media_body.addWidget(section)
+            single_body.addWidget(section)
             section.hide()
         self._refresh_result_presentation()
         self.body.addStretch()
+
+    def _switch_media_mode(self, single: bool) -> None:
+        if not self._disposed:
+            self._media_single_workspace.setVisible(single)
+            self._media_batch_panel.setVisible(not single)
 
     def _switch_download_mode(self, mode: int) -> None:
         if self._disposed or self._direct_panel is None:
@@ -500,6 +534,7 @@ class DownloadPage(WorkspacePage):
             return
 
         self._disposed = True
+        self._media_batch_panel.dispose()
         if self._direct_panel is not None:
             self._direct_panel.dispose()
         self.cancel_download()
