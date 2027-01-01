@@ -3,25 +3,15 @@
 from pathlib import Path
 import stat
 
-from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditSource, EditTrack, TrimRange
+from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditSource, EditTrack
 from xenon.features.editing.validation.source import (
-    MAX_DURATION_MS, validate_timeline_origin, verify_source_identity,
+    validate_timeline_origin, verify_source_identity,
 )
+from xenon.features.editing.domain.timeline import validate_trim_range
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import (
     inspect_ordinary_local_path, validate_absolute_local_path,
 )
-
-
-def validate_trim_range(trim: TrimRange, duration_ms: int) -> None:
-    if not isinstance(trim, TrimRange):
-        raise ValidationError("Invalid trim range.")
-    if type(duration_ms) is not int or not 1 <= duration_ms <= MAX_DURATION_MS:
-        raise ValidationError("Invalid source timeline duration.")
-    if type(trim.start_ms) is not int or type(trim.end_ms) is not int:
-        raise ValidationError("Trim positions must be whole milliseconds.")
-    if not 0 <= trim.start_ms < trim.end_ms <= duration_ms:
-        raise ValidationError("The trim range must be inside the source duration and nonempty.")
 
 
 def validate_edit_request(request: EditRequest) -> None:

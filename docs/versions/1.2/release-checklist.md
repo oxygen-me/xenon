@@ -65,6 +65,14 @@ a source contract test passed.
 - [ ] Timeline and time fields agree; enforce finite valid in/out times,
       zero/negative/reversed/out-of-duration ranges and unknown duration.
       Test short, long, variable-frame-rate and nonzero timestamp sources.
+- [ ] Verify split at the playhead, independent clip selection, Insert
+      reorder, Free placement/gaps, deletion and explicit mode changes.
+      Check non-overlap, precise time entry, source-relative mapping and
+      empty-track handling.
+- [ ] Verify edited-sequence preview and export using synthetic clips with
+      recognizable changing frames and timed calibration tones. Validate
+      reordered source intervals, black/silent gaps, joins, duration,
+      retained audio tracks and cancellation/non-destructive publication.
 - [ ] Use keyframed fixtures to verify stream-copy behavior and honest
       keyframe/accuracy disclosure, including unsupported stream/container
       combinations. No silent re-encoding.

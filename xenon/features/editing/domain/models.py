@@ -5,6 +5,10 @@ from enum import StrEnum
 from pathlib import Path
 
 
+# Qt Multimedia and the editor timeline use signed 64-bit milliseconds.
+MAX_DURATION_MS = (1 << 63) - 1
+
+
 class EditExportMode(StrEnum):
     PRECISE = "precise"
     STREAM_COPY = "stream_copy"

@@ -2,16 +2,20 @@
 
 Status: standalone Qt Multimedia probe full pass reported by maintainer;
 trim domain, validation, transactional export and first playback/timeline
-workspace implemented. Export UI, transform review and handoffs pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
+workspace implemented. Single-source clip timeline model implemented;
+clip interactions, composed preview/export, export UI, transform review
+and handoffs pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
 
 ## Product boundary
 
 The editor is a quick, non-destructive, single-file tool for local audio
 and video, not a project-based nonlinear editing application. The user
-opens a file, previews it, sets a range, optionally applies approved simple
-transforms, chooses an output, and exports. Source files are never modified
-or deleted. No multitrack or multi-clip timeline, effects suite, transitions,
-recording, or mandatory project format.
+opens a file, previews it, sets a range or splits it into independently
+movable clips, optionally applies approved simple transforms, chooses an
+output, and exports. Source files are never modified or deleted. The
+timeline contains one track referencing one source file, not multiple
+independent sources/tracks. No effects suite, transitions, recording,
+or mandatory project format.
 
 Edit owns content changes and visual/range interaction; Convert owns
 advanced stream/container/encoding decisions. Both reuse FFprobe, FFmpeg,
@@ -132,6 +136,65 @@ existing theme and layout; review a draft before implementing the detailed
 interaction or obtaining new icons. Keep the UI usable at minimum window
 size, common display scaling and keyboard-only navigation.
 
+## Single-track cutting and placement (approved)
+
+Cutting means splitting a clip at the timeline playhead, not simply removing
+an in/out interval. It creates two pieces that keep their original source
+times and can be selected, moved or removed independently. Split a target
+clip first when insertion at an exact interior location is desired. Keep
+the existing single-source audio/video stream mapping; video and its
+retained audio tracks move together. No changes to the original media.
+
+Two separate drag modes:
+
+- **Insert** (default): pick a destination clip boundary and reorder
+  the selected clip, shifting other clips to make space. The result stays
+  contiguous and the duration is unchanged for a move.
+- **Free placement:** set a clip's absolute timeline start independently,
+  leaving other clips stationary. Allow gaps and extending the duration
+  beyond the original source; forbid overlap rather than overwriting or
+  transitioning existing clips. To switch a track with gaps back to Insert,
+  explicitly ask whether to close the gaps; cancellation keeps Free mode.
+
+Removal uses ripple deletion in Insert and leaves the other clips at their
+positions in Free mode. Timeline duration is the end of the last remaining
+clip; an empty track cannot export. Provide an explicit reset/restore path
+and predictable selection, timecode entry and keyboard access. Continue
+to snap trim edges to the playhead (Shift bypass); clip-placement snapping
+to nearby boundaries is a separate interaction to define.
+
+The first model is implemented in `editing/domain/timeline.py`.
+A `ClipTrack` is an immutable, validated list of `TimelineClip` objects
+with stable identities, half-open source ranges and absolute timeline
+start times. Cutting, reordering, free movement and deletion return new
+tracks; reject overlapping, empty or out-of-bounds clip ranges and
+overflowing positions. The track can map timeline positions to source
+positions for Qt Multimedia, and can resolve source positions back to
+timeline positions using the active clip identity. Gaps have no source
+position. The current trim-only UI and export requests are unchanged in
+this foundation batch.
+
+Next implementation gates:
+
+1. Add selection, split-at-playhead, deletion, clip dragging, mode choice
+   and a way to position a clip precisely. Keep the existing visual
+   hierarchy and support small windows. Prevent orphaned clip selections
+   and stale player events after edits.
+2. Preview the composed timeline rather than playing the unedited source
+   indiscriminately. At clip boundaries, seek to the next clip's source
+   interval, preserving the output playhead. Show a deliberate blank
+   video/silent audio state for gaps. Check sequence playback, scrubbing,
+   repeated source positions and track duration independent of the source
+   player's duration. Qt preview remains nonauthoritative for export timing.
+3. Introduce an immutable sequence export request and verify exact order,
+   joins, track preservation, cancellation and safe staged publication.
+   For gaps, the proposed filler is black video and silence for every
+   retained audio track (silence alone for audio-only files). Do not silently
+   compact a Free timeline. Use precise encoding for composed exports
+   initially; retain existing compatible copy mode for a single contiguous
+   source range. Validate timestamp/codec behavior using decoded synthetic
+   fixtures before offering any additional copy paths.
+
 ## Operation matrix for review
 
 | Operation | Initial proposal | Export implications |
@@ -141,7 +204,8 @@ size, common display scaling and keyboard-only navigation.
 | Rotate by quarter turns and flip video | High priority, confirm before backend work | Pixel transformations generally require re-encoding; honor existing rotation metadata and don't double-rotate. |
 | Crop video | High priority, confirm before backend work | Validate source/display mapping, bounds, aspect/sample aspect ratio and encoder alignment; re-encode. |
 | Mute/remove audio | High priority, confirm exact semantics | Remove selected audio stream(s), rather than silently re-encoding video; clearly label the action if removal is intended. |
-| Split into multiple outputs or concatenate clips | Deferred | Requires different output/transaction and multi-source UX contracts. |
+| Split at playhead and independently move/delete same-source clips | Required (approved) | Compose all retained clips in timeline order; preserve deliberate gaps. |
+| Split into multiple output files or concatenate separate source files | Deferred | Requires different output/transaction and multi-source UX contracts. |
 
 Still-image editing, waveform editing, metadata replacement, subtitles,
 normalization, compression targets and arbitrary stream manipulation
@@ -325,8 +389,9 @@ installing optional tools.
    command construction, output transaction and task-backed export.
 3. Add integration tests using synthetic local audio/video fixtures with
    known timing, keyframes and multiple streams. Test errors and cancel.
-4. Compose the Edit workspace, loading/preview and scrub/range controls,
-   then connect export and the agreed simple transforms.
+4. Compose the Edit workspace, loading/preview and scrub/range controls.
+   Implement the approved single-track clip interactions, composed preview
+   and sequence export, then connect export and the agreed simple transforms.
 5. Register cross-feature actions and exercise the full acquisition-to-edit
    workflow. Inspect UI in Light/Dark, native Windows playback and packaged
    export. Complete the [release acceptance](release-checklist.md).

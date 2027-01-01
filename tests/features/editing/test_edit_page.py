@@ -247,7 +247,7 @@ def test_trim_handles_snap_to_playhead_without_moving_it(editor, qtbot):
         end = QPoint(round(timeline._x(2537)) + offset, 45)
         qtbot.mousePress(timeline, Qt.MouseButton.LeftButton, pos=start)
         qtbot.mouseMove(timeline, end)
-        qtbot.mouseRelease(timeline, Qt.MouseButton.LeftButton, modifier=modifiers, pos=end)
+        qtbot.mouseRelease(timeline, Qt.MouseButton.LeftButton, modifiers, end)
 
     page._play.click()
     assert page._preview.playing

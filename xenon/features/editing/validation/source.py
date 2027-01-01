@@ -5,16 +5,11 @@ import math
 from pathlib import Path
 import stat
 
-from xenon.features.editing.domain.models import EditSource, EditTrack, SourceIdentity
+from xenon.features.editing.domain.models import MAX_DURATION_MS, EditSource, EditTrack, SourceIdentity
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import inspect_ordinary_local_path
 from xenon.shared.media.extensions import IMAGE_EXTENSIONS
 from xenon.shared.media.models import AudioStream, MediaFormat, MediaInfo, MediaStream, VideoStream
-
-
-# Qt Multimedia exposes signed 64-bit milliseconds. Keep larger or invalid
-# durations from reaching slider/time controls or export argument formatting.
-MAX_DURATION_MS = (1 << 63) - 1
 
 
 def capture_source_identity(path: Path) -> SourceIdentity:

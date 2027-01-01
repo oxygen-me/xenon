@@ -62,6 +62,10 @@ and [release acceptance](release-checklist.md). Other ideas remain in the
 
 - Introduce a dedicated Edit workspace with single-source local video/audio
   selection, responsive preview/playback, scrubbing and an in/out range.
+- Support splitting a single source into independently movable clips on one
+  timeline track. Insert/reorder is the default drag mode; free placement
+  permits gaps without overlap. Both modes are explicitly approved.
+  Export the composed track as one new file in timeline order.
 - Export a new file; the original is never modified. Use FFmpeg for export
   and FFprobe for technical source information.
 - Offer stream-copy trimming when compatible, with explicit keyframe and
@@ -90,9 +94,9 @@ logic can be factored without introducing circular feature dependencies.
 
 ## Explicitly deferred
 
-- Multitrack or multi-clip timelines, transitions, effects, keyframes,
+- Multitrack or multi-source timelines, transitions, effects, keyframes,
   project editing, compositing and professional nonlinear workflows.
-- Concatenation, multi-output splitting, still-image editing, compression
+- Multi-source concatenation, multi-output splitting, still-image editing, compression
   target-size workflows, advanced audio tools and subtitle editing.
 - General batch processing, reusable conversion presets, persistent task
   history, watched folders, tagging and duplicate detection.
