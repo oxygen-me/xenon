@@ -244,3 +244,31 @@ replaced by a new draft. Neither inspection nor conversion is started
 implicitly. The single-file configuration remains independent, and
 single-file handoffs reveal Single file mode. Inspect and Edit remain
 single-selection actions.
+
+
+### Unified Tasks workspace
+
+The Tasks tree now groups batch members under an expandable parent with
+the original batch name, overall status and number of finished jobs.
+Standalone operations continue to appear as individual top-level rows.
+Groups retain submission order, stable row identity and user expansion
+state during task updates. The selected batch's progress bar counts
+terminal jobs, not bytes, frames or an average of member percentages.
+Completed, failed and cancelled outcomes are separately identified; a
+finished batch is not necessarily a successful one. Per-member percentages,
+errors and cancellation remain available on individual child rows.
+
+Filters apply to retained individual records, with a batch header shown
+when at least one member matches. Header and selection summaries always
+describe the entire original batch, including previously cleared members.
+The page-wide active/finished counters count retained tasks only, without
+double-counting group headers. Cancel batch requests cancellation through
+the scheduler's atomic batch cancellation method, including members hidden
+by the filter. Remove batch records is available after every retained
+member has finished and released its worker, and only removes records.
+Clear finished and individual removal can clear terminal members from
+an active batch without discarding its historical outcome counts. The last
+removed member also removes its group. Batch and task records remain
+session-only. Replaying or retrying submitted operations is not implied
+by this UI; a safe retry requires a fresh review of the original request
+and current source/destination claims.

@@ -4,8 +4,11 @@ from datetime import datetime, timedelta, timezone
 import unittest
 
 from xenon.features.tasks.presentation.formatting import (
-    TaskFilter, finished_runtime, task_matches_filter, task_status_message,
+    TaskFilter,
+    format_batch_status, format_batch_progress, format_batch_detail,
+    finished_runtime, task_matches_filter, task_status_message,
 )
+from xenon.shared.tasks.batches import BatchSummary
 from xenon.shared.tasks.models import Task
 
 
@@ -53,6 +56,26 @@ class TaskWorkspaceFormattingTests(unittest.TestCase):
         task = Task(name="example")
         task.start()
         self.assertEqual(finished_runtime(task), "")
+
+
+class TestBatchFormatting(unittest.TestCase):
+    def test_batch_status_and_finished_count(self):
+        for summary, status in (
+            (BatchSummary(3, 0, 0, 0, 0, 0), "Queued"),
+            (BatchSummary(1, 1, 0, 0, 1, 0), "Running"),
+            (BatchSummary(0, 0, 1, 1, 0, 1), "Cancelling"),
+            (BatchSummary(0, 0, 0, 3, 0, 0), "Completed"),
+            (BatchSummary(0, 0, 0, 2, 1, 0), "Finished with errors"),
+            (BatchSummary(0, 0, 0, 1, 0, 2), "Partly cancelled"),
+            (BatchSummary(0, 0, 0, 0, 0, 3), "Cancelled"),
+        ):
+            with self.subTest(summary=summary):
+                self.assertEqual(format_batch_status(summary), status)
+                self.assertEqual(format_batch_progress(summary), f"{summary.finished} / 3 finished")
+
+    def test_detail_omits_zero_counts(self):
+        summary = BatchSummary(2, 1, 0, 0, 1, 0)
+        self.assertEqual(format_batch_detail(summary), "2 queued · 1 running · 1 failed")
 
 
 if __name__ == "__main__":

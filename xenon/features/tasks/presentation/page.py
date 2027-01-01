@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.events.types import (
+    TaskBatchRegistered,
+    TaskBatchRemoved,
     TaskDetailChanged,
     TaskProgressChanged,
     TaskRegistered,
@@ -17,6 +19,7 @@ from xenon.shared.events.types import (
     TaskWorkerReleased,
 )
 from xenon.shared.events.bus import EventBus
+from xenon.shared.tasks.batches import BatchSummary, TaskBatch
 from xenon.shared.tasks.models import Task, TaskStatus
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.gui.theme.tokens import Spacing
@@ -27,6 +30,9 @@ from xenon.features.tasks.presentation.formatting import (
     TaskFilter,
     can_cancel_task,
     finished_runtime,
+    format_batch_detail,
+    format_batch_progress,
+    format_batch_status,
     format_task_progress,
     format_task_status,
     task_matches_filter,
@@ -38,6 +44,7 @@ class TasksPage(WorkspacePage):
     """Observe and manage application background tasks."""
 
     TASK_ID_ROLE = Qt.ItemDataRole.UserRole
+    BATCH_ID_ROLE = Qt.ItemDataRole.UserRole + 1
 
     def __init__(
         self,
@@ -49,12 +56,15 @@ class TasksPage(WorkspacePage):
         self._task_manager = task_manager
         self._disposed = False
         self._items: dict[str, QTreeWidgetItem] = {}
+        self._batch_items: dict[str, QTreeWidgetItem] = {}
         self._details: dict[str, str] = {}
         self.setObjectName("tasksPage")
 
         self._build_ui()
 
         self._subscriptions = (
+            event_bus.subscribe(TaskBatchRegistered, self._on_batch_event),
+            event_bus.subscribe(TaskBatchRemoved, self._on_batch_event),
             event_bus.subscribe(TaskRegistered, self._on_task_event),
             event_bus.subscribe(TaskRemoved, self._on_task_event),
             event_bus.subscribe(TaskStateChanged, self._on_task_event),
@@ -98,8 +108,9 @@ class TasksPage(WorkspacePage):
         self._tree.setObjectName("taskList")
         self._tree.setAccessibleName("Background tasks")
         self._tree.setHeaderLabels(["Task", "Status", "Progress"])
-        self._tree.setRootIsDecorated(False)
-        self._tree.setItemsExpandable(False)
+        self._tree.setRootIsDecorated(True)
+        self._tree.setItemsExpandable(True)
+        self._tree.setIndentation(20)
         self._tree.setAlternatingRowColors(True)
         self._tree.setUniformRowHeights(True)
         self._tree.setMinimumHeight(144)
@@ -110,16 +121,17 @@ class TasksPage(WorkspacePage):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        self._tree.setColumnWidth(1, 140)
-        self._tree.setColumnWidth(2, 120)
+        self._tree.setColumnWidth(1, 156)
+        self._tree.setColumnWidth(2, 148)
         self._tree.itemSelectionChanged.connect(self._update_controls)
+        self._tree.itemCollapsed.connect(self._on_item_collapsed)
         self._empty_state = workspace_label("No background tasks yet.", "secondary")
         self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
         inventory.body.addWidget(self._empty_state, 1)
         inventory.body.addWidget(self._tree, 1)
         self.body.addWidget(inventory, 1)
 
-        self._selected_section = WorkspaceSection("Selected task", framed=True)
+        self._selected_section = WorkspaceSection("Selection", framed=True)
         layout = self._selected_section.body
         self._selected_name = workspace_label("", "subheading")
         self._selected_name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -166,19 +178,46 @@ class TasksPage(WorkspacePage):
         if item is None or item.isHidden() or not item.isSelected():
             return None
         task_id = item.data(0, self.TASK_ID_ROLE)
+        if task_id is None:
+            return None
+        parent = item.parent()
+        if parent is not None and (parent.isHidden() or not parent.isExpanded()):
+            return None
         return self._task_manager.get(task_id)
+
+    @property
+    def selected_batch(self) -> TaskBatch | None:
+        item = self._tree.currentItem()
+        if item is None or item.isHidden() or not item.isSelected():
+            return None
+        batch_id = item.data(0, self.BATCH_ID_ROLE)
+        return self._task_manager.get_batch(batch_id) if batch_id is not None else None
+
+    def _on_item_collapsed(self, item: QTreeWidgetItem) -> None:
+        if self._disposed:
+            return
+        current = self._tree.currentItem()
+        if current is not None and current.parent() is item:
+            self._tree.setCurrentItem(item)
 
     def refresh(self) -> None:
         if self._disposed:
             return
         tasks = self._task_manager.get_all()
         current_ids = {task.id for task in tasks}
+        batches = self._task_manager.get_all_batches()
+        current_batch_ids = {batch.id for batch in batches}
         with QSignalBlocker(self._tree):
             for task_id in tuple(self._items):
                 if task_id not in current_ids:
                     self._remove_item(task_id)
+            for batch_id in tuple(self._batch_items):
+                if batch_id not in current_batch_ids:
+                    self._remove_batch_item(batch_id)
             for task in tasks:
                 self._upsert_task(task)
+            for batch in batches:
+                self._update_batch_item(batch.id)
         self._apply_filter()
         self._update_controls()
 
@@ -188,7 +227,18 @@ class TasksPage(WorkspacePage):
             item = QTreeWidgetItem()
             item.setData(0, self.TASK_ID_ROLE, task.id)
             self._items[task.id] = item
-            self._tree.insertTopLevelItem(0, item)
+            batch = self._task_manager.get_batch(task.batch_id) if task.batch_id else None
+            if batch is None:
+                self._tree.insertTopLevelItem(0, item)
+            else:
+                parent = self._ensure_batch_item(batch)
+                # A registration observer can cancel a member before the batch
+                # registration reaches this page. Keep submission order even
+                # if those state events arrive before the initial refresh.
+                position = sum(task_id in self._items for task_id in batch.task_ids[:batch.task_ids.index(task.id)])
+                parent.insertChild(position, item)
+                if parent.childCount() == 1:
+                    parent.setExpanded(True)
 
         item.setText(0, task.name)
         item.setText(1, format_task_status(task.status))
@@ -198,28 +248,77 @@ class TasksPage(WorkspacePage):
         if task.is_finished:
             self._details.pop(task.id, None)
 
-    def _remove_item(self, task_id: str) -> None:
-        self._details.pop(task_id, None)
-        item = self._items.pop(task_id, None)
+    def _ensure_batch_item(self, batch: TaskBatch) -> QTreeWidgetItem:
+        item = self._batch_items.get(batch.id)
+        if item is None:
+            item = QTreeWidgetItem()
+            item.setData(0, self.BATCH_ID_ROLE, batch.id)
+            item.setText(0, batch.name)
+            font = item.font(0)
+            font.setBold(True)
+            item.setFont(0, font)
+            item.setToolTip(0, f"<qt>{escape(batch.name)}</qt>")
+            self._batch_items[batch.id] = item
+            self._tree.insertTopLevelItem(0, item)
+        return item
+
+    def _update_batch_item(self, batch_id: str) -> None:
+        item = self._batch_items.get(batch_id)
+        if item is None:
+            return
+        summary = self._task_manager.batch_summary(batch_id)
+        if summary is None:
+            self._remove_batch_item(batch_id)
+            return
+        item.setText(1, format_batch_status(summary))
+        item.setText(2, format_batch_progress(summary))
+        item.setToolTip(1, format_batch_detail(summary))
+        item.setToolTip(2, "Finished jobs in the entire batch, including removed records.")
+
+    def _remove_batch_item(self, batch_id: str) -> None:
+        item = self._batch_items.pop(batch_id, None)
         if item is not None:
             index = self._tree.indexOfTopLevelItem(item)
             if index >= 0:
                 self._tree.takeTopLevelItem(index)
 
+    def _remove_item(self, task_id: str) -> str | None:
+        self._details.pop(task_id, None)
+        item = self._items.pop(task_id, None)
+        if item is None:
+            return None
+        parent = item.parent()
+        if parent is not None:
+            batch_id = parent.data(0, self.BATCH_ID_ROLE)
+            parent.removeChild(item)
+            return batch_id
+        index = self._tree.indexOfTopLevelItem(item)
+        if index >= 0:
+            self._tree.takeTopLevelItem(index)
+        return None
+
+    def _set_item_visible(self, item: QTreeWidgetItem, visible: bool) -> None:
+        if not visible and item.isSelected():
+            item.setSelected(False)
+        if not visible and self._tree.currentItem() is item:
+            self._tree.setCurrentItem(None)
+        if item.isHidden() != (not visible):
+            item.setHidden(not visible)
+
     def _apply_filter(self) -> None:
         selection = self._filter.currentData()
         shown = 0
+        visible_batches = set()
         with QSignalBlocker(self._tree):
             for task_id, item in self._items.items():
                 task = self._task_manager.get(task_id)
                 visible = task is not None and task_matches_filter(task, selection)
-                if not visible and item.isSelected():
-                    item.setSelected(False)
-                if not visible and self._tree.currentItem() is item:
-                    self._tree.setCurrentItem(None)
-                if item.isHidden() != (not visible):
-                    item.setHidden(not visible)
+                self._set_item_visible(item, visible)
                 shown += int(visible)
+                if visible and item.parent() is not None:
+                    visible_batches.add(item.parent().data(0, self.BATCH_ID_ROLE))
+            for batch_id, item in self._batch_items.items():
+                self._set_item_visible(item, batch_id in visible_batches)
         self._tree.setVisible(bool(shown))
         self._empty_state.setText({
             TaskFilter.ALL: "No background tasks yet.",
@@ -235,6 +334,15 @@ class TasksPage(WorkspacePage):
         self._apply_filter()
         self._update_controls()
 
+    def _on_batch_event(self, event: TaskBatchRegistered | TaskBatchRemoved) -> None:
+        if self._disposed:
+            return
+        if isinstance(event, TaskBatchRemoved) and event.batch_id not in self._batch_items:
+            return
+        # Registration publishes after every member is already in the manager.
+        # Load the group once, preserving existing tree items and selection.
+        self.refresh()
+
     def _on_task_event(
         self,
         event: TaskRegistered | TaskRemoved | TaskStateChanged | TaskWorkerReleased,
@@ -242,11 +350,16 @@ class TasksPage(WorkspacePage):
         if self._disposed:
             return
         task = self._task_manager.get(event.task_id)
+        if isinstance(event, TaskRegistered) and task is not None and task.id in self._items:
+            return
         with QSignalBlocker(self._tree):
             if task is None:
-                self._remove_item(event.task_id)
+                batch_id = self._remove_item(event.task_id)
             else:
                 self._upsert_task(task)
+                batch_id = task.batch_id
+            if batch_id is not None:
+                self._update_batch_item(batch_id)
         self._apply_filter()
         self._update_controls()
 
@@ -262,6 +375,22 @@ class TasksPage(WorkspacePage):
         self._failure_summary.set_feedback(f"{failures} failed" if failures else "", FeedbackTone.WARNING)
         self._failure_summary.setVisible(bool(failures))
 
+        self._clear_button.setEnabled(
+            any(self._task_manager.can_remove(item.id) for item in tasks)
+        )
+        batch = self.selected_batch
+        if batch is not None:
+            summary = self._task_manager.batch_summary(batch.id)
+            if summary is not None:
+                self._update_batch_controls(batch, summary)
+                return
+
+        self._cancel_button.setText("Cancel task")
+        self._cancel_button.setToolTip("")
+        self._remove_button.setText("Remove record")
+        self._remove_button.setToolTip("Remove this finished task record. Output files are kept.")
+        self._progress_label.setToolTip("")
+        self._selected_progress.setAccessibleName("Selected task progress")
         removable = task is not None and self._task_manager.can_remove(task.id)
         self._cancel_button.setVisible(
             task is not None and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.CANCELLING)
@@ -269,10 +398,6 @@ class TasksPage(WorkspacePage):
         self._cancel_button.setEnabled(task is not None and can_cancel_task(task))
         self._remove_button.setVisible(task is not None and task.is_finished)
         self._remove_button.setEnabled(removable)
-        self._clear_button.setEnabled(
-            any(self._task_manager.can_remove(item.id) for item in tasks)
-        )
-
         self._selected_section.setVisible(task is not None)
         self._selected_name.setText(task.name if task is not None else "")
         tone = FeedbackTone.NEUTRAL
@@ -299,6 +424,58 @@ class TasksPage(WorkspacePage):
         self._worker_notice.set_feedback(notice, FeedbackTone.INFO)
         self._worker_notice.setVisible(bool(notice))
 
+    def _batch_member_ids(self, batch: TaskBatch) -> tuple[str, ...]:
+        return tuple(task_id for task_id in batch.task_ids if self._task_manager.get(task_id) is not None)
+
+    def _can_remove_batch(self, batch: TaskBatch, summary: BatchSummary) -> bool:
+        members = self._batch_member_ids(batch)
+        return summary.is_finished and bool(members) and all(
+            self._task_manager.can_remove(task_id) for task_id in members
+        )
+
+    def _update_batch_controls(self, batch: TaskBatch, summary: BatchSummary) -> None:
+        self._selected_section.show()
+        self._selected_name.setText(batch.name)
+        if summary.is_finished and summary.failed:
+            tone = FeedbackTone.ERROR
+        elif summary.cancelling:
+            tone = FeedbackTone.WARNING
+        elif summary.is_finished and not summary.cancelled:
+            tone = FeedbackTone.SUCCESS
+        elif not summary.is_finished:
+            tone = FeedbackTone.INFO
+        else:
+            tone = FeedbackTone.NEUTRAL
+        self._status_label.set_feedback(format_batch_status(summary), tone)
+        self._progress_label.setText(format_batch_progress(summary))
+        self._progress_label.setToolTip("Counts cover the entire batch, including removed records and jobs hidden by the filter.")
+        self._progress_label.show()
+        self._selected_progress.setAccessibleName("Finished jobs in selected batch")
+        self._selected_progress.setRange(0, summary.total)
+        self._selected_progress.setValue(summary.finished)
+        self._selected_progress.show()
+        detail = format_batch_detail(summary)
+        retained = len(self._batch_member_ids(batch))
+        if retained != summary.total:
+            detail += f" · {retained} of {summary.total} records retained"
+        self._detail_label.setText(detail)
+        self._detail_label.show()
+        self._runtime_label.hide()
+        self._error_label.hide()
+
+        removable = self._can_remove_batch(batch, summary)
+        notice = "Waiting for background workers to finish cleanup." if summary.is_finished and not removable else ""
+        self._worker_notice.set_feedback(notice, FeedbackTone.INFO)
+        self._worker_notice.setVisible(bool(notice))
+        self._cancel_button.setText("Cancel batch")
+        self._cancel_button.setToolTip("Cancel every queued and running job in this batch, including jobs hidden by the filter.")
+        self._cancel_button.setVisible(not summary.is_finished)
+        self._cancel_button.setEnabled(bool(summary.queued or summary.running))
+        self._remove_button.setText("Remove batch records")
+        self._remove_button.setToolTip("Remove all finished records in this batch, including those hidden by the filter. Output files are kept.")
+        self._remove_button.setVisible(summary.is_finished)
+        self._remove_button.setEnabled(removable)
+
     def _update_selected_progress(self, task: Task | None) -> None:
         active = task is not None and task.status in (TaskStatus.RUNNING, TaskStatus.CANCELLING)
         self._selected_progress.setVisible(active)
@@ -321,17 +498,35 @@ class TasksPage(WorkspacePage):
         self._detail_label.setVisible(bool(detail))
 
     def cancel_selected(self) -> None:
-        task = self.selected_task
-        if self._disposed or task is None or not can_cancel_task(task):
+        if self._disposed:
             return
-        self._task_manager.request_cancellation(task.id)
+        batch = self.selected_batch
+        if batch is not None:
+            summary = self._task_manager.batch_summary(batch.id)
+            if summary is not None and (summary.queued or summary.running):
+                self._task_manager.cancel_batch(batch.id)
+        else:
+            task = self.selected_task
+            if task is None or not can_cancel_task(task):
+                return
+            self._task_manager.request_cancellation(task.id)
         self._update_controls()
 
     def remove_selected(self) -> None:
-        task = self.selected_task
-        if self._disposed or task is None or not self._task_manager.can_remove(task.id):
+        if self._disposed:
             return
-        self._task_manager.remove(task.id)
+        batch = self.selected_batch
+        if batch is not None:
+            summary = self._task_manager.batch_summary(batch.id)
+            if summary is None or not self._can_remove_batch(batch, summary):
+                return
+            for task_id in self._batch_member_ids(batch):
+                if self._task_manager.can_remove(task_id):
+                    self._task_manager.remove(task_id)
+        else:
+            task = self.selected_task
+            if task is not None and self._task_manager.can_remove(task.id):
+                self._task_manager.remove(task.id)
 
     def clear_finished(self) -> None:
         if self._disposed:
@@ -363,6 +558,8 @@ class TasksPage(WorkspacePage):
         item = self._items.get(task.id)
         if item is None:
             self._upsert_task(task)
+            if task.batch_id is not None:
+                self._update_batch_item(task.batch_id)
             self._apply_filter()
             self._update_controls()
             return

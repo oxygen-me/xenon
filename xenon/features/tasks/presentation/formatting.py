@@ -2,6 +2,7 @@
 
 from enum import Enum, auto
 
+from xenon.shared.tasks.batches import BatchSummary
 from xenon.shared.tasks.models import Task, TaskStatus
 
 
@@ -80,3 +81,37 @@ def finished_runtime(task: Task) -> str:
     else:
         text = f"{seconds}s"
     return f"Run time: {text}"
+
+
+def format_batch_status(summary: BatchSummary) -> str:
+    """Describe the full batch without implying that failed jobs succeeded."""
+    if summary.is_finished:
+        if summary.failed:
+            return "Finished with errors"
+        if summary.cancelled:
+            return "Cancelled" if summary.cancelled == summary.total else "Partly cancelled"
+        return "Completed"
+    if summary.running:
+        return "Running"
+    if summary.cancelling:
+        return "Cancelling"
+    return "Queued"
+
+
+def format_batch_progress(summary: BatchSummary) -> str:
+    return f"{summary.finished} / {summary.total} finished"
+
+
+def format_batch_detail(summary: BatchSummary) -> str:
+    return " · ".join(
+        f"{count} {label}"
+        for count, label in (
+            (summary.queued, "queued"),
+            (summary.running, "running"),
+            (summary.cancelling, "cancelling"),
+            (summary.completed, "completed"),
+            (summary.failed, "failed"),
+            (summary.cancelled, "cancelled"),
+        )
+        if count
+    )
