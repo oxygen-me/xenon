@@ -1,5 +1,6 @@
 """Settings for the current and next application launch."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from xenon.shared.appearance import Theme
@@ -38,9 +39,10 @@ class SettingsService:
         return self._saved != self._active or self._startup_error is not None
 
     def save(self, settings: ApplicationSettings) -> None:
-        """Persist settings without mutating running locators."""
+        """Persist settings, applying live preferences without changing locators."""
         self._store.save(settings)
         self._saved = settings
+        self._active = replace(self._active, scheduling=settings.scheduling)
 
     def recover_defaults(self) -> Path:
         if self._startup_error is None:

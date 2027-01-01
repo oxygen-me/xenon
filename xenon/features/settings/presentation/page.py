@@ -1,5 +1,6 @@
 """Application and media tool settings workspace."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSignalBlocker, Signal
@@ -513,7 +514,11 @@ class SettingsPage(WorkspacePage):
         ffmpeg = self._ffmpeg_path.text()
         ytdlp = self._ytdlp_path.text()
         try:
-            self._service.save(ApplicationSettings(Path(ffmpeg) if ffmpeg else None, Path(ytdlp) if ytdlp else None))
+            self._service.save(replace(
+                self._service.saved,
+                ffmpeg_directory=Path(ffmpeg) if ffmpeg else None,
+                ytdlp_path=Path(ytdlp) if ytdlp else None,
+            ))
         except XenonError as error:
             self._set_path_feedback(str(error), FeedbackTone.ERROR)
             return

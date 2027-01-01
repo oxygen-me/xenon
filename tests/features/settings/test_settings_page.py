@@ -329,3 +329,20 @@ def test_pending_replacement_has_no_install_action(context, qtbot, tmp_path, mon
     assert not page._restart_button.isHidden()
     assert page._restart_button.isEnabled()
     page.dispose()
+
+
+def test_dependency_path_controls_preserve_scheduling(context):
+    from dataclasses import replace
+    from xenon.shared.tasks.preferences import SchedulingPreferences
+
+    page, service, store = context
+    preferences = SchedulingPreferences(max_concurrent_downloads=4)
+    service.save(replace(service.saved, scheduling=preferences))
+    page._ffmpeg_path.setText(r"C:\Tools")
+    page.save()
+    assert service.saved.scheduling == preferences
+    assert service.active.scheduling == preferences
+    page.restore_defaults()
+    page.save()
+    assert service.saved.scheduling == preferences
+    assert not service.restart_required

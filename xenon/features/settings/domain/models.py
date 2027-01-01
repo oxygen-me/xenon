@@ -1,21 +1,24 @@
 """Immutable application configuration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import validate_local_path
+from xenon.shared.tasks.preferences import SchedulingPreferences, validate_scheduling
 
 
 @dataclass(frozen=True)
 class ApplicationSettings:
     ffmpeg_directory: Path | None = None
     ytdlp_path: Path | None = None
+    scheduling: SchedulingPreferences = field(default_factory=SchedulingPreferences)
 
 
 def validate_settings(settings: ApplicationSettings) -> None:
     if not isinstance(settings, ApplicationSettings):
         raise ValidationError("Invalid application settings.")
+    validate_scheduling(settings.scheduling)
     for path in (settings.ffmpeg_directory, settings.ytdlp_path):
         if path is None:
             continue

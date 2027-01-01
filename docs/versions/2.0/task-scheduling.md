@@ -55,9 +55,33 @@ GUI and CLI must share the same admission and validation rules. The
 [CLI design](cli.md) must resolve profile ownership, IPC and scheduling
 before simultaneous GUI/CLI usage is promised.
 
+### Initial configuration contract
+
+The version-2 settings document defines the following integer limits.
+These are initial defaults for development and testing, not measured
+performance recommendations.
+
+| Preference key | Default | Allowed range |
+| --- | ---: | ---: |
+| `max_concurrent_downloads` | 2 | 1–16 |
+| `max_concurrent_conversions` | 1 | 1–8 |
+| `max_concurrent_editor_exports` | 1 | 1–8 |
+| `max_concurrent_image_exports` | 1 | 1–8 |
+| `max_concurrent_processing` | 1 | 1–8 |
+
+Downloads have a combined category cap; media jobs that require
+processing must also respect the shared processing budget. The global
+processing budget is an additional cap, not a replacement for the
+individual category limits. A category limit may exceed the shared budget;
+the scheduler must enforce both. Changing limits should affect new
+admissions, not interrupt running jobs. The current checkpoint persists
+and validates these values only; the existing task manager does not yet
+enforce them. All defaults and bounds remain subject to Windows testing.
+
 ## Batch-specific decisions
 
-- Exact configurable limits, category defaults, fairness and priority.
+- Validate initial limits and defaults; determine fairness, priority, and
+  separate limits for extraction and post-processing if needed.
 - UI for batch editing, per-file exceptions, output naming and reusable
   presets; default media-format policy.
 - What pause/resume means per engine; only expose when supported.

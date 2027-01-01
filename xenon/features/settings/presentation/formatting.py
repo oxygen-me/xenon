@@ -4,7 +4,7 @@ from xenon.features.settings.domain.models import ApplicationSettings
 
 
 def path_summary(settings: ApplicationSettings) -> str:
-    if settings == ApplicationSettings():
+    if settings.ffmpeg_directory is None and settings.ytdlp_path is None:
         return "Automatic discovery for both tools."
     ffmpeg = "Custom path" if settings.ffmpeg_directory else "Automatic"
     ytdlp = "Custom path" if settings.ytdlp_path else "Automatic"
@@ -18,7 +18,7 @@ def draft_has_changes(ffmpeg: str, ytdlp: str, saved: ApplicationSettings) -> bo
 
 
 def active_saved_description(active: ApplicationSettings, saved: ApplicationSettings) -> str:
-    if active == saved:
+    if (active.ffmpeg_directory, active.ytdlp_path) == (saved.ffmpeg_directory, saved.ytdlp_path):
         return ""
     return "\n".join((
         "Running configuration:",

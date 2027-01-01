@@ -22,6 +22,24 @@ settings vs separate workflow/state records. Individual and category
 resets must be explicit. Don't reset preferences merely because a page
 is constructed or a newer version is installed.
 
+### Initial schema checkpoint
+
+`settings.json` schema 2 adds a typed `scheduling` section, while
+preserving the existing dependency path fields. Schema 1 remains readable:
+missing scheduling preferences use defaults in memory, and opening the
+app does not rewrite a legacy file. On the first successful settings save,
+a byte-for-byte `settings.json.v1-*.bak` is retained before atomically
+publishing schema 2. Invalid or unsupported documents remain protected
+until explicit recovery. Older clients cannot read schema 2; restore the
+backup (with Xenon closed) if testing a downgrade. Appearance and other
+feature stores are unchanged at this checkpoint.
+
+Scheduling preferences are live in the settings service after successful
+persistence; existing dependency locators still require restart. Saving
+or resetting dependency paths does not change scheduling preferences.
+The scheduler and Settings controls will be wired in subsequent batches.
+No automatic onboarding reset occurs in this checkpoint.
+
 ## Settings
 
 Ground-up presentation with an overarching search bar that finds setting
