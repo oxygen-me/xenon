@@ -959,15 +959,15 @@ def test_torrent_selection_dispatch(shell_context):
     shell._torrent_service.action.assert_not_called()
 
 
-@pytest.mark.parametrize("action", ["inspect", "convert"])
+@pytest.mark.parametrize("action", ["inspect", "convert", "edit"])
 def test_media_handoff_dispatch(shell_context, tmp_path, monkeypatch, action):
     shell, _, availability, *_ = shell_context
     availability.availability = Mock(is_available=True)
     path = tmp_path / "media.mp4"
     path.touch()
     report_error = Mock()
-    target = shell._inspect_page if action == "inspect" else shell._convert_page
-    select = Mock()
+    target = {"inspect": shell._inspect_page, "convert": shell._convert_page, "edit": shell._edit_page}[action]
+    select = Mock(return_value=True)
     monkeypatch.setattr(target, "select_file", select)
     start = Mock()
     monkeypatch.setattr(shell._inspect_page, "start_inspection", start)
@@ -976,19 +976,20 @@ def test_media_handoff_dispatch(shell_context, tmp_path, monkeypatch, action):
     shell._dispatch_handoff(MediaHandoff(path, HandoffTarget(action)), report_error)
     select.assert_called_once_with(path)
     report_error.assert_not_called()
-    assert shell._sidebar.current_page == (PageId.INSPECT if action == "inspect" else PageId.CONVERT)
+    assert shell._sidebar.current_page == {"inspect": PageId.INSPECT, "convert": PageId.CONVERT, "edit": PageId.EDIT}[action]
     if action == "inspect":
         start.assert_called_once_with()
     else:
         start.assert_not_called()
     convert.assert_not_called()
+    shell._edit_service.submit.assert_not_called()
 
 
-@pytest.mark.parametrize("reason", ["missing", "directory", "tools", "busy", "edit"])
+@pytest.mark.parametrize("reason", ["missing", "directory", "tools", "busy", "image"])
 def test_handoff_rejected_without_navigation(shell_context, tmp_path, monkeypatch, reason):
     shell, _, availability, *_ = shell_context
     availability.availability = Mock(is_available=reason != "tools")
-    path = tmp_path / "media.mp4"
+    path = tmp_path / ("image.png" if reason == "image" else "media.mp4")
     if reason == "directory":
         path.mkdir()
     elif reason != "missing":
@@ -998,7 +999,7 @@ def test_handoff_rejected_without_navigation(shell_context, tmp_path, monkeypatc
     select = Mock()
     monkeypatch.setattr(shell._convert_page, "select_file", select)
     error = Mock()
-    target = HandoffTarget.EDIT if reason == "edit" else HandoffTarget.CONVERT
+    target = HandoffTarget.EDIT if reason == "image" else HandoffTarget.CONVERT
     try:
         shell._dispatch_handoff(MediaHandoff(path, target), error)
         error.assert_called_once()
@@ -1046,6 +1047,84 @@ def test_conversion_handoff_protects_current_input(shell_context, tmp_path, monk
     assert shell._sidebar.current_page == (
         PageId.CONVERT if decision in ("same", "accept") else PageId.HOME
     )
+
+
+
+@pytest.mark.parametrize("decision", ["same", "decline", "accept", "removed", "changed", "busy"])
+def test_editor_handoff_preserves_current_edit(shell_context, tmp_path, monkeypatch, decision):
+    from xenon.features.editing.validation.source import capture_source_identity, build_edit_source
+    from xenon.features.editing.presentation.timeline_state import TimelineState
+    from xenon.shared.media.models import MediaFormat, MediaInfo, VideoStream
+    shell, _, availability, *_ = shell_context
+    availability.availability = Mock(is_available=True)
+    current = tmp_path / "current.mp4"
+    current.write_bytes(b"synthetic")
+    other = tmp_path / "other.mp4"
+    other.write_bytes(b"synthetic")
+    page = shell._edit_page
+    page._identity = capture_source_identity(current)
+    page._source = build_edit_source(page._identity, MediaInfo(
+        MediaFormat(str(current.resolve()), "mp4", duration=5),
+        (VideoStream(0, "video", "h264"),),
+    ))
+    page._state = TimelineState.for_duration(5000)
+    page._apply_range(1000, 4000)
+    original = page.handoff_snapshot
+    select = Mock(return_value=True)
+    monkeypatch.setattr(page, "select_file", select)
+
+    def confirm(*args, **kwargs):
+        if decision == "removed":
+            other.unlink()
+        elif decision == "changed":
+            page._apply_range(1500, 4000)
+        elif decision == "busy":
+            page._probe_id = "pending"
+        return decision != "decline"
+
+    ask = Mock(side_effect=confirm)
+    monkeypatch.setattr("xenon.gui.shell.window.ask_action", ask)
+    error = Mock()
+    try:
+        shell._dispatch_handoff(MediaHandoff(current if decision == "same" else other, HandoffTarget.EDIT), error)
+        if decision == "same":
+            ask.assert_not_called()
+        else:
+            ask.assert_called_once()
+        if decision == "accept":
+            select.assert_called_once_with(other)
+        else:
+            select.assert_not_called()
+        if decision in ("removed", "changed", "busy"):
+            error.assert_called_once()
+        else:
+            error.assert_not_called()
+        if decision != "changed":
+            assert page.handoff_snapshot == original
+        assert shell._sidebar.current_page == (PageId.EDIT if decision in ("same", "accept") else PageId.HOME)
+        shell._edit_service.submit.assert_not_called()
+    finally:
+        page._probe_id = None
+
+
+@pytest.mark.parametrize("state", ["_probe_id", "_export_id", "_configuring_export"])
+def test_busy_editor_rejects_handoff(shell_context, tmp_path, monkeypatch, state):
+    shell, _, availability, *_ = shell_context
+    availability.availability = Mock(is_available=True)
+    path = tmp_path / "source.mkv"
+    path.write_bytes(b"synthetic")
+    page = shell._edit_page
+    select = Mock()
+    monkeypatch.setattr(page, "select_file", select)
+    monkeypatch.setattr(page, state, True if state == "_configuring_export" else "pending")
+    error = Mock()
+    try:
+        shell._dispatch_handoff(MediaHandoff(path, HandoffTarget.EDIT), error)
+        error.assert_called_once()
+        select.assert_not_called()
+        assert shell._sidebar.current_page == PageId.HOME
+    finally:
+        setattr(page, state, False if state == "_configuring_export" else None)
 
 
 def test_inspection_handoff_does_not_replace_busy_inspection(shell_context, tmp_path, monkeypatch):

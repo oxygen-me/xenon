@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from xenon.shared.appearance import Theme
 from xenon.shared.errors import ValidationError, XenonError
 from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, validate_handoff_file
+from xenon.shared.media.extensions import IMAGE_EXTENSIONS
 from xenon.gui.components.action_popup import ask_action
 from xenon.application.launch.request import LaunchRequest, MAX_PENDING
 from xenon.features.torrents.domain.models import TorrentRequest
@@ -419,7 +420,7 @@ class Shell(QMainWindow):
         try:
             if not isinstance(request, MediaHandoff) or not isinstance(request.target, HandoffTarget):
                 raise ValidationError("Invalid media action.")
-            if request.target not in (HandoffTarget.INSPECT, HandoffTarget.CONVERT):
+            if request.target not in (HandoffTarget.INSPECT, HandoffTarget.CONVERT, HandoffTarget.EDIT):
                 raise ValidationError("This media action is not available yet.")
 
             path = request.path
@@ -433,6 +434,10 @@ class Shell(QMainWindow):
                 self._inspect_page.select_file(path)
                 self.navigate(PageId.INSPECT)
                 self._inspect_page.start_inspection()
+                return
+
+            if request.target is HandoffTarget.EDIT:
+                self._handoff_to_editor(path)
                 return
 
             if self._convert_page.is_busy or self._convert_page.is_inspecting:
@@ -465,6 +470,37 @@ class Shell(QMainWindow):
             report_error(str(error))
         finally:
             self._dispatching_handoff = False
+
+    def _handoff_to_editor(self, path) -> None:
+        if path.suffix.casefold() in IMAGE_EXTENSIONS:
+            raise ValidationError("Still-image editing is not supported.")
+        page = self._edit_page
+        if page.is_handoff_busy:
+            raise ValidationError("An editor inspection or export is already active.")
+        # The dispatcher has already validated the path and tool availability.
+        current = page.selected_path
+        if current == path and page.source is not None:
+            self.navigate(PageId.EDIT)
+            return
+        snapshot = page.handoff_snapshot
+        if current is not None and current != path and not ask_action(
+            self, "Replace editor input?",
+            "A different file is already loaded in Edit. Replacing it will discard the current edit.",
+            primary="Replace input", secondary="Cancel",
+        ):
+            return
+        if self._closing:
+            return
+        if page.is_handoff_busy:
+            raise ValidationError("An editor inspection or export is already active.")
+        if page.handoff_snapshot != snapshot:
+            raise ValidationError("The current edit changed. Try again.")
+        validate_handoff_file(path)
+        if not self._ffmpeg_availability_service.availability.is_available:
+            raise ValidationError("Media processing tools are not ready. Check tools in Settings.")
+        if not page.select_file(path):
+            raise ValidationError("Unable to open the selected file in Edit.")
+        self.navigate(PageId.EDIT)
 
     def _refresh_torrents(self) -> None:
         if self._torrent_page is not None:

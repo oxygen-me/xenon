@@ -76,6 +76,14 @@ class LibraryCategoryTests(unittest.TestCase):
         self.assertFalse(binary.can_inspect)
         self.assertFalse(binary.can_convert)
 
+    def test_edit_action_requires_timed_media_metadata(self):
+        basic = LibraryEntry(Path(r"C:\Media\movie.mp4"), 100, 1)
+        self.assertFalse(basic.can_edit)
+        self.assertFalse(replace(basic, video_codec="h264").can_edit)
+        self.assertTrue(replace(basic, video_codec="h264", duration=1).can_edit)
+        self.assertFalse(replace(basic, path=basic.path.with_suffix(".png"),
+                                 video_codec="png", duration=1).can_edit)
+
     def test_immutable_entry_reuses_validated_identity_and_category(self):
         entry = LibraryEntry(Path(r"C:\Media\Track.MP3"), 100, 20)
         with patch.object(library_models, "library_path_key",

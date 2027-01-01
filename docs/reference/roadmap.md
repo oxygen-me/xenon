@@ -26,15 +26,28 @@ every proposed feature.
   download history for authorized media. Only agreed targeted improvements
   belong to 1.2; the rest remain ideas.
 
-## Proposed 1.2.1 polish
+## Proposed 2.0 experience refresh
 
-After 1.2.0 ships, review control density and visual consistency across all
+For the proposed 2.0 release, review control density and visual consistency across all
 workspaces: reduce redundant outlined buttons, favor compact Lucide icons
 for recognizable secondary actions, group related controls with dividers,
 and use hover/pressed/checked tints. Retain clear text for ambiguous or
 primary actions, hover tooltips, keyboard navigation, visible focus and
 light/dark contrast. The editor's flat clip toolbar is a reference point;
 do not expand the 1.2.0 implementation scope for an app-wide redesign.
+
+- Shared drag-and-drop overlay design and behavior across workspaces,
+  including consistent coverage, spacing, icons, text, accepted/rejected
+  states, hit testing and dismissal. Review editor file-drop support and
+  preserve feature-specific validation (one file vs multiple files/folders).
+- Consistent UX animation and reduced-motion behavior; palette refresh and
+  potential customizable accent color.
+- Refine the application icon while preserving the established lettermark
+  and wordmark.
+- Partial workspace reworks, a ground-up Settings review and a curated
+  managed dependency catalogue.
+
+These are planning candidates, not finalized 2.0 scope.
 
 ## Media tools
 
@@ -71,8 +84,8 @@ and lawful user-provided content workflow.
 
 ## Dependency catalogue
 
-Introduce a dedicated catalogue only when the next distinct external tool
-requires one. It should be curated, not a general-purpose package manager.
+Review a dedicated catalogue as part of the proposed 2.0 refresh,
+including whether current and future external tools justify it. It should be curated, not a general-purpose package manager.
 Show each tool's purpose, associated features, installed version, upstream
 source, license, verification information and installation status.
 Preserve managed vs user-provided installations and independent updates.

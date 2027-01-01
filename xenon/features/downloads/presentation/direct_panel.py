@@ -25,7 +25,7 @@ from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.errors import ValidationError, XenonError
 from xenon.shared.events.bus import EventBus
 from xenon.shared.files.validation import validate_local_path
-from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, direct_media_targets
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, direct_media_targets, validate_handoff_file
 from xenon.shared.events.types import (
     TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
@@ -206,11 +206,14 @@ class DirectDownloadPanel(QWidget):
         self._reveal_button.clicked.connect(self._reveal_output)
         self._inspect_button = QPushButton("Inspect")
         self._convert_button = QPushButton("Convert")
-        self._control_height(self._inspect_button, self._convert_button)
+        self._edit_button = QPushButton("Edit")
+        self._control_height(self._inspect_button, self._convert_button, self._edit_button)
         self._inspect_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.INSPECT))
         self._convert_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.CONVERT))
+        self._edit_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.EDIT))
         self._result_section.header.addWidget(self._inspect_button)
         self._result_section.header.addWidget(self._convert_button)
+        self._result_section.header.addWidget(self._edit_button)
         self._result_section.header.addWidget(self._reveal_button)
         self._result_path = workspace_label("", "body")
         self._result_path.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -324,7 +327,8 @@ class DirectDownloadPanel(QWidget):
         self._refresh_recovery_selection()
         targets = direct_media_targets(self._result.output_path) if enabled and self._result else ()
         for button, target in ((self._inspect_button, HandoffTarget.INSPECT),
-                               (self._convert_button, HandoffTarget.CONVERT)):
+                               (self._convert_button, HandoffTarget.CONVERT),
+                               (self._edit_button, HandoffTarget.EDIT)):
             button.setVisible(target in targets)
             button.setEnabled(target in targets)
 
@@ -533,8 +537,14 @@ class DirectDownloadPanel(QWidget):
         if self._disposed or self.is_downloading or self._result is None:
             return
         path = self._result.output_path
-        if target in direct_media_targets(path):
-            self.handoff_requested.emit(MediaHandoff(path, target))
+        if target not in direct_media_targets(path):
+            return
+        try:
+            validate_handoff_file(path)
+        except (OSError, XenonError) as error:
+            self.set_handoff_error(f"Downloaded file is unavailable: {error}")
+            return
+        self.handoff_requested.emit(MediaHandoff(path, target))
 
     def set_handoff_error(self, message: str) -> None:
         self._message(self._status, message, FeedbackTone.ERROR)

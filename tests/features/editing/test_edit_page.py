@@ -696,9 +696,12 @@ def test_export_progress_completion_and_inspect_handoff(editor, qtbot):
     page.handoff_requested.connect(requests.append)
     page._inspect_export.click()
     assert requests == [MediaHandoff(request.output_path, HandoffTarget.INSPECT)]
+    page._convert_export.click()
+    assert requests[-1] == MediaHandoff(request.output_path, HandoffTarget.CONVERT)
     request.output_path.unlink()
     page._inspect_export.click()
-    assert len(requests) == 1
+    page._convert_export.click()
+    assert len(requests) == 2
     assert "unavailable" in page._export_message.message
 
 

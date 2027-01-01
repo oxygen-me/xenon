@@ -569,6 +569,33 @@ def test_grid_icon_palette_tracks_light_and_dark(monkeypatch):
         assert dark_call.kwargs["preserve_selection_color"]
 
 
+def test_edit_action_requires_single_timed_media_selection(context, tmp_path):
+    page, service, _, _, _ = context
+    path = tmp_path / "source.mp4"
+    path.write_bytes(b"synthetic")
+    video = LibraryEntry(path, 9, 0, duration=2, video_codec="h264")
+    image = LibraryEntry(tmp_path / "image.png", 10, 0, video_codec="png")
+    service.query.return_value = (video, image)
+    page.reload()
+    select_entry(page, 0)
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    assert page._edit_button.isEnabled()
+    menu = page._selection_menu()
+    actions = [action for action in menu.actions() if action.text() == "Edit"]
+    assert len(actions) == 1 and actions[0].isEnabled()
+    actions[0].trigger()
+    callback.assert_called_once_with(MediaHandoff(path, HandoffTarget.EDIT))
+    menu.deleteLater()
+    select_entry(page, 1, extend=True)
+    assert not page._edit_button.isEnabled()
+    select_entry(page, 1)
+    assert page._edit_button.isHidden()
+    callback.reset_mock()
+    page._open_selected(HandoffTarget.EDIT)
+    callback.assert_not_called()
+
+
 def test_grid_context_actions_use_clicked_selection(context, qtbot, monkeypatch):
     page, service, _, _, entry = context
     entries = (

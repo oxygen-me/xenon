@@ -165,17 +165,28 @@ def test_direct_completed_file_handoff(workspace, qtbot, tmp_path, name, inspect
     page.direct_handoff_requested.connect(callback)
     assert not panel._inspect_button.isEnabled()
     assert not panel._convert_button.isEnabled()
+    assert not panel._edit_button.isEnabled()
     panel._start_button.click()
     qtbot.waitUntil(lambda: not panel.is_downloading, timeout=5000)
     assert panel.download_result is not None
     assert panel._inspect_button.isEnabled() == inspect
     assert panel._convert_button.isEnabled() == convert
+    assert panel._edit_button.isEnabled() == convert
     panel._inspect_button.click()
     panel._convert_button.click()
+    panel._edit_button.click()
     expected = []
     if inspect:
         expected.append(MediaHandoff(panel.download_result.output_path, HandoffTarget.INSPECT))
     if convert:
         expected.append(MediaHandoff(panel.download_result.output_path, HandoffTarget.CONVERT))
+        expected.append(MediaHandoff(panel.download_result.output_path, HandoffTarget.EDIT))
     assert [call.args[0] for call in callback.call_args_list] == expected
     assert len(manager.get_all()) == 1
+    if convert:
+        panel.download_result.output_path.unlink()
+        callback.reset_mock()
+        panel._edit_button.click()
+        callback.assert_not_called()
+        assert "unavailable" in panel._status.message.lower()
+

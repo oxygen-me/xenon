@@ -21,7 +21,7 @@ from xenon.shared.events.types import (
 )
 from xenon.shared.events.bus import EventBus
 from xenon.shared.media.models import MediaInfo
-from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, inspected_can_convert
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, inspected_can_convert, inspected_can_edit
 from xenon.shared.media.serialization import (
     serialize_media_info,
 )
@@ -152,10 +152,12 @@ class InspectPage(WorkspacePage):
         self._results = WorkspaceSection("File details", framed=True)
         self._convert_button = QPushButton("Convert file")
         self._convert_button.clicked.connect(self._request_conversion)
+        self._edit_button = QPushButton("Edit file")
+        self._edit_button.clicked.connect(self._request_edit)
         self._copy_button = QPushButton("Copy report")
         self._export_button = QPushButton("Export…")
         self._export_button.clicked.connect(self._export)
-        for button in (self._convert_button, self._copy_button, self._export_button):
+        for button in (self._convert_button, self._edit_button, self._copy_button, self._export_button):
             button.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
             self._results.header.addWidget(button)
         self._report_feedback = FeedbackLabel()
@@ -423,6 +425,9 @@ class InspectPage(WorkspacePage):
         can_convert = self._can_handoff_conversion()
         self._convert_button.setVisible(can_convert)
         self._convert_button.setEnabled(can_convert)
+        can_edit = self._can_handoff_edit()
+        self._edit_button.setVisible(can_edit)
+        self._edit_button.setEnabled(can_edit)
         self._inspect_button.setVisible(not busy)
         self._cancel_button.setVisible(busy)
         self._progress_bar.setVisible(busy)
@@ -437,6 +442,15 @@ class InspectPage(WorkspacePage):
     def _request_conversion(self) -> None:
         if self._can_handoff_conversion():
             self.handoff_requested.emit(MediaHandoff(self._selected_path, HandoffTarget.CONVERT))
+
+    def _can_handoff_edit(self) -> bool:
+        return (not self.is_inspecting and self._selected_path is not None
+                and self._media_info is not None
+                and inspected_can_edit(self._selected_path, self._media_info))
+
+    def _request_edit(self) -> None:
+        if self._can_handoff_edit():
+            self.handoff_requested.emit(MediaHandoff(self._selected_path, HandoffTarget.EDIT))
 
     def set_handoff_error(self, message: str) -> None:
         self._set_report_feedback(message, FeedbackTone.ERROR)

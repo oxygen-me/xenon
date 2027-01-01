@@ -1,6 +1,6 @@
 # Xenon 1.2.0 — cross-feature actions design
 
-Status: Inspect/Convert handoffs implemented; Edit registration and native UI acceptance pending. See the [scope](scope.md).
+Status: full action matrix implemented; native Windows UI acceptance pending. See the [scope](scope.md).
 
 ## Existing behavior and goal
 
@@ -69,8 +69,19 @@ Implemented in the Inspect/Convert batch:
   The same input is reopened without resetting its configuration. The file
   and destination state are checked again after confirmation.
 
-Edit-related actions will be added when Edit is registered. No placeholder
-buttons or automatic library imports are introduced.
+Edit handoffs are implemented across the action matrix. Library uses
+known timed media metadata, Inspect checks duration, retained codecs,
+still-image formats and at most one real video stream, and direct-file
+downloads keep conservative extension hints. Committed media download
+and conversion results can also offer Edit for supported media suffixes
+(including known transport-stream output). Edit re-probes the local file
+and performs authoritative validation; no export begins automatically.
+The same loaded editor input reopens the workspace without resetting the
+timeline. A different input requires confirmation; busy inspections,
+exports and configuration dialogs block replacement. Revalidate the
+input, editor snapshot and tools after confirmation. Completed editor
+exports expose Inspect and Convert only for the verified committed file.
+No placeholder buttons or automatic library imports are introduced.
 
 Continue to support Library's current single-file context, view consistency,
 and keyboard actions. Multi-selection conversion remains a future batch
@@ -91,7 +102,7 @@ do not automatically index all output files as part of this release.
    Preserve current Inspect/Convert behavior first, including failures. (Done.)
 3. Add output actions for completed downloads and conversions and local
    Inspect handoffs without importing Edit before its implementation. (Done; native UI acceptance pending.)
-4. Register Edit and expose its compatible inputs/results when available.
+4. Register Edit and expose its compatible inputs/results. (Done; native UI acceptance pending.)
 5. Test valid and invalid actions, stale paths, unsupported categories,
    unsaved input replacement/decline, busy destination, completed output
    verification and no unintended task submissions. Verify context menus,

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.media.compatibility import CONTAINER_COMPATIBILITY
-from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, committed_media_can_edit
 from xenon.features.downloads.domain.models import DownloadMode, DownloadRequest, DownloadResult
 from xenon.features.downloads.validation.execution import (
     resolve_download_destination,
@@ -1338,9 +1338,11 @@ class DownloadPage(WorkspacePage):
         self._reveal_output_button = QPushButton("Show in Explorer")
         self._inspect_output_button = QPushButton("Inspect")
         self._convert_output_button = QPushButton("Convert")
+        self._edit_output_button = QPushButton("Edit")
         self._inspect_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.INSPECT))
         self._convert_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.CONVERT))
-        for button in (self._inspect_output_button, self._convert_output_button,
+        self._edit_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.EDIT))
+        for button in (self._inspect_output_button, self._convert_output_button, self._edit_output_button,
                        self._open_output_button, self._reveal_output_button):
             button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
             row.addWidget(button)
@@ -1377,6 +1379,9 @@ class DownloadPage(WorkspacePage):
         self._result_message.hide()
         self._inspect_output_button.setEnabled(available)
         self._convert_output_button.setEnabled(available)
+        can_edit = available and committed_media_can_edit(result.output_path)
+        self._edit_output_button.setEnabled(can_edit)
+        self._edit_output_button.setVisible(can_edit)
         self._open_output_button.setEnabled(available)
         self._reveal_output_button.setEnabled(available)
         self._result_section.setVisible(available)
@@ -1406,7 +1411,7 @@ class DownloadPage(WorkspacePage):
 
     def _request_handoff(self, target: HandoffTarget) -> None:
         path = self._get_result_output()
-        if path is not None:
+        if path is not None and (target is not HandoffTarget.EDIT or committed_media_can_edit(path)):
             self.handoff_requested.emit(MediaHandoff(path, target))
 
     def set_handoff_error(self, message: str) -> None:

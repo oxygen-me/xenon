@@ -178,6 +178,15 @@ class EditPage(WorkspacePage):
         return self._export_id is not None or self._submitting_export
 
     @property
+    def is_handoff_busy(self):
+        return self._disposed or self.is_inspecting or self.is_exporting or self._configuring_export
+
+    @property
+    def handoff_snapshot(self):
+        """Immutable input/edit state to check after modal replacement consent."""
+        return self._identity, self.trim_range, self._clip_track
+
+    @property
     def export_result(self):
         return self._export_result
 
@@ -385,7 +394,8 @@ class EditPage(WorkspacePage):
         self._open_export = _button("Open file", self._open_exported_file)
         self._reveal_export = _button("Show in Explorer", self._reveal_exported_file)
         self._inspect_export = _button("Inspect", self._inspect_exported_file)
-        for button in (self._open_export, self._reveal_export, self._inspect_export):
+        self._convert_export = _button("Convert", self._convert_exported_file)
+        for button in (self._open_export, self._reveal_export, self._inspect_export, self._convert_export):
             row.addWidget(button)
         self.body.addWidget(self._export_status)
         self._export_status.hide()
@@ -416,7 +426,7 @@ class EditPage(WorkspacePage):
         self._export_cancel.setVisible(busy)
         task = self._task_manager.get(self._export_id) if self._export_id is not None else None
         self._export_cancel.setEnabled(task is not None and task.status in (TaskStatus.PENDING, TaskStatus.RUNNING))
-        for button in (self._open_export, self._reveal_export, self._inspect_export):
+        for button in (self._open_export, self._reveal_export, self._inspect_export, self._convert_export):
             button.setVisible(self._export_result is not None and not locked)
         show_status = busy or bool(self._export_message.message) or self._export_result is not None
         self._export_status.setVisible(show_status)
@@ -605,6 +615,11 @@ class EditPage(WorkspacePage):
         path = self._exported_path()
         if path is not None:
             self.handoff_requested.emit(MediaHandoff(path, HandoffTarget.INSPECT))
+
+    def _convert_exported_file(self):
+        path = self._exported_path()
+        if path is not None:
+            self.handoff_requested.emit(MediaHandoff(path, HandoffTarget.CONVERT))
 
     def set_handoff_error(self, message):
         self._export_feedback(message, FeedbackTone.ERROR)

@@ -1898,7 +1898,7 @@ def saved_media_page(completed_page):
     return completed_page
 
 
-@pytest.mark.parametrize("action", ["inspect", "convert"])
+@pytest.mark.parametrize("action", ["inspect", "convert", "edit"])
 def test_saved_media_handoff(saved_media_page, action):
     from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
     page = saved_media_page
@@ -1909,7 +1909,7 @@ def test_saved_media_handoff(saved_media_page, action):
     callback.assert_called_once_with(MediaHandoff(page.download_result.output_path, HandoffTarget(action)))
 
 
-@pytest.mark.parametrize("action", ["inspect", "convert"])
+@pytest.mark.parametrize("action", ["inspect", "convert", "edit"])
 def test_missing_download_cannot_handoff(saved_media_page, action):
     page = saved_media_page
     page.download_result.output_path.unlink()

@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from xenon.shared.errors import ValidationError
 from xenon.shared.media.handoff import (
-    HandoffTarget, direct_media_targets, inspected_can_convert, validate_handoff_file,
+    HandoffTarget, direct_media_targets, inspected_can_convert, inspected_can_edit,
+    committed_media_can_edit, validate_handoff_file,
 )
 from xenon.shared.media.models import MediaFormat, MediaInfo, AudioStream, VideoStream
 
@@ -17,8 +18,8 @@ from xenon.shared.media.models import MediaFormat, MediaInfo, AudioStream, Video
 class TestMediaHandoff(unittest.TestCase):
     def test_direct_media_targets(self):
         for name, targets in (
-            ("video.MKV", {HandoffTarget.INSPECT, HandoffTarget.CONVERT}),
-            ("audio.flac", {HandoffTarget.INSPECT, HandoffTarget.CONVERT}),
+            ("video.MKV", {HandoffTarget.INSPECT, HandoffTarget.CONVERT, HandoffTarget.EDIT}),
+            ("audio.flac", {HandoffTarget.INSPECT, HandoffTarget.CONVERT, HandoffTarget.EDIT}),
             ("cover.png", {HandoffTarget.INSPECT}),
             ("code.ts", set()),
             ("cover.svg", set()),
@@ -44,6 +45,28 @@ class TestMediaHandoff(unittest.TestCase):
                     inspected_can_convert(Path(name), MediaInfo(MediaFormat(name), streams)),
                     expected,
                 )
+
+    def test_edit_inspection_hints(self):
+        video = VideoStream(0, "video", "h264")
+        audio = AudioStream(1, "audio", "aac")
+        cover = VideoStream(0, "video", "mjpeg", attached_pic=True)
+        for name, format_name, duration, streams, expected in (
+            ("clip.ts", "mpegts", 10, (video, audio), True),
+            ("clip.mkv", "matroska", 10, (video, VideoStream(2, "video", "vp9")), False),
+            ("audio.m4a", "mov", 10, (cover, audio), True),
+            ("cover.png", "png_pipe", 10, (video,), False),
+            ("cover.custom", "image2", 10, (video,), False),
+            ("clip.mkv", "matroska", None, (video,), False),
+            ("clip.mkv", "matroska", float("nan"), (video,), False),
+            ("clip.mkv", "matroska", 0.0001, (video,), False),
+            ("clip.mkv", "matroska", 10, (VideoStream(0, "video"),), False),
+            ("clip.mkv", "matroska", 10, (cover,), False),
+        ):
+            with self.subTest(name=name, duration=duration, streams=streams):
+                info = MediaInfo(MediaFormat(name, format_name, duration=duration), streams)
+                self.assertEqual(inspected_can_edit(Path(name), info), expected)
+        self.assertTrue(committed_media_can_edit(Path("converted.ts")))
+        self.assertFalse(committed_media_can_edit(Path("cover.png")))
 
     def test_invalid_non_local_path(self):
         for value in ("https://example.invalid/file.mp4", Path("relative.mp4"), None):
