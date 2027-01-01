@@ -15,13 +15,14 @@ scripts in [packaging/windows](../packaging/windows/README.md).
 
 ## Versions
 
-### 1.2 — Direct downloads and basic editing (planned)
+### 1.2 — Direct downloads and basic editing (release candidate)
 
 - [Scope](versions/1.2/scope.md) — release boundaries, priorities and batch order.
 - [Downloads design](versions/1.2/downloads-design.md) — direct-file transfers, resumability and media download improvements.
 - [Cross-feature actions design](versions/1.2/integration-design.md) — local-file handoffs across workspaces.
 - [Editor design](versions/1.2/editor-design.md) — preview feasibility, edit/export contract and operation proposals.
 - [Release acceptance](versions/1.2/release-checklist.md) — feature, compatibility and Windows release gates.
+- [1.2.0 release notes](versions/1.2/release-notes-1.2.0.md) — prepared for publication.
 
 ### 1.1 — Library and identity migration
 

@@ -8,6 +8,17 @@ local controlled HTTP servers and backed-up/disposable installations. Record
 the exact tested build and commit. Do not mark a gate complete solely because
 a source contract test passed.
 
+## Scope freeze
+
+- [x] Maintainer approved shipping the editor with trim, clip splitting,
+      insert/reorder and free placement, composed preview and export.
+- [x] Rotation/flipping, cropping and audio muting/removal explicitly
+      deferred to proposed 2.0 editor work. They are not 1.2 release gates.
+- [x] Candidate version set to 1.2.0; canonical identity, embedded release
+      authentication key and migration policy unchanged.
+
+All unchecked gates below still require verification on the relevant build.
+
 ## Download checks
 
 - [ ] Direct mode accepts regular explicit file URLs and behaves independently
@@ -83,10 +94,6 @@ a source contract test passed.
 - [ ] Verify precise trim against the approved timing tolerance using decoded
       timestamps/frames and audio/video alignment. Check first/last frame,
       duration and playback of committed outputs.
-- [ ] Verify the agreed rotation/flip/crop/mute transforms and combination
-      rules against output dimensions, orientation, content and stream
-      mapping. Check rotated/anamorphic inputs, invalid crop and audio-only
-      sources. Explicitly confirm or defer each proposed transform.
 - [ ] Test multiple audio/video tracks and additional streams/metadata;
       unsupported/dropped streams are disclosed or rejected, not silently
       removed. Missing tool/capabilities show an actionable state.
@@ -94,7 +101,7 @@ a source contract test passed.
       Verify format filtering, omitted-stream acknowledgement, destination
       extension, existing-file confirmation (including a destination changed
       between consent and worker start), task progress/cancel/retry,
-      measured result duration and Open/Reveal/Inspect actions.
+      measured result duration and Open/Reveal/Inspect/Convert actions.
 - [ ] Validate source/destination aliases, changes, overwrite decline,
       cancellation, insufficient disk, FFmpeg failure and shutdown. Original
       files remain unchanged; only successful verified outputs are published.
@@ -112,8 +119,11 @@ a source contract test passed.
       pre-migration installation/profile coverage, including a dormant
       standard-user profile. Verify startup update prompts and manual checks.
 - [ ] Review actual direct transfer and preview dependencies, licenses,
-      source availability and size. No new unnecessary dependency or
-      bundled external tool is introduced.
+      source availability and size. Confirm the frozen application includes
+      Qt Multimedia/MultimediaWidgets, the active multimedia backend and
+      its required native codec libraries; review the actual binaries and
+      corresponding notices/source, not just the preview probe. Managed
+      FFmpeg/FFprobe and yt-dlp remain separately installed tools.
 - [ ] Build a fresh standalone 1.2.0 bundle and install the exact Windows
       candidate. Test all three workstreams, combined workflows, restart,
       cleanup and uninstall. Verify on independent Windows installations.

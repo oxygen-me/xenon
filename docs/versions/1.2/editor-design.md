@@ -1,20 +1,19 @@
 # Xenon 1.2.0 — basic media editor design
 
-Status: standalone Qt Multimedia probe full pass reported by maintainer;
-trim domain, validation, transactional export and first playback/timeline
-workspace implemented. Single-source clip timeline, selection, split, placement,
-deletion, mapped scrubbing, continuous composed playback and arranged export
-backend implemented. Maintainer verified composed playback on Windows.
-Export UI, transform review and handoffs pending. Final integrated Windows
-bundle acceptance is still required. See the [scope](scope.md).
+Status: 1.2 feature scope frozen. Qt Multimedia preview, trim, single-source
+clip timeline, selection, split, placement, deletion, mapped scrubbing,
+composed playback, transactional export, export UI and handoffs are
+implemented. Maintainer reported Windows full passes and functional
+verification for the editor. Pixel transforms and audio removal are
+explicitly deferred to proposed 2.0 work. Final integrated Windows bundle
+acceptance remains required. See the [scope](scope.md).
 
 ## Product boundary
 
 The editor is a quick, non-destructive, single-file tool for local audio
 and video, not a project-based nonlinear editing application. The user
 opens a file, previews it, sets a range or splits it into independently
-movable clips, optionally applies approved simple transforms, chooses an
-output, and exports. Source files are never modified or deleted. The
+movable clips, chooses an output, and exports. Source files are never modified or deleted. The
 timeline contains one track referencing one source file, not multiple
 independent sources/tracks. No effects suite, transitions, recording,
 or mandatory project format.
@@ -128,8 +127,6 @@ source timeline rather than large forms:
   is optional and not needed for the core range interaction.
 - Editable time fields or equivalent precise controls for start/end and
   range duration; provide clear reset and validation behavior.
-- Compact, relevant controls for the approved video/audio transforms.
-  Disable or hide operations that do not apply to the selected streams.
 - Export action and destination controls, with output name suggestion
   and explicit copy-versus-re-encode feedback.
 
@@ -223,33 +220,32 @@ Next implementation gates:
    counts. Native Windows execution and integrated export UI acceptance
    remain required; no additional copy mode for arranged timelines.
 
-## Operation matrix for review
+## Frozen operation matrix
 
-| Operation | Initial proposal | Export implications |
+| Operation | Frozen 1.2 scope | Export implications |
 | --- | --- | --- |
 | Trim local audio/video using in/out times | Required | Stream copy where compatible and clearly labeled as approximate if boundaries are not valid cut points. |
 | Precise trimming | Required | Decode/re-encode as needed; verify output against the source timeline. |
-| Rotate by quarter turns and flip video | High priority, confirm before backend work | Pixel transformations generally require re-encoding; honor existing rotation metadata and don't double-rotate. |
-| Crop video | High priority, confirm before backend work | Validate source/display mapping, bounds, aspect/sample aspect ratio and encoder alignment; re-encode. |
-| Mute/remove audio | High priority, confirm exact semantics | Remove selected audio stream(s), rather than silently re-encoding video; clearly label the action if removal is intended. |
+| Rotate by quarter turns and flip video | Deferred to proposed 2.0 | Pixel transformations generally require re-encoding; honor existing rotation metadata and don't double-rotate. |
+| Crop video | Deferred to proposed 2.0 | Validate source/display mapping, bounds, aspect/sample aspect ratio and encoder alignment; re-encode. |
+| Mute/remove audio | Deferred to proposed 2.0 | Remove selected audio stream(s), rather than silently re-encoding video; clearly label the action if removal is intended. |
 | Split at playhead and independently move/delete same-source clips | Required (approved) | Compose all retained clips in timeline order; preserve deliberate gaps. |
 | Split into multiple output files or concatenate separate source files | Deferred | Requires different output/transaction and multi-source UX contracts. |
 
 Still-image editing, waveform editing, metadata replacement, subtitles,
 normalization, compression targets and arbitrary stream manipulation
-remain outside the editor's first scope. Confirm whether the proposed
-transforms can be combined and define their deterministic ordering,
-including crop coordinates, orientation metadata, flip and rotation.
+remain outside the editor's first scope. The deferred transform work must
+define combination rules, crop coordinates and orientation handling before
+implementation in a future release.
 No advanced format-specific codec controls in the editor.
 
 ## Model and validation
 
 The foundation uses a feature-owned `xenon/features/editing/` package following existing
 domain/validation/execution/presentation boundaries. Domain, validation and
-trim execution and initial presentation are implemented. Export service
-composition in application bootstrap is pending. The editing
-domain owns a source identity, trim range, approved transform parameters,
-export mode and absolute destination; it does not own Qt playback state,
+trim/sequence execution, presentation and export service composition in
+application bootstrap are implemented. The editing domain owns a source
+identity, trim range or clip arrangement, export mode and absolute destination; it does not own Qt playback state,
 ffmpeg processes or arbitrary command arguments. A successful result
 describes the committed output and enables the existing task/handoff flow.
 
@@ -391,7 +387,7 @@ not a claim of output quality or native encoder availability.
   verification/publication). If a stage fails, preserve existing output
   and source bytes. Check low-disk behavior during Windows acceptance.
 
-Pixel transforms and audio removal remain pending explicit review.
+Pixel transforms and audio removal are explicitly deferred from 1.2.0.
 
 ### Implemented export configuration and lifecycle
 
@@ -460,7 +456,8 @@ navigation and shutdown need predictable resource release and task
 ownership.
 
 Dependency availability follows existing settings and managed-tool
-install/restart behavior. Preview may be available without FFmpeg; export
+install/restart behavior. Source inspection requires FFprobe. Qt Multimedia
+provides preview independently of the separate FFmpeg executable; export
 requires the actual supported FFmpeg/FFprobe capabilities. Avoid silently
 installing optional tools.
 
@@ -475,7 +472,7 @@ installing optional tools.
    known timing, keyframes and multiple streams. Test errors and cancel.
 4. Compose the Edit workspace, loading/preview and scrub/range controls.
    Implement the approved single-track clip interactions, composed preview
-   and sequence export, then connect export and the agreed simple transforms.
+   and sequence export, then connect export (implemented).
 5. Register cross-feature actions and exercise the full acquisition-to-edit
    workflow. Inspect UI in Light/Dark, native Windows playback and packaged
    export. Complete the [release acceptance](release-checklist.md).

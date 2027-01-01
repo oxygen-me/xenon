@@ -52,10 +52,11 @@ These are planning candidates, not finalized 2.0 scope.
 ## Media tools
 
 Prefer FFmpeg/FFprobe capabilities before introducing processing engines.
-The 1.2 editor investigates trimming, rotation/flipping, cropping and audio
-muting. Other proposed operations:
+The 1.2 editor ships time-based trimming, splitting and single-source clip
+arrangement. The maintainer deferred rotation/flipping, cropping and audio
+muting/removal to proposed 2.0 editor work. Other proposed operations:
 
-- Concatenation and splitting.
+- Multi-source concatenation and multi-output splitting.
 - Stream extraction, replacement and remuxing; assess what Convert already
   supports before adding duplicate controls.
 - Video/audio compression with approximate target-size workflows.

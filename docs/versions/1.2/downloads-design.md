@@ -1,6 +1,8 @@
 # Xenon 1.2.0 — downloads design
 
-Status: implementation in progress; direct-file mode verified and media-download launch overhead reduced. See the
+Status: feature scope frozen; direct-file mode and conditional resume are
+implemented, media-download launch overhead reduced, and compatible result
+handoffs connected. Final packaged Windows acceptance remains required. See the
 [scope](scope.md). This document does not prescribe an exact widget layout.
 
 ## Existing architecture
@@ -221,7 +223,7 @@ separate UX/maintenance decision. None are prerequisites for direct downloads.
 5. Remove measured redundant media-download tool launches (implemented;
    native Windows full pass reported); preserve transfer policy. Completed
    media and compatible direct-file results now use the separate
-   [handoff contract](integration-design.md) (native UI acceptance pending).
+   [handoff contract](integration-design.md) (implemented; packaged acceptance pending).
 
 The [release acceptance checklist](release-checklist.md#download-checks)
 covers failure cases and native verification.
