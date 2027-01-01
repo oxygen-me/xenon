@@ -30,6 +30,7 @@ from xenon.shared.events.types import (
     TaskWorkerReleased,
 )
 from xenon.shared.tasks.models import TaskStatus
+from xenon.shared.tasks.preferences import SchedulingPreferences
 
 
 @pytest.fixture
@@ -559,6 +560,10 @@ def test_integration_concurrent_downloads(
     engine,
     qtbot,
 ):
+    # Two media transfers require two download AND processing slots.
+    integration_manager.set_preferences(SchedulingPreferences(
+        max_concurrent_downloads=2, max_concurrent_processing=2,
+    ))
     first_request = Mock(spec=DownloadRequest)
     first_request.output_path = Mock()
     first_request.output_path.name = "first.mp4"
@@ -582,10 +587,9 @@ def test_integration_concurrent_downloads(
             second_started.set()
             result = second_result
 
-        if not release.wait(timeout=5.0):
-            raise TimeoutError(
-                "Concurrent download was not released."
-            )
+        while not release.wait(0.01):
+            if kwargs["is_cancelled"]():
+                raise OperationCancelledError("Download cancelled.")
 
         return result
 
@@ -629,6 +633,54 @@ def test_integration_concurrent_downloads(
     assert second.result is second_result
 
 
+def test_integration_default_processing_budget_queues_second_media_download(
+    integration_service,
+    integration_manager,
+    engine,
+    request_model,
+    result,
+    qtbot,
+):
+    first_started = Event()
+    second_started = Event()
+    release = Event()
+    second_request = Mock(spec=DownloadRequest)
+    second_request.output_path = Mock()
+    second_request.output_path.name = "second.mp4"
+
+    def download(request, **kwargs):
+        if request is request_model:
+            first_started.set()
+            while not release.wait(0.01):
+                if kwargs["is_cancelled"]():
+                    raise OperationCancelledError("Download cancelled.")
+        else:
+            second_started.set()
+        return result
+
+    engine.download.side_effect = download
+    first = integration_service.submit(request_model)
+    try:
+        qtbot.waitUntil(first_started.is_set, timeout=5000)
+        second = integration_service.submit(second_request)
+        # The default download cap is two, but media downloads also
+        # reserve the single default processing slot.
+        assert first.status == TaskStatus.RUNNING
+        assert second.status == TaskStatus.QUEUED
+        assert second.started_at is None
+        assert not second_started.is_set()
+        assert engine.download.call_count == 1
+    finally:
+        release.set()
+
+    for task in (first, second):
+        wait_for_download(qtbot, integration_manager, task)
+        assert task.status == TaskStatus.COMPLETED
+        assert task.result is result
+    assert second_started.is_set()
+    assert engine.download.call_count == 2
+
+
 def test_integration_queued_download_cancellation(
     integration_service,
     integration_manager,
@@ -637,6 +689,9 @@ def test_integration_queued_download_cancellation(
     result,
     qtbot,
 ):
+    integration_manager.set_preferences(SchedulingPreferences(
+        max_concurrent_downloads=2, max_concurrent_processing=2,
+    ))
     release = Event()
 
     first_started = Event()
@@ -652,10 +707,9 @@ def test_integration_queued_download_cancellation(
                 "Cancelled download entered the engine."
             )
 
-        if not release.wait(timeout=5.0):
-            raise TimeoutError(
-                "Download was not released."
-            )
+        while not release.wait(0.01):
+            if kwargs["is_cancelled"]():
+                raise OperationCancelledError("Download cancelled.")
 
         return result
 
@@ -685,11 +739,16 @@ def test_integration_queued_download_cancellation(
             request_model
         )
 
-        integration_manager.request_cancellation(
-            queued.id
-        )
+        assert first.status == second.status == TaskStatus.RUNNING
+        assert queued.status == TaskStatus.QUEUED
+        assert queued.started_at is None
+        integration_manager.request_cancellation(queued.id)
 
-        assert queued.status == TaskStatus.CANCELLING
+        # Queued tasks never enter a worker, so cancellation is terminal
+        # immediately, rather than waiting for cooperative worker shutdown.
+        assert queued.status == TaskStatus.CANCELLED
+        assert queued.started_at is None
+        assert integration_manager.can_remove(queued.id)
 
     finally:
         release.set()
