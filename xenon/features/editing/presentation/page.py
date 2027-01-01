@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QSignalBlocker
+from PySide6.QtCore import QRect, QRectF, QSize, Qt, QSignalBlocker
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
@@ -22,9 +23,10 @@ from xenon.features.editing.validation.source import (
 from xenon.gui.components.action_popup import ask_action
 from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.components.workspace_page import WorkspacePage, workspace_label
-from xenon.gui.icons import set_themed_icon
+from xenon.gui.icons import get_icon, set_themed_icon
 from xenon.gui.presentation.feedback import FeedbackTone
-from xenon.gui.theme.tokens import Dimensions, Spacing
+from xenon.gui.theme.stylesheet import current_colors
+from xenon.gui.theme.tokens import Dimensions, Radius, Spacing
 from xenon.shared.errors import ValidationError
 from xenon.shared.events.types import TaskFinished
 from xenon.shared.media.models import MediaInfo
@@ -41,19 +43,63 @@ def _button(text, callback, *, icon=None):
     return widget
 
 
-def _icon_button(icon, tooltip, callback, *, checkable=False):
-    widget = QToolButton()
-    widget.setProperty("editorAction", True)
-    widget.setFixedSize(Dimensions.CONTROL_HEIGHT, Dimensions.CONTROL_HEIGHT)
-    widget.setIconSize(QSize(Dimensions.ICON_MEDIUM, Dimensions.ICON_MEDIUM))
-    widget.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-    widget.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-    widget.setToolTip(tooltip)
-    widget.setAccessibleName(tooltip)
-    widget.setCheckable(checkable)
-    set_themed_icon(widget, icon)
-    widget.clicked.connect(callback)
-    return widget
+class _ClipActionButton(QToolButton):
+    """Flat editor toolbar button with tint-only pointer and checked states."""
+
+    def __init__(self, icon, tooltip, callback, *, checkable=False):
+        super().__init__()
+        self._icon_name = icon
+        self.setProperty("editorAction", True)
+        self.setFixedSize(Dimensions.ICON_LARGE, Dimensions.ICON_LARGE)
+        size = Dimensions.ICON_SMALL
+        self.setIconSize(QSize(size, size))
+        self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)
+        self.setCheckable(checkable)
+        set_themed_icon(self, icon, size=size)
+        self.clicked.connect(callback)
+
+    def _icon_role(self):
+        if not self.isEnabled():
+            return "TEXT_DISABLED"
+        if self.isDown():
+            return "TEXT_PRIMARY" if self.isChecked() else "ACCENT"
+        if self.isChecked():
+            return "ACCENT"
+        if self.underMouse():
+            return "TEXT_PRIMARY"
+        return "TEXT_SECONDARY"
+
+    def paintEvent(self, event):
+        colors = current_colors()
+        painter = QPainter(self)
+        if self.hasFocus():
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(QColor(colors.FOCUS), 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(
+                QRectF(self.rect()).adjusted(1, 1, -1, -1),
+                Radius.CONTROL, Radius.CONTROL,
+            )
+        size = self.iconSize()
+        rect = QRect(
+            (self.width() - size.width()) // 2,
+            (self.height() - size.height()) // 2,
+            size.width(), size.height(),
+        )
+        icon = get_icon(self._icon_name, color=getattr(colors, self._icon_role()), size=size.width())
+        icon.paint(painter, rect)
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.update()
 
 
 class EditPage(WorkspacePage):
@@ -173,18 +219,26 @@ class EditPage(WorkspacePage):
         timeline_layout.setContentsMargins(*([Spacing.MD] * 4))
         timeline_layout.setSpacing(Spacing.SM)
         header = QHBoxLayout()
+        header.setSpacing(Spacing.XS)
         header.addWidget(workspace_label("Timeline", "subheading"))
-        self._split = _icon_button("edit", "Split at playhead", self._split_at_playhead)
-        self._delete = _icon_button("delete", "Remove selected clip", self._delete_clip)
-        self._reset = _icon_button("reset", "Reset edit", self._reset_edit)
+        header.addSpacing(Spacing.XS)
+        self._split = _ClipActionButton("edit", "Split at playhead", self._split_at_playhead)
+        self._delete = _ClipActionButton("delete", "Remove selected clip", self._delete_clip)
+        self._reset = _ClipActionButton("reset", "Reset edit", self._reset_edit)
         for button in (self._split, self._delete, self._reset):
             header.addWidget(button)
-        header.addSpacing(Spacing.SM)
-        self._insert = _icon_button(
+        header.addSpacing(Spacing.XS)
+        self._clip_mode_divider = QWidget()
+        self._clip_mode_divider.setProperty("editorToolbarDivider", True)
+        self._clip_mode_divider.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._clip_mode_divider.setFixedSize(1, Dimensions.ICON_MEDIUM)
+        header.addWidget(self._clip_mode_divider, 0, Qt.AlignmentFlag.AlignVCenter)
+        header.addSpacing(Spacing.XS)
+        self._insert = _ClipActionButton(
             "insert", "Insert mode — reorder clips without gaps",
             lambda: self._change_mode(PlacementMode.INSERT), checkable=True,
         )
-        self._free = _icon_button(
+        self._free = _ClipActionButton(
             "free-placement", "Free placement — move clips independently",
             lambda: self._change_mode(PlacementMode.FREE), checkable=True,
         )
@@ -243,8 +297,8 @@ class EditPage(WorkspacePage):
         self._clip_picker.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
         self._clip_picker.activated.connect(self._pick_clip)
         clip_fields.addWidget(self._clip_picker)
-        self._move_left = _icon_button("move-left", "Move selected clip earlier", lambda: self._move_adjacent(-1))
-        self._move_right = _icon_button("move-right", "Move selected clip later", lambda: self._move_adjacent(1))
+        self._move_left = _ClipActionButton("move-left", "Move selected clip earlier", lambda: self._move_adjacent(-1))
+        self._move_right = _ClipActionButton("move-right", "Move selected clip later", lambda: self._move_adjacent(1))
         clip_fields.addWidget(self._move_left)
         clip_fields.addWidget(self._move_right)
         start_label = QLabel("Start")

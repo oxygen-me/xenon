@@ -175,7 +175,10 @@ timeline positions using the active clip identity. Gaps have no source
 position.
 
 The clip workspace uses compact icon-only Lucide controls (split, delete,
-reset, Insert and Free placement) with hover tooltips and accessible names.
+reset, Insert and Free placement) with hover tooltips and accessible names. The flat toolbar uses 14 px glyphs,
+24 px hit targets, tint-only interaction states, a persistent accent on the
+selected placement mode, and a vertical divider between actions and modes.
+Keyboard focus remains visible.
 The normal in/out controls remain available until the first split or explicit
 Free placement; the retained range becomes the initial clip at output time
 zero. Ruler clicks seek the arranged timeline; clicking a clip selects it,

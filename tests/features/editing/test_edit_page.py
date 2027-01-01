@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 from xenon.features.editing.domain.models import TrimRange
 from xenon.features.editing.presentation.page import EditPage
+from xenon.gui.theme.tokens import Dimensions
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.events.bus import EventBus
 from xenon.shared.media.models import AudioStream, MediaFormat, MediaInfo, VideoStream
@@ -305,10 +306,23 @@ def test_clip_controls_are_icon_only_and_split_current_trim(editor):
         assert not button.text()
         assert not button.icon().isNull()
         assert button.toolTip() == button.accessibleName()
-        assert button.width() == button.height()
+        assert button.width() == button.height() == Dimensions.ICON_LARGE
+        assert button.iconSize().width() == button.iconSize().height() == Dimensions.ICON_SMALL
+        assert button.focusPolicy() == Qt.FocusPolicy.TabFocus
+    divider = page._clip_mode_divider
+    assert divider.width() == 1
+    assert divider.height() == Dimensions.ICON_MEDIUM
+    assert page._reset.geometry().right() < divider.geometry().left()
+    assert divider.geometry().right() < page._insert.geometry().left()
     open_source(page, manager, root / "video.mkv")
     assert page._insert.isChecked()
     assert not page._split.isEnabled()
+    assert page._split._icon_role() == "TEXT_DISABLED"
+    assert page._insert._icon_role() == "ACCENT"
+    page._insert.setDown(True)
+    assert page._insert._icon_role() == "TEXT_PRIMARY"
+    page._insert.setDown(False)
+    assert page._insert._icon_role() == "ACCENT"
     page._apply_range(1000, 5000)
     page._seek(2500)
     page._play.click()
