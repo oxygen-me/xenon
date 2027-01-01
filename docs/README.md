@@ -15,14 +15,26 @@ scripts in [packaging/windows](../packaging/windows/README.md).
 
 ## Versions
 
-### 1.2 — Direct downloads and basic editing (release candidate)
+### 2.0 — Product and experience expansion (planning)
+
+- [Scope](versions/2.0/scope.md) — required workstreams, stretch gates and sequence.
+- [Task scheduling and batching](versions/2.0/task-scheduling.md) — queues, concurrency and batch actions.
+- [Design system](versions/2.0/design-system.md) — theme, branding, interactions and shared overlays.
+- [Preferences and startup](versions/2.0/preferences-and-startup.md) — schemas, Settings search, onboarding and splash.
+- [Dependency catalogue](versions/2.0/dependency-catalogue.md) — managed tool lifecycle.
+- [CLI](versions/2.0/cli.md) — console interface and shared services.
+- [Editor design](versions/2.0/editor-design.md) — separate audio/video tracks and source-aware model.
+- [Images design](versions/2.0/images-design.md) — separate still-image/GIF/video workspace.
+- [Release acceptance](versions/2.0/release-checklist.md) — verification and compatibility gates.
+
+### 1.2 — Direct downloads and basic editing (released)
 
 - [Scope](versions/1.2/scope.md) — release boundaries, priorities and batch order.
 - [Downloads design](versions/1.2/downloads-design.md) — direct-file transfers, resumability and media download improvements.
 - [Cross-feature actions design](versions/1.2/integration-design.md) — local-file handoffs across workspaces.
 - [Editor design](versions/1.2/editor-design.md) — preview feasibility, edit/export contract and operation proposals.
 - [Release acceptance](versions/1.2/release-checklist.md) — feature, compatibility and Windows release gates.
-- [1.2.0 release notes](versions/1.2/release-notes-1.2.0.md) — prepared for publication.
+- [1.2.0 release notes](versions/1.2/release-notes-1.2.0.md) — published release notes.
 
 ### 1.1 — Library and identity migration
 

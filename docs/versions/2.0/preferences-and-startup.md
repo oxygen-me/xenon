@@ -1,0 +1,62 @@
+# Xenon 2.0 — preferences, Settings and startup
+
+Status: required workstream; approve schema and Settings structure before
+writing settings UI.
+
+## Configuration
+
+Xenon 1.2 has version-1 strict JSON settings (dependency paths), a separate
+versioned appearance store, and feature-specific persistent preferences.
+Inventory all stores and invariants, then define versioned, validated
+schemas for the expanded preferences. Reuse atomic writes, bounded reads,
+backup and recoverability. Define stable setting keys, types, defaults,
+allowed ranges, scope, validation, description/search terms and whether
+a change is live or requires restart. GUI, onboarding and CLI should use
+the same application-level contracts; no widget-specific file writes.
+
+Organize General/startup/update preferences, Appearance (theme, accent,
+animations, reduced motion), directories, Downloads, Convert, Edit,
+Images, Library, Tasks/concurrency, dependencies and About/diagnostics.
+Determine which feature controls are persistent defaults vs per-job
+settings vs separate workflow/state records. Individual and category
+resets must be explicit. Don't reset preferences merely because a page
+is constructed or a newer version is installed.
+
+## Settings
+
+Ground-up presentation with an overarching search bar that finds setting
+names, descriptions, synonyms and categories, not just page titles.
+Results navigate to the actual control and retain meaningful grouping.
+Validate user input near the setting, distinguish applied vs saved/restart
+required state, support keyboard navigation and clear reset affordances.
+
+## First-run and 2.0 upgrade onboarding
+
+Fresh users and profiles upgrading to 2.0 should get a concise, one-time
+welcome and preference setup. Establish theme/accent, relevant default
+directories, managed dependency choices and sensible scheduling defaults.
+Prepopulate valid existing choices where possible; allow deliberate use
+of refreshed defaults. Back up prior preference documents before any
+migration/reset; do not delete the library, transfers, retained partials,
+media, download destinations, custom installed tools or legacy backups.
+Preserve the permanent legacy profile migration even for users who skip
+directly from older clients. Handle interruption/decline safely and record
+onboarding completion only after a successful configuration commit.
+Do not prompt on every normal startup.
+
+The onboarding must be skippable or use valid defaults; optional managed
+tools require consent before downloading. Provide a later settings path
+to change any onboarding choice, not a separate permanent preference
+store. Decide exact screen count and wording in UI design review.
+
+## Splash
+
+Show a consistent branded startup surface only while useful work is
+actually occurring, without fake percentage or artificial delay. Keep
+startup responsive and use determinate feedback only for measured work.
+Preserve required migration prompts and error states, secondary-launch
+forwarding and profile ownership. Onboarding occurs after applicable
+profile migration and safe initialization. Splash disappears before
+interactive setup/shell content, with no duplicate top-level windows or
+unexpected focus stealing. Measure time to useful UI; a splash must not
+hide a regression in startup.

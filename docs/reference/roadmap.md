@@ -6,7 +6,8 @@ and make technically demanding utilities accessible. This backlog is
 adapted from the maintainer's post-1.0 planning notes; it is a source of
 ideas, not a commitment to ship everything or assign future version numbers.
 
-The current release plan is [1.2.0 scope](../versions/1.2/scope.md).
+The current release plan is [2.0.0 scope](../versions/2.0/scope.md).
+The [1.2.0 scope](../versions/1.2/scope.md) describes the released baseline.
 The [dependency policy](dependencies.md#dependency-policy) applies to
 every proposed feature.
 
@@ -47,14 +48,17 @@ do not expand the 1.2.0 implementation scope for an app-wide redesign.
 - Partial workspace reworks, a ground-up Settings review and a curated
   managed dependency catalogue.
 
-These are planning candidates, not finalized 2.0 scope.
+The approved required workstreams and stretch gates are documented in
+[2.0 scope](../versions/2.0/scope.md); per-feature details still require review.
 
 ## Media tools
 
 Prefer FFmpeg/FFprobe capabilities before introducing processing engines.
 The 1.2 editor ships time-based trimming, splitting and single-source clip
 arrangement. The maintainer deferred rotation/flipping, cropping and audio
-muting/removal to proposed 2.0 editor work. Other proposed operations:
+muting/removal to 2.0 editor work. Independent video/audio lanes are a
+required 2.0 milestone; external source insertion is stretch. Images gets
+a separate workspace. Other proposed operations:
 
 - Multi-source concatenation and multi-output splitting.
 - Stream extraction, replacement and remuxing; assess what Convert already

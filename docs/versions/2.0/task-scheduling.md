@@ -1,0 +1,66 @@
+# Xenon 2.0 — task scheduling and batching
+
+Status: required workstream; design and defaults to review before coding.
+
+## User workflows
+
+- Downloads: paste multiple URLs (one per line, with blank lines ignored),
+  explicitly choose Media download or Direct file mode; preview valid and
+  invalid entries, destinations, and intended defaults before submission.
+  For media sources, define how each item's available format is discovered
+  and a chosen policy selects a compatible format; report exceptions
+  instead of silently selecting unsuitable representations. No hidden
+  extraction or download on paste.
+- Convert: select several local files, inspect them and apply an explicit
+  common output policy. Resolve format/stream compatibility per source,
+  report incompatible entries, and reserve distinct output paths. Submit
+  one batch without requiring manual reselection or per-file babysitting.
+- Library: pass compatible multi-selection to Convert and other explicitly
+  supported batch operations; never silently process just the first entry.
+- Tasks: a unified queue with individual and batch progress, queued/running/
+  cancelling/completed/failed/cancelled distinctions, reorder queued work,
+  cancel individual/batch, and explicit retry where safe. Define durable
+  history and restart/resume behavior as a separate contract.
+
+## Scheduler
+
+The existing Qt TaskManager has a QThreadPool and a task/event system, but
+marks submissions RUNNING before the pool necessarily begins work. Keep
+the worker, cancellation, event and service contracts where practical;
+introduce a real scheduling layer and truthful queued state. Use immutable
+typed job requests and stable job/batch identities. The scheduler—not each
+page—owns admission, resource accounting, cancellation and release.
+
+Use a global processing budget plus feature/category limits for direct
+network transfers, media transfers/extractions, conversions and editor/
+image exports. Account for media post-processing and FFmpeg's per-process
+parallelism; do not count an unlimited number of jobs as safe just because
+they are not listed as Convert tasks. Avoid letting queued heavy work
+starve lightweight probes and UI-critical work. Default conservatively
+based on measured Windows behavior; allow explicit bounded increases
+(e.g. several simultaneous conversions), not an unbounded worker count.
+Determine how changes apply to active/queued work and how per-job FFmpeg
+thread and hardware encoder limits interact. No forced termination solely
+because the user reduces a limit.
+
+Reserve destinations across queued/running jobs; validate source and
+destination identity before execution/publication. Existing non-destructive
+staging, explicit overwrite and cancellation semantics remain mandatory.
+Individual failures do not destroy other jobs. Any proposed persistent
+queue needs versioned records and safe interrupted-job recovery; never
+blindly rerun destructive or stale jobs on startup. Keep secrets/signed
+URL tokens out of routine logs/history.
+
+GUI and CLI must share the same admission and validation rules. The
+[CLI design](cli.md) must resolve profile ownership, IPC and scheduling
+before simultaneous GUI/CLI usage is promised.
+
+## Batch-specific decisions
+
+- Exact configurable limits, category defaults, fairness and priority.
+- UI for batch editing, per-file exceptions, output naming and reusable
+  presets; default media-format policy.
+- What pause/resume means per engine; only expose when supported.
+- Queue persistence, bounded task history and explicit retry rules.
+- Aggregate progress when sizes/durations are unknown, worker cancellation,
+  exit/restart behavior and concurrency tests on modest computers.
