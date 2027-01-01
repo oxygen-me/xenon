@@ -23,6 +23,8 @@ class EditService:
         return self._task_manager.submit(
             f"Edit {request.source.path.name}", self._execute, request,
             category=TaskCategory.EDITOR_EXPORT,
+            destination=request.output_path,
+            sources=(request.source.path,),
         )
 
     def _execute(self, context: TaskContext, request: ExportRequest) -> EditResult:

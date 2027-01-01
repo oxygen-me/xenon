@@ -13,6 +13,7 @@ from xenon.features.conversion.validation.execution import (
     validate_output_destination,
 )
 from xenon.shared.errors import FileOperationError
+from xenon.shared.tasks.destinations import DestinationClaim, SourceClaim
 
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,8 @@ class OutputTransaction:
 
         self._temporary_path: Path | None = None
 
+        self._destination_claim: DestinationClaim | None = None
+        self._source_claim: SourceClaim | None = None
         self._committed = False
         self._closed = False
 
@@ -85,6 +88,8 @@ class OutputTransaction:
             overwrite=self._request.overwrite,
         )
 
+        self._destination_claim = DestinationClaim.capture(self.destination)
+        self._source_claim = SourceClaim.capture(self._request.input_path)
         try:
             self._directory = tempfile.TemporaryDirectory(
                 prefix=".xenon-",
@@ -130,6 +135,10 @@ class OutputTransaction:
                 self.destination,
                 overwrite=self._request.overwrite,
             )
+
+            assert self._destination_claim is not None and self._source_claim is not None
+            self._source_claim.verify()
+            self._destination_claim.verify()
 
             if self._request.overwrite:
                 temporary_path.replace(

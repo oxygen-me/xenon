@@ -20,6 +20,7 @@ from xenon.shared.errors import (
     FileOperationError,
     ValidationError,
 )
+from xenon.shared.tasks.destinations import DestinationClaim
 
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ class DownloadOutputTransaction:
 
         self._temporary_path: Path | None = None
 
+        self._destination_claim: DestinationClaim | None = None
         self._committed = False
         self._closed = False
 
@@ -96,6 +98,7 @@ class DownloadOutputTransaction:
             overwrite=self._request.overwrite,
         )
 
+        self._destination_claim = DestinationClaim.capture(self.destination)
         try:
             self._directory = tempfile.TemporaryDirectory(
                 prefix=".xenon-download-",
@@ -177,6 +180,9 @@ class DownloadOutputTransaction:
                 self.destination,
                 overwrite=self._request.overwrite,
             )
+
+            assert self._destination_claim is not None
+            self._destination_claim.verify()
 
             if self._request.overwrite:
                 temporary_path.replace(

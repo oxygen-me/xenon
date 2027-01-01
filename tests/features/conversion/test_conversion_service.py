@@ -311,3 +311,25 @@ def test_worker_propagates_cancellation(
 
     with pytest.raises(OperationCancelledError):
         worker(context, request_model)
+
+def test_batch_submission_protects_all_source_and_destination_paths(service, task_manager, request_model):
+    from dataclasses import replace
+    from xenon.shared.tasks.scheduling import TaskCategory
+
+    second = replace(request_model, output_path=request_model.output_path.with_name("second.flac"))
+    assert service.submit_batch((request_model, second)) is task_manager.submit_batch.return_value
+    name, submissions = task_manager.submit_batch.call_args.args
+    assert name == "Convert files"
+    assert tuple(item.args[0] for item in submissions) == (request_model, second)
+    assert all(item.category is TaskCategory.CONVERSION for item in submissions)
+    assert all(item.sources == (request_model.input_path,) for item in submissions)
+    assert tuple(item.destination for item in submissions) == (request_model.output_path, second.output_path)
+
+
+def test_invalid_conversion_batch_never_submitted(service, task_manager, request_model):
+    from dataclasses import replace
+
+    invalid = replace(request_model, output_path=request_model.input_path)
+    with pytest.raises(ValidationError):
+        service.submit_batch((request_model, invalid))
+    task_manager.submit_batch.assert_not_called()

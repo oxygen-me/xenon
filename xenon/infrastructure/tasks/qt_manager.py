@@ -1,14 +1,18 @@
 """Qt background task execution and lifecycle management."""
 
+from collections import Counter
 from collections.abc import Callable
 from threading import Event
 from typing import Any
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QThreadPool, Qt, Slot, QThread, QTimer
 
 from xenon.shared.events.bus import EventBus
 from xenon.shared.events.types import (
     SchedulingPreferencesChanged,
+    TaskBatchRegistered,
+    TaskBatchRemoved,
     TaskDetailChanged,
     TaskFinished,
     TaskProgressChanged,
@@ -19,6 +23,9 @@ from xenon.shared.events.types import (
     TaskWorkerReleased,
 )
 from xenon.shared.tasks.models import Task, TaskStatus
+from xenon.shared.tasks.batches import BatchSummary, MAX_BATCH_SIZE, TaskBatch, TaskSubmission
+from xenon.shared.tasks.destinations import DestinationClaim, DestinationReservations, SourceClaim
+from xenon.shared.errors import ValidationError
 from xenon.shared.tasks.preferences import SchedulingPreferences
 from xenon.shared.tasks.scheduling import TaskAdmission, TaskCategory
 from xenon.infrastructure.tasks.qt_worker import TaskWorker
@@ -40,6 +47,11 @@ class TaskManager(QObject):
         self._tasks: dict[str, Task] = {}
         self._workers: dict[str, TaskWorker] = {}
         self._cancellation_events: dict[str, Event] = {}
+        self._batches: dict[str, TaskBatch] = {}
+        self._removed_batch_members: dict[str, dict[str, TaskStatus]] = {}
+        self._reservations = DestinationReservations()
+        self._retiring: set[str] = set()
+        self._dispatch_suspended = 0
 
         self._admission = TaskAdmission(preferences, max_thread_count)
         self._queued: dict[str, tuple[TaskWorker, TaskCategory]] = {}
@@ -81,15 +93,23 @@ class TaskManager(QObject):
         if not task.is_finished:
             raise RuntimeError("Cannot remove an unfinished task.")
 
-        if task_id in self._workers:
+        if task_id in self._workers or task_id in self._retiring:
             raise RuntimeError("Cannot remove a task while its worker is active.")
 
         removed = self._tasks.pop(task_id)
+        removed_batch = None
+        if task.batch_id is not None and task.batch_id in self._batches:
+            batch = self._batches[task.batch_id]
+            statuses = self._removed_batch_members[batch.id]
+            statuses[task_id] = task.status
+            if len(statuses) == len(batch.task_ids):
+                del self._batches[batch.id]
+                del self._removed_batch_members[batch.id]
+                removed_batch = batch.id
 
-        self._event_bus.publish(
-            TaskRemoved(task_id=task_id)
-        )
-
+        self._event_bus.publish(TaskRemoved(task_id=task_id))
+        if removed_batch is not None:
+            self._event_bus.publish(TaskBatchRemoved(batch_id=removed_batch))
         return removed
 
     def submit(
@@ -98,23 +118,128 @@ class TaskManager(QObject):
         function: Callable[..., Any],
         *args: Any,
         category: TaskCategory = TaskCategory.GENERAL,
+        destination: Path | None = None,
+        sources: tuple[Path, ...] = (),
         **kwargs: Any,
     ) -> Task:
+        submission = TaskSubmission(name, function, args, kwargs, category, destination, sources)
+        tasks, _ = self._submit_many((submission,))
+        return tasks[0]
+
+    def submit_batch(self, name: str, submissions: tuple[TaskSubmission, ...]) -> TaskBatch:
+        """Reserve and register a complete batch before admitting any member."""
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("A batch name is required.")
+        if not isinstance(submissions, tuple) or not 1 <= len(submissions) <= MAX_BATCH_SIZE:
+            raise ValueError(f"Expected 1–{MAX_BATCH_SIZE} batch submissions.")
+        _, batch = self._submit_many(submissions, batch_name=name)
+        assert batch is not None
+        return batch
+
+    def get_batch(self, batch_id: str) -> TaskBatch | None:
+        return self._batches.get(batch_id)
+
+    def get_all_batches(self) -> tuple[TaskBatch, ...]:
+        return tuple(self._batches.values())
+
+    def batch_summary(self, batch_id: str) -> BatchSummary | None:
+        batch = self.get_batch(batch_id)
+        if batch is None:
+            return None
+        removed = self._removed_batch_members[batch_id]
+        counts = Counter(
+            removed[task_id] if task_id in removed else self._tasks[task_id].status
+            for task_id in batch.task_ids
+        )
+        return BatchSummary(
+            queued=counts[TaskStatus.QUEUED], running=counts[TaskStatus.RUNNING],
+            cancelling=counts[TaskStatus.CANCELLING], completed=counts[TaskStatus.COMPLETED],
+            failed=counts[TaskStatus.FAILED], cancelled=counts[TaskStatus.CANCELLED],
+        )
+
+    def cancel_batch(self, batch_id: str) -> None:
+        self._assert_thread()
+        batch = self.get_batch(batch_id)
+        if batch is None:
+            raise KeyError(f"Unknown task batch: {batch_id}")
+        # Cancelling one queued member must not admit another member of the
+        # same batch between cancellations.
+        self._dispatch_suspended += 1
+        try:
+            for task_id in batch.task_ids:
+                task = self.get(task_id)
+                if task is not None and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING):
+                    self.request_cancellation(task_id)
+        finally:
+            self._dispatch_suspended -= 1
+            self._drain_queue()
+
+    def _submit_many(self, submissions: tuple[TaskSubmission, ...],
+                     batch_name: str | None = None) -> tuple[tuple[Task, ...], TaskBatch | None]:
         self._assert_thread()
         if self._closing:
             raise RuntimeError("Cannot submit work during task manager shutdown.")
-        if not isinstance(category, TaskCategory):
-            raise ValueError("Invalid task category.")
-        task = Task(name=name)
-        task.queue()
-        cancellation_event = Event()
+        if any(not isinstance(submission, TaskSubmission) for submission in submissions):
+            raise ValueError("Invalid task submission.")
+        tasks = tuple(Task(name=submission.name) for submission in submissions)
+        batch = TaskBatch(batch_name, tuple(task.id for task in tasks)) if batch_name is not None else None
+        claims = {}
+        sources = {}
+        prepared = []
+        for task, submission in zip(tasks, submissions):
+            task.queue()
+            if batch is not None:
+                task.batch_id = batch.id
+            claim = DestinationClaim.capture(submission.destination) if submission.destination is not None else None
+            if claim is not None:
+                if submission.allow_existing is False and claim.file_signature is not None:
+                    raise ValidationError(f"Output already exists: {claim.canonical}")
+                claims[task.id] = claim
+            source_claims = tuple(SourceClaim.capture(path) for path in submission.sources)
+            if source_claims:
+                sources[task.id] = source_claims
+            cancellation_event = Event()
+            worker = self._prepare_worker(task, submission, cancellation_event, claim, source_claims)
+            prepared.append((task, worker, submission.category, cancellation_event))
+
+        # All fallible preparation is complete. Reserve the entire batch
+        # before mutating the registry or notifying subscribers.
+        self._reservations.reserve_many(claims, sources)
+        for task, worker, category, cancellation_event in prepared:
+            self._tasks[task.id] = task
+            self._queued[task.id] = (worker, category)
+            self._cancellation_events[task.id] = cancellation_event
+        if batch is not None:
+            self._batches[batch.id] = batch
+            self._removed_batch_members[batch.id] = {}
+        self._dispatch_suspended += 1
+        try:
+            if batch is not None:
+                self._event_bus.publish(TaskBatchRegistered(batch.id))
+            for task in tasks:
+                if task.id in self._tasks:
+                    self._event_bus.publish(TaskRegistered(task.id))
+        finally:
+            self._dispatch_suspended -= 1
+        self._drain_queue()
+        return tasks, batch
+
+    def _prepare_worker(self, task: Task, submission: TaskSubmission,
+                        cancellation_event: Event, claim: DestinationClaim | None,
+                        sources: tuple[SourceClaim, ...]) -> TaskWorker:
+        def verify_files() -> None:
+            for source in sources:
+                source.verify()
+            if claim is not None:
+                claim.verify()
 
         worker = TaskWorker(
             task_id=task.id,
-            function=function,
-            args=args,
-            kwargs=kwargs,
+            function=submission.function,
+            args=submission.args,
+            kwargs=dict(submission.kwargs),
             cancellation_event=cancellation_event,
+            before_execute=verify_files if claim is not None or sources else None,
         )
 
         worker.signals.progress.connect(
@@ -142,13 +267,7 @@ class TaskManager(QObject):
             Qt.ConnectionType.QueuedConnection,
         )
 
-        # Populate ownership before publishing registration; subscribers may
-        # cancel a queued task synchronously.
-        self._queued[task.id] = (worker, category)
-        self._cancellation_events[task.id] = cancellation_event
-        self.register(task)
-        self._drain_queue()
-        return task
+        return worker
 
     def set_preferences(self, preferences: SchedulingPreferences) -> None:
         self._assert_thread()
@@ -161,7 +280,7 @@ class TaskManager(QObject):
 
     def _drain_queue(self) -> None:
         self._assert_thread()
-        if self._closing or self._draining:
+        if self._closing or self._draining or self._dispatch_suspended:
             return
         self._draining = True
         self._retry_admission.stop()
@@ -244,12 +363,15 @@ class TaskManager(QObject):
         if previous_status is TaskStatus.QUEUED:
             self._queued.pop(task_id, None)
             self._cancellation_events.pop(task_id, None)
+            self._retiring.add(task_id)
 
         self._publish_state_change(task, previous_status)
 
         if task.is_finished:
             self._publish_finished(task)
             if previous_status is TaskStatus.QUEUED:
+                self._reservations.release(task_id)
+                self._retiring.discard(task_id)
                 self._event_bus.publish(TaskWorkerReleased(task_id=task_id))
             self._drain_queue()
 
@@ -344,6 +466,7 @@ class TaskManager(QObject):
 
         if worker is not None:
             self._admission.release(task_id)
+            self._reservations.release(task_id)
             self._event_bus.publish(
                 TaskWorkerReleased(task_id=task_id)
             )
@@ -418,4 +541,5 @@ class TaskManager(QObject):
                 task is not None
                 and task.is_finished
                 and task_id not in self._workers
+                and task_id not in self._retiring
         )

@@ -95,10 +95,41 @@ and released before the next eligible admission.
 Queued cancellation never invokes the operation. It produces one terminal
 event and one worker-release event (discarding its prepared worker), and
 shutdown freezes admission before cancelling all queued/running jobs.
-Queue reordering, destination reservations, batch identities and durable
-history/resume are subsequent work, as is finer-grained post-processing
+Queue reordering and durable history/resume are subsequent work, as is finer-grained post-processing
 accounting. Existing independent torrent and preview infrastructure is
 not governed by these limits.
+
+### Batch submission and file safety checkpoint
+
+Conversion, media download and direct download services expose typed
+multi-item submission methods. A batch has a stable ID and ordered member
+IDs (1–256 jobs); all requests are structurally validated and file claims
+acquired before any member is registered or admitted. Existing
+destinations require explicit overwrite consent for batch submissions.
+An invalid request or conflicting claim rejects the entire submission.
+A failure after admission affects only that member.
+
+Single and batch jobs share exclusive output reservations across Convert,
+Downloads and Edit. Paths are matched conservatively using canonical
+case-insensitive entry names and available directory/file identities
+(including existing hard-link aliases). Conversion and editor sources are
+shared read reservations: several jobs may read the same source, but no
+submitted job may target it as an output. Source and destination snapshots
+are checked again immediately before the worker calls its engine; a changed
+file fails that job without entering the engine. Conversion and media
+download staging transactions also recheck their captured identities
+before publishing. These are in-process reservations and best-effort
+filesystem identity checks, not OS-level locks against external programs.
+Direct and editor transactions retain their own publication checks.
+
+Batch cancellation freezes admission while it requests cancellation
+for all remaining members. In-memory summaries count each state, including
+terminal members removed from the Tasks page, until the last member is
+removed. No percentage is fabricated from unknown job durations or sizes.
+No queue is persisted or rerun after restart in this checkpoint. The
+next submission UI must preview and resolve compatibility per item,
+expose conflicts and explicit overwrite choices before submitting, and
+keep existing single-item workflows available.
 
 ## Batch-specific decisions
 

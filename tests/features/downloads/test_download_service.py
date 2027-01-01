@@ -34,10 +34,9 @@ from xenon.shared.tasks.preferences import SchedulingPreferences
 
 
 @pytest.fixture
-def request_model():
+def request_model(tmp_path):
     request = Mock(spec=DownloadRequest)
-    request.output_path = Mock()
-    request.output_path.name = "output.mp4"
+    request.output_path = tmp_path / "output.mp4"
 
     return request
 
@@ -559,18 +558,17 @@ def test_integration_concurrent_downloads(
     integration_manager,
     engine,
     qtbot,
+    tmp_path,
 ):
     # Two media transfers require two download AND processing slots.
     integration_manager.set_preferences(SchedulingPreferences(
         max_concurrent_downloads=2, max_concurrent_processing=2,
     ))
     first_request = Mock(spec=DownloadRequest)
-    first_request.output_path = Mock()
-    first_request.output_path.name = "first.mp4"
+    first_request.output_path = tmp_path / "first.mp4"
 
     second_request = Mock(spec=DownloadRequest)
-    second_request.output_path = Mock()
-    second_request.output_path.name = "second.mp4"
+    second_request.output_path = tmp_path / "second.mp4"
 
     first_result = Mock(spec=DownloadResult)
     second_result = Mock(spec=DownloadResult)
@@ -640,13 +638,13 @@ def test_integration_default_processing_budget_queues_second_media_download(
     request_model,
     result,
     qtbot,
+    tmp_path,
 ):
     first_started = Event()
     second_started = Event()
     release = Event()
     second_request = Mock(spec=DownloadRequest)
-    second_request.output_path = Mock()
-    second_request.output_path.name = "second.mp4"
+    second_request.output_path = tmp_path / "second.mp4"
 
     def download(request, **kwargs):
         if request is request_model:
@@ -688,6 +686,7 @@ def test_integration_queued_download_cancellation(
     request_model,
     result,
     qtbot,
+    tmp_path,
 ):
     integration_manager.set_preferences(SchedulingPreferences(
         max_concurrent_downloads=2, max_concurrent_processing=2,
@@ -714,12 +713,10 @@ def test_integration_queued_download_cancellation(
         return result
 
     first_request = Mock(spec=DownloadRequest)
-    first_request.output_path = Mock()
-    first_request.output_path.name = "first.mp4"
+    first_request.output_path = tmp_path / "first.mp4"
 
     second_request = Mock(spec=DownloadRequest)
-    second_request.output_path = Mock()
-    second_request.output_path.name = "second.mp4"
+    second_request.output_path = tmp_path / "second.mp4"
 
     engine.download.side_effect = download
 
@@ -956,3 +953,24 @@ def test_integration_download_shutdown(
     assert task.status == TaskStatus.CANCELLED
     assert task.result is None
     assert integration_manager.can_remove(task.id)
+
+def test_media_batch_submits_typed_requests_together(service, task_manager, tmp_path):
+    from xenon.shared.tasks.scheduling import TaskCategory
+
+    requests = tuple(DownloadRequest("https://example.invalid/media", tmp_path / f"{i}.mp4")
+                     for i in range(2))
+    assert service.submit_batch(requests) is task_manager.submit_batch.return_value
+    name, submissions = task_manager.submit_batch.call_args.args
+    assert name == "Download media"
+    assert tuple(item.args[0] for item in submissions) == requests
+    assert tuple(item.destination for item in submissions) == tuple(item.output_path for item in requests)
+    assert all(item.category is TaskCategory.MEDIA_DOWNLOAD and item.allow_existing is False
+               for item in submissions)
+
+
+def test_invalid_media_batch_never_submitted(service, task_manager, tmp_path):
+    valid = DownloadRequest("https://example.invalid/media", tmp_path / "first.mp4")
+    invalid = DownloadRequest("not a link", tmp_path / "second.mp4")
+    with pytest.raises(ValidationError):
+        service.submit_batch((valid, invalid))
+    task_manager.submit_batch.assert_not_called()

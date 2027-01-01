@@ -54,6 +54,16 @@ class TaskFinished(Event):
 
 
 @dataclass(frozen=True)
+class TaskBatchRegistered(Event):
+    batch_id: str
+
+
+@dataclass(frozen=True)
+class TaskBatchRemoved(Event):
+    batch_id: str
+
+
+@dataclass(frozen=True)
 class TaskRegistered(Event):
     task_id: str
 

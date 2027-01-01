@@ -7,7 +7,10 @@ from xenon.features.downloads.domain.models import (
     DownloadResult,
 )
 from xenon.shared.tasks.models import Task
+from xenon.features.downloads.validation.request import validate_download_request
 from xenon.shared.tasks.scheduling import TaskCategory
+from xenon.shared.tasks.batches import MAX_BATCH_SIZE, TaskBatch, TaskSubmission
+from xenon.shared.errors import ValidationError
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.tasks.context import TaskContext
 from xenon.features.downloads.execution.engine import DownloadEngine
@@ -48,7 +51,23 @@ class DownloadService:
             self._execute,
             request,
             category=TaskCategory.MEDIA_DOWNLOAD,
+            destination=request.output_path,
         )
+
+    def submit_batch(self, requests: tuple[DownloadRequest, ...]) -> TaskBatch:
+        if not isinstance(requests, tuple) or not 1 <= len(requests) <= MAX_BATCH_SIZE:
+            raise ValidationError(f"Expected 1–{MAX_BATCH_SIZE} batch requests.")
+        submissions = []
+        for request in requests:
+            if not isinstance(request, DownloadRequest):
+                raise ValidationError("Invalid batch request.")
+            validate_download_request(request)
+            submissions.append(TaskSubmission(
+                f"Download {request.output_path.name}", self._execute, (request,),
+                category=TaskCategory.MEDIA_DOWNLOAD, destination=request.output_path,
+                allow_existing=request.overwrite,
+            ))
+        return self._task_manager.submit_batch("Download media", tuple(submissions))
 
     def _execute(
         self,

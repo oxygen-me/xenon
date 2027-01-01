@@ -36,6 +36,7 @@ class TaskWorker(QRunnable):
         args: tuple,
         kwargs: dict[str, Any],
         cancellation_event: Event,
+        before_execute: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
 
@@ -44,6 +45,7 @@ class TaskWorker(QRunnable):
         self.args = args
         self.kwargs = kwargs
         self.cancellation_event = cancellation_event
+        self.before_execute = before_execute
 
         self.signals = WorkerSignals()
 
@@ -60,6 +62,9 @@ class TaskWorker(QRunnable):
 
         try:
             context.raise_if_cancelled()
+            if self.before_execute is not None:
+                self.before_execute()
+                context.raise_if_cancelled()
 
             result = self.function(
                 context,

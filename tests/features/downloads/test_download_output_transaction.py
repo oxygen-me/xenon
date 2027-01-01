@@ -1043,3 +1043,13 @@ def test_cleanup_failure_after_commit(
         "Unable to clean up staged download"
         in caplog.text
     )
+
+def test_confirmed_download_destination_changed_after_staging_is_preserved(request_model):
+    request = replace(request_model, overwrite=True)
+    request.output_path.write_bytes(b"original")
+    with DownloadOutputTransaction(request) as output:
+        output.temporary_path.write_bytes(b"downloaded")
+        request.output_path.write_bytes(b"external change")
+        with pytest.raises(ValidationError, match="changed"):
+            output.commit()
+    assert request.output_path.read_bytes() == b"external change"

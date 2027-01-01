@@ -47,3 +47,28 @@ class TestDirectDownloadService(unittest.TestCase):
         self.assertEqual(describe_transfer(DirectTransferProgress(0, None, None)), "0 B received")
         self.assertNotIn("remaining", describe_transfer(DirectTransferProgress(1, None, 1)))
         self.assertNotIn("remaining", describe_transfer(DirectTransferProgress(1, 10, None)))
+
+
+class TestDirectDownloadBatch(unittest.TestCase):
+    def test_batch_routes_requests_and_rejects_invalid_entries(self):
+        from xenon.shared.errors import ValidationError
+        from xenon.shared.tasks.scheduling import TaskCategory
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            manager = Mock()
+            service = DirectDownloadService(Mock(), manager)
+            requests = tuple(DirectDownloadRequest("https://example.invalid/file", root / f"{i}.bin")
+                             for i in range(2))
+            self.assertIs(service.submit_batch(requests), manager.submit_batch.return_value)
+            name, submissions = manager.submit_batch.call_args.args
+            self.assertEqual(name, "Download files")
+            self.assertEqual(tuple(item.args[0] for item in submissions), requests)
+            self.assertEqual(tuple(item.destination for item in submissions),
+                             tuple(item.output_path for item in requests))
+            self.assertTrue(all(item.category is TaskCategory.DIRECT_DOWNLOAD for item in submissions))
+            manager.reset_mock()
+            invalid = DirectDownloadRequest("invalid", root / "invalid.bin")
+            with self.assertRaises(ValidationError):
+                service.submit_batch((requests[0], invalid))
+            manager.submit_batch.assert_not_called()

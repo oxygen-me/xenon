@@ -496,3 +496,22 @@ def test_directory_creation_failure(
     with pytest.raises(FileOperationError):
         with OutputTransaction(request_model):
             pass
+
+def test_confirmed_destination_changed_after_staging_is_preserved(request_model):
+    request = replace(request_model, overwrite=True)
+    request.output_path.write_bytes(b"original")
+    with OutputTransaction(request) as output:
+        output.temporary_path.write_bytes(b"converted")
+        request.output_path.write_bytes(b"external change")
+        with pytest.raises(ValidationError, match="changed"):
+            output.commit()
+    assert request.output_path.read_bytes() == b"external change"
+
+
+def test_source_changed_after_staging_does_not_publish(request_model):
+    with OutputTransaction(request_model) as output:
+        output.temporary_path.write_bytes(b"converted")
+        request_model.input_path.write_bytes(b"changed source")
+        with pytest.raises(ValidationError, match="changed"):
+            output.commit()
+    assert not request_model.output_path.exists()

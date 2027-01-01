@@ -205,7 +205,9 @@ class TestEditExecution(unittest.TestCase):
         service = EditService(engine, manager)
         service.submit(self.request)
         manager.submit.assert_called_once_with("Edit source.mkv", service._execute, self.request,
-                                                    category=TaskCategory.EDITOR_EXPORT)
+                                                    category=TaskCategory.EDITOR_EXPORT,
+                                                    destination=self.request.output_path,
+                                                    sources=(self.request.source.path,))
         context = Mock(is_cancelled=False)
         service._execute(context, self.request)
         args, kwargs = engine.export.call_args

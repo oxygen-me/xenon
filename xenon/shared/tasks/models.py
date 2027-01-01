@@ -27,6 +27,7 @@ class Task:
 
     name: str
     id: str = field(default_factory=lambda: str(uuid4()))
+    batch_id: str | None = field(default=None, init=False)
     result: Any = field(default=None, init=False, repr=False)
 
     _status: TaskStatus = field(
