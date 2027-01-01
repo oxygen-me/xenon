@@ -20,23 +20,34 @@ from xenon.gui.theme.tokens import Dimensions, colors_for
 from xenon.shared.appearance import Theme
 
 from tests._paths import REPOSITORY_ROOT
+from tests._qt_lifecycle import flush_deferred_deletes
 
 
 @pytest.fixture
 def styled_app(qt_app):
+    # Keep real application-wide styling, but don't repolish widgets that
+    # earlier fixtures have already scheduled for destruction.
+    flush_deferred_deletes()
     previous = qt_app.property(THEME_PROPERTY)
     palette = qt_app.palette()
     font = qt_app.font()
     stylesheet = qt_app.styleSheet()
     style = qt_app.style().objectName()
     yield qt_app
-    qt_app.setStyleSheet("")
-    if style:
+    # pytest-qt schedules registered widgets for deletion before fixture
+    # teardown. Drain them before restoring global styling.
+    flush_deferred_deletes()
+    if qt_app.styleSheet() != stylesheet:
+        qt_app.setStyleSheet("")
+    if style and qt_app.style().objectName() != style:
         qt_app.setStyle(style)
     qt_app.setProperty(THEME_PROPERTY, previous)
-    qt_app.setFont(font)
-    qt_app.setPalette(palette)
-    qt_app.setStyleSheet(stylesheet)
+    if qt_app.font() != font:
+        qt_app.setFont(font)
+    if qt_app.palette() != palette:
+        qt_app.setPalette(palette)
+    if qt_app.styleSheet() != stylesheet:
+        qt_app.setStyleSheet(stylesheet)
 
 
 @pytest.mark.parametrize("theme", list(Theme))

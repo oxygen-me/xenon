@@ -66,6 +66,11 @@ python -m pytest tests/features/conversion
 python -m pytest tests/architecture
 ```
 
+Use `python -m pytest -q --durations=15` to identify slow individual
+tests and fixture teardown. Qt tests share an application and explicitly
+drain scheduled object deletions at test boundaries; this prevents global
+theme tests from restyling widget trees that earlier tests have retired.
+
 For pure-Python boundary checks without importing Qt or running native integrations:
 
 ```powershell

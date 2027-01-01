@@ -4,6 +4,8 @@ import pytest
 
 from PySide6.QtWidgets import QApplication
 
+from tests._qt_lifecycle import flush_deferred_deletes
+
 
 @pytest.fixture(scope="session")
 def qt_app() -> QApplication:
@@ -18,3 +20,12 @@ def qt_app() -> QApplication:
         )
 
     return application
+
+
+@pytest.fixture(autouse=True)
+def _flush_qt_deferred_deletes():
+    # Autouse function fixtures are established before ordinary function
+    # fixtures, so this runs after their cleanup and pytest-qt's widget
+    # close/deleteLater requests. Do not instantiate Qt for non-GUI tests.
+    yield
+    flush_deferred_deletes()
