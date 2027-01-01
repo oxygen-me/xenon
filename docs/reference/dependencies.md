@@ -30,6 +30,32 @@ Xenon discovers configured and available tools or installs managed versions
 from the supported distributions. Active and saved paths are distinct until
 restart. Managed replacements are staged and activated on the next launch.
 
+## Dependency policy
+
+1. Prefer the Python standard library, existing packages, Qt and established
+   media backends when they are sufficient.
+2. Do not add dependencies that duplicate sufficient existing functionality.
+3. Use a specialized engine when implementing and maintaining an equivalent
+   internally would be disproportionate. Demonstrate the capability gap and
+   assess packaging, size, licenses/source availability and maintenance first.
+4. Prefer upstream releases or established upstream-endorsed binary providers.
+5. Verify managed downloads against published checksums and signatures where
+   available. Preserve mandatory TLS verification and existing stricter
+   application-update trust policies.
+6. Preserve user control of dependency selection and installation paths;
+   distinguish managed installations from user-provided tools.
+7. Isolate backend-specific implementation behind internal interfaces.
+
+Ordinary HTTP(S) file transfers do not inherently require requests or aria2;
+FFprobe already handles technical media inspection. Conversely, Xenon should
+not reimplement codecs or mature protocol engines just to reduce dependencies.
+A new Qt module, plugin or native runtime also requires actual bundle testing
+and distribution review even if its Python package is already installed.
+
+A [curated dependency catalogue](roadmap.md#dependency-catalogue) is a future
+option when another distinct external tool is justified, not a prerequisite
+for 1.2.0.
+
 ## Development and distribution
 
 Install the `dev` extra for pytest and pytest-qt; the `release` extra adds

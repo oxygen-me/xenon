@@ -14,6 +14,7 @@ class TestShellPresentation(unittest.TestCase):
             "download": "Downloads",
             "torrent": "Torrents",
             "convert": "Convert",
+            "edit": "Edit",
             "inspect": "Inspect",
             "library": "Library",
             "tasks": "Tasks",

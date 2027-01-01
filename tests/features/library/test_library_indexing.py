@@ -223,3 +223,24 @@ def test_storage_failure_aborts_indexing(tmp_path, indexing, monkeypatch):
     assert probe.probe.call_count == 1
     assert service._lock.acquire(blocking=False)
     service._lock.release()
+
+
+def test_direct_staging_is_not_imported_even_with_non_media(tmp_path, indexing):
+    service, store, _, _, context = indexing
+    folder = tmp_path / "downloads"
+    folder.mkdir()
+    stage = folder / ".xenon-direct-abcdefgh"
+    stage.mkdir()
+    pending = stage / "payload.part"
+    pending.write_bytes(b"incomplete")
+    complete = folder / "downloaded.txt"
+    complete.write_text("completed")
+    result = service._import(context, (folder,), include_non_media=True)
+    assert result.indexed == 1 and not result.failures
+    assert store.get(complete) is not None
+    assert store.get(pending) is None
+
+    explicit = service._import(context, (pending,))
+    assert explicit.indexed == 0
+    assert explicit.failures
+    assert store.get(pending) is None

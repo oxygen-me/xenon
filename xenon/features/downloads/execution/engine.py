@@ -161,7 +161,7 @@ class DownloadEngine:
 
         if plan.requires_ffmpeg:
             capabilities = (
-                self._discovery.discover_executable(
+                self._discovery.discover_muxers_executable(
                     ffmpeg.ffmpeg_path,
                     is_cancelled=is_cancelled,
                 )
@@ -249,12 +249,16 @@ class DownloadEngine:
 
                 self._check_cancellation(is_cancelled)
 
-                self._media_processor.verify_source(
-                    ffmpeg.ffprobe_path,
-                    source,
-                    selected,
-                    is_cancelled=is_cancelled,
-                )
+                # If no merge/remux is needed, this is already the final
+                # staged output. Both validation policies run together in
+                # verify_output, so do not launch an identical second probe.
+                if plan.requires_ffmpeg:
+                    self._media_processor.verify_source(
+                        ffmpeg.ffprobe_path,
+                        source,
+                        selected,
+                        is_cancelled=is_cancelled,
+                    )
 
                 self._check_cancellation(is_cancelled)
 

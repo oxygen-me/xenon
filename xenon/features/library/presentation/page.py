@@ -35,9 +35,11 @@ from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
 
 
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+
+
 class LibraryPage(WorkspacePage):
-    inspect_requested = Signal(object)
-    convert_requested = Signal(object)
+    handoff_requested = Signal(object)
 
     def __init__(self, service, event_bus, task_manager, parent=None, *, preferences_store=None,
                  preview_generator=None, preview_tools=None):
@@ -312,16 +314,18 @@ class LibraryPage(WorkspacePage):
         self._inspect_button = QPushButton("Inspect")
         self._inspect_button.setProperty("primaryAction", True)
         self._convert_button = QPushButton("Convert")
+        self._edit_button = QPushButton("Edit")
         self._remove_button = QPushButton("Remove from library")
         self._more_button = QPushButton("More…")
         self._more_button.setAccessibleName("More file actions")
         self._more_button.clicked.connect(self._open_selection_menu)
-        self._inspect_button.clicked.connect(lambda: self._open_selected(self.inspect_requested))
+        self._inspect_button.clicked.connect(lambda: self._open_selected(HandoffTarget.INSPECT))
         self._convert_button.clicked.connect(
-            lambda: self._open_selected(self.convert_requested, for_conversion=True)
+            lambda: self._open_selected(HandoffTarget.CONVERT)
         )
+        self._edit_button.clicked.connect(lambda: self._open_selected(HandoffTarget.EDIT))
         self._remove_button.clicked.connect(self.remove_selected)
-        for button in (self._inspect_button, self._convert_button, self._remove_button, self._more_button):
+        for button in (self._inspect_button, self._convert_button, self._edit_button, self._remove_button, self._more_button):
             self._selected_section.header.addWidget(button)
         self.body.addWidget(self._selected_section)
         self._buttons = [self._import_files_button, self._import_folder_button, self._include_non_media,
@@ -655,6 +659,8 @@ class LibraryPage(WorkspacePage):
         self._convert_button.setEnabled(available and entry.can_convert)
         self._inspect_button.setVisible(entry is not None and entry.can_inspect)
         self._convert_button.setVisible(entry is not None and entry.can_convert)
+        self._edit_button.setVisible(entry is not None and entry.can_edit)
+        self._edit_button.setEnabled(available and entry.can_edit)
         self._selected_section.setVisible(bool(entries))
         self._selected_name.setText(
             entry.path.name if entry else f"{len(entries)} files selected" if entries else ""
@@ -675,20 +681,21 @@ class LibraryPage(WorkspacePage):
         self.setAcceptDrops(ready)
         self._sync_previews()
 
-    def _selected_available_path(self, *, for_conversion=False):
+    def _selected_available_path(self, target=HandoffTarget.INSPECT):
         entries = self._selected_entries()
         if len(entries) != 1:
             return None
         entry = entries[0]
         if entry is None or entry.missing:
             return None
-        supported = entry.can_convert if for_conversion else entry.can_inspect
+        supported = {HandoffTarget.INSPECT: entry.can_inspect, HandoffTarget.CONVERT: entry.can_convert,
+                     HandoffTarget.EDIT: entry.can_edit}.get(target, False)
         return entry.path if supported else None
 
     def _open_double_clicked(self, index):
         if index.isValid() and (self._selection.isRowSelected(index.row(), index.parent())
                                 or self._selection.isSelected(index)):
-            self._open_selected(self.inspect_requested)
+            self._open_selected(HandoffTarget.INSPECT)
 
     def copy_selected_paths(self):
         paths = self.selected_paths()
@@ -726,6 +733,8 @@ class LibraryPage(WorkspacePage):
             add_action("inspect", "Inspect", self._inspect_button.click, available)
         if single is not None and single.can_convert:
             add_action("convert", "Convert", self._convert_button.click, available)
+        if single is not None and single.can_edit:
+            add_action("edit", "Edit", self._edit_button.click, available)
         if menu.actions():
             menu.addSeparator()
         add_action("library", "Show in folder", self.show_in_folder, available)
@@ -766,10 +775,13 @@ class LibraryPage(WorkspacePage):
     def set_operation_error(self, message):
         self._set_feedback(message, FeedbackTone.ERROR if message else FeedbackTone.NEUTRAL)
 
-    def _open_selected(self, signal, *, for_conversion=False):
+    def set_handoff_error(self, message: str) -> None:
+        self.set_operation_error(message)
+
+    def _open_selected(self, target: HandoffTarget):
         if not self._ready():
             return
-        path = self._selected_available_path(for_conversion=for_conversion)
+        path = self._selected_available_path(target)
         if path is None:
             return
         try:
@@ -779,7 +791,7 @@ class LibraryPage(WorkspacePage):
             self.set_operation_error(f"Unable to open media: {error}")
             return
         self.set_operation_error("")
-        signal.emit(path)
+        self.handoff_requested.emit(MediaHandoff(path, target))
 
     def reload(self):
         if not self._ready():

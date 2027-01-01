@@ -17,7 +17,7 @@ LEGACY_DATA_DIRECTORY_NAME = "xenon-122"
 # 1.1.1's published updater accepts this asset prefix for 1.1.2 and later.
 RELEASE_ASSET_PREFIX = "xenon"
 ORGANIZATION_NAME = "oxygen-me"
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 RELEASE_CHANNEL = ""
 
 REPOSITORY_SLUG = "oxygen-me/xenon"

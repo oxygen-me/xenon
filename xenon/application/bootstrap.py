@@ -28,6 +28,10 @@ from xenon.features.torrents.persistence.store import TorrentStore
 from xenon.features.torrents.application.lifecycle import TorrentPersistenceService
 from xenon.features.torrents.application.service import TorrentService
 from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.adapters.http.transport import DirectHttpTransport
+from xenon.features.downloads.execution.direct_engine import DirectDownloadEngine
+from xenon.features.downloads.execution.direct_resume import DirectResumeStore
+from xenon.features.downloads.execution.direct_service import DirectDownloadService
 from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
 from xenon.features.downloads.execution.engine import DownloadEngine
 from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
@@ -36,6 +40,8 @@ from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.features.conversion.execution.service import ConversionService
+from xenon.features.editing.execution.engine import EditEngine
+from xenon.features.editing.execution.service import EditService
 from xenon.gui.shell.window import Shell
 from xenon.gui.icons import application_icon
 from xenon.gui.theme.stylesheet import apply_styles
@@ -163,6 +169,10 @@ class XenonApplication:
             task_manager=self.task_manager,
         )
 
+        self._edit_service = EditService(
+            EditEngine(self.ffmpeg_locator, probe_engine=self.ffprobe_engine), self.task_manager,
+        )
+
         self.ytdlp_locator = YtDlpLocator(
             managed_directory=(
                     self.data_directory / "tools" / "yt-dlp"
@@ -183,6 +193,14 @@ class XenonApplication:
         )
         self._download_service = DownloadService(
             DownloadEngine(self.ytdlp_locator, self.ffmpeg_locator),
+            self.task_manager,
+        )
+
+        self._direct_download_service = DirectDownloadService(
+            DirectDownloadEngine(
+                DirectHttpTransport(),
+                DirectResumeStore(self.data_directory / "direct-downloads"),
+            ),
             self.task_manager,
         )
 
@@ -220,8 +238,10 @@ class XenonApplication:
                 self._ffmpeg_capability_service
             ),
             conversion_service=self._conversion_service,
+            edit_service=self._edit_service,
             extraction_service=self._remote_extraction_service,
             download_service=self._download_service,
+            direct_download_service=self._direct_download_service,
             torrent_service=self._torrent_service,
             allow_magnets=True,
             library_service=self._library_service,

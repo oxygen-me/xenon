@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "xenon"
 dynamic = ["version"]
-description = "Desktop application for media inspection, conversion, downloads, torrents, and library management."
+description = "Desktop application for media inspection, conversion, editing, downloads, torrents, and library management."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "PySide6==6.12.1",

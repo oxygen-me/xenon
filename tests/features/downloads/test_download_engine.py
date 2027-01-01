@@ -145,7 +145,7 @@ def engine(
 
     engine._discovery = Mock()
 
-    engine._discovery.discover_executable.return_value = (
+    engine._discovery.discover_muxers_executable.return_value = (
         FFmpegCapabilities(
             muxers=(
                 FormatCapability(
@@ -284,22 +284,22 @@ def test_native_download_skips_capability_discovery(
 ):
     engine.download(request_model)
 
+    engine._discovery.discover_muxers_executable.assert_not_called()
     engine._discovery.discover_executable.assert_not_called()
 
 
-def test_native_download_verifies_source(
+def test_native_download_uses_one_verification_pass(
     engine,
     request_model,
     combined_format,
 ):
     engine.download(request_model)
 
-    call = (
-        engine._media_processor.verify_source.call_args
-    )
-
+    engine._media_processor.verify_source.assert_not_called()
+    call = engine._media_processor.verify_output.call_args
     assert call.args[1].name == "output.mp4"
-    assert call.args[2] == combined_format
+    assert call.args[2].formats == (combined_format,)
+    assert not call.args[2].requires_ffmpeg
 
 
 def test_native_download_verifies_output(
@@ -732,26 +732,24 @@ def test_selected_ffmpeg_location(
     )
 
 
+@pytest.mark.parametrize("extension", [".mp4", ".mkv"])
 def test_selected_ffprobe_executable(
     engine,
     request_model,
     ffmpeg_locator,
+    extension,
 ):
-    engine.download(request_model)
-
-    expected = (
-        ffmpeg_locator.locate.return_value.ffprobe_path
+    request = replace(
+        request_model, output_path=request_model.output_path.with_suffix(extension),
     )
+    engine.download(request)
 
-    assert (
-        engine._media_processor.verify_source.call_args.args[0]
-        == expected
-    )
-
-    assert (
-        engine._media_processor.verify_output.call_args.args[0]
-        == expected
-    )
+    expected = ffmpeg_locator.locate.return_value.ffprobe_path
+    assert engine._media_processor.verify_output.call_args.args[0] == expected
+    if extension == ".mkv":
+        assert engine._media_processor.verify_source.call_args.args[0] == expected
+    else:
+        engine._media_processor.verify_source.assert_not_called()
 
 
 def test_selected_capability_executable(
@@ -768,7 +766,8 @@ def test_selected_capability_executable(
 
     engine.download(request)
 
-    engine._discovery.discover_executable.assert_called_once_with(
+    engine._discovery.discover_executable.assert_not_called()
+    engine._discovery.discover_muxers_executable.assert_called_once_with(
         ffmpeg_locator.locate.return_value.ffmpeg_path,
         is_cancelled=None,
     )
@@ -778,7 +777,7 @@ def test_missing_muxer(
     engine,
     request_model,
 ):
-    engine._discovery.discover_executable.return_value = (
+    engine._discovery.discover_muxers_executable.return_value = (
         FFmpegCapabilities()
     )
 
@@ -1137,6 +1136,9 @@ def test_execution_failure_cleanup(
         overwrite=overwrite,
     )
 
+    if method == "verify_source":
+        request = replace(request, output_path=request.output_path.with_suffix(".mkv"))
+
     if overwrite:
         request.output_path.write_bytes(
             b"existing media"
@@ -1371,6 +1373,10 @@ def test_cancellation_after_execution_phase(
     method,
 ):
     cancellation = Event()
+    request = (
+        replace(request_model, output_path=request_model.output_path.with_suffix(".mkv"))
+        if method == "verify_source" else request_model
+    )
 
     target = getattr(
         getattr(engine, component),
@@ -1394,19 +1400,19 @@ def test_cancellation_after_execution_phase(
 
     with pytest.raises(OperationCancelledError):
         engine.download(
-            request_model,
+            request,
             is_cancelled=cancellation.is_set,
         )
 
-    assert not request_model.output_path.exists()
+    assert not request.output_path.exists()
 
-    assert_no_staging_files(request_model)
+    assert_no_staging_files(request)
 
 
 @pytest.mark.parametrize(
     ("component", "method"),
     [
-        ("_discovery", "discover_executable"),
+        ("_discovery", "discover_muxers_executable"),
         ("_media_processor", "stream_copy"),
     ],
 )
@@ -1553,14 +1559,17 @@ def test_cancellation_callback_forwarded(
     def cancelled():
         return False
 
+    request = replace(request_model, output_path=request_model.output_path.with_suffix(".mkv"))
     engine.download(
-        request_model,
+        request,
         is_cancelled=cancelled,
     )
 
     calls = (
         engine._extraction_engine.extract_executable,
         engine._process_runner.run,
+        engine._discovery.discover_muxers_executable,
+        engine._media_processor.stream_copy,
         engine._media_processor.verify_source,
         engine._media_processor.verify_output,
     )

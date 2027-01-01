@@ -1,8 +1,11 @@
 """Validation of ordinary local Windows filesystem paths."""
 
 from pathlib import Path, PureWindowsPath
+from os import stat_result
+import stat
 
 from xenon.shared.errors import ValidationError
+from xenon.shared.files.staging import is_direct_staging_path, is_editor_staging_path
 
 
 _RESERVED_NAMES = frozenset(
@@ -75,3 +78,28 @@ def validate_local_path(path: Path) -> None:
             raise ValidationError(
                 f"Reserved Windows device name: {part}"
             )
+
+
+def validate_absolute_local_path(path: Path) -> None:
+    """Require an explicit absolute path outside incomplete media staging."""
+    if not isinstance(path, Path):
+        raise ValidationError("Expected a local file path.")
+    validate_local_path(path)
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValidationError("Expected an absolute local path.")
+    if is_direct_staging_path(path):
+        raise ValidationError("Incomplete downloads are not supported.")
+    if is_editor_staging_path(path):
+        raise ValidationError("Incomplete editor exports are not supported.")
+
+
+def inspect_ordinary_local_path(path: Path) -> stat_result:
+    """Inspect the leaf and reject symbolic links/reparse points in every component."""
+    validate_absolute_local_path(path)
+    for component in (*reversed(path.parents), path):
+        info = component.lstat()
+        if stat.S_ISLNK(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise ValidationError("Linked paths are not supported for media actions.")
+    return info

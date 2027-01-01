@@ -12,6 +12,7 @@ Authenticode sections are not prerequisites for this release line. For 1.1,
 also complete the [Library release acceptance](../../docs/versions/1.1/release-checklist.md).
 For the identity migration, complete the
 [1.1.2 release acceptance](../../docs/versions/1.1/release-checklist-1.1.2.md).
+For 1.2.0, also complete the [1.2 release acceptance](../../docs/versions/1.2/release-checklist.md), including the integrated Qt Multimedia bundle and editor export.
 
 ## Build and distribution
 

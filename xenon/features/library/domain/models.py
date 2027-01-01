@@ -56,6 +56,12 @@ class LibraryEntry:
             or self.width is not None or self.height is not None
         )
 
+    @property
+    def can_edit(self) -> bool:
+        # The catalog is a hint, not proof of stream count or valid timing.
+        return (self.can_convert and bool(self.video_codec or self.audio_codec)
+                and self.duration is not None and 0.001 <= self.duration <= ((1 << 63) - 1) / 1000)
+
 
 def library_path_key(path: Path) -> str:
     if not isinstance(path, Path):

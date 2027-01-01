@@ -8,6 +8,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QComboBox,
+    QButtonGroup,
     QCheckBox,
     QFileDialog,
     QLabel,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.media.compatibility import CONTAINER_COMPATIBILITY
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, committed_media_can_edit
 from xenon.features.downloads.domain.models import DownloadMode, DownloadRequest, DownloadResult
 from xenon.features.downloads.validation.execution import (
     resolve_download_destination,
@@ -56,6 +58,8 @@ from xenon.shared.events.types import (
     TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
 from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.execution.direct_service import DirectDownloadService
+from xenon.features.downloads.presentation.direct_panel import DirectDownloadPanel
 from xenon.features.downloads.presentation.extraction_controller import (
     RemoteExtractionController,
 )
@@ -74,6 +78,8 @@ from xenon.features.downloads.execution.extraction_service import (
 class DownloadPage(WorkspacePage):
     """Configure remote media downloads."""
 
+    handoff_requested = Signal(object)
+    direct_handoff_requested = Signal(object)
     url_changed = Signal(str)
     media_changed = Signal(object)
 
@@ -85,16 +91,20 @@ class DownloadPage(WorkspacePage):
         download_service: DownloadService,
         parent: QWidget | None = None,
         *,
+        direct_download_service: DirectDownloadService | None = None,
         ffmpeg_availability_service: FFmpegAvailabilityService | None = None,
         ytdlp_availability_service: YtDlpAvailabilityService | None = None,
     ) -> None:
-        super().__init__("Download media", parent)
+        super().__init__("Downloads" if direct_download_service is not None else "Download media", parent)
 
         self._disposed = False
         self._ffmpeg_availability_service = ffmpeg_availability_service
         self._ytdlp_availability_service = ytdlp_availability_service
         self._task_manager = task_manager
         self._download_service = download_service
+        self._event_bus = event_bus
+        self._direct_download_service = direct_download_service
+        self._direct_panel: DirectDownloadPanel | None = None
         self._active_download: Task | None = None
         self._submitting_download = False
         self._download_result: DownloadResult | None = None
@@ -145,7 +155,36 @@ class DownloadPage(WorkspacePage):
         )
 
     def _build_ui(self) -> None:
-        self.body.addWidget(self._build_source_section())
+        media_body = self.body
+        if self._direct_download_service is not None:
+            modes = QHBoxLayout()
+            modes.setSpacing(Spacing.SM)
+            self._media_mode_button = QPushButton("Media download")
+            self._direct_mode_button = QPushButton("Direct file")
+            self._mode_buttons = QButtonGroup(self)
+            for index, button in enumerate((self._media_mode_button, self._direct_mode_button)):
+                button.setCheckable(True)
+                button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+                self._mode_buttons.addButton(button, index)
+                modes.addWidget(button)
+            self._media_mode_button.setChecked(True)
+            self._mode_buttons.idClicked.connect(self._switch_download_mode)
+            modes.addStretch()
+            self.body.addLayout(modes)
+
+            self._media_workspace = QWidget()
+            media_body = QVBoxLayout(self._media_workspace)
+            media_body.setContentsMargins(0, 0, 0, 0)
+            media_body.setSpacing(Spacing.XL)
+            self.body.addWidget(self._media_workspace)
+            self._direct_panel = DirectDownloadPanel(
+                self._event_bus, self._task_manager, self._direct_download_service,
+            )
+            self._direct_panel.handoff_requested.connect(self.direct_handoff_requested.emit)
+            self.body.addWidget(self._direct_panel)
+            self._direct_panel.hide()
+
+        media_body.addWidget(self._build_source_section())
         self._media_section = self._build_media_section()
         self._formats_section = self._build_formats_section()
         self._selection_section = self._build_selection_section()
@@ -157,10 +196,19 @@ class DownloadPage(WorkspacePage):
             self._media_section, self._formats_section, self._selection_section,
             self._destination_section, self._execution_section, self._result_section,
         ):
-            self.body.addWidget(section)
+            media_body.addWidget(section)
             section.hide()
         self._refresh_result_presentation()
         self.body.addStretch()
+
+    def _switch_download_mode(self, mode: int) -> None:
+        if self._disposed or self._direct_panel is None:
+            return
+        direct = mode == 1
+        self._media_workspace.setVisible(not direct)
+        self._direct_panel.setVisible(direct)
+        if direct:
+            self._direct_panel.refresh_retained()
 
     @staticmethod
     def _create_section(title: str) -> tuple[WorkspaceSection, QVBoxLayout]:
@@ -449,6 +497,8 @@ class DownloadPage(WorkspacePage):
             return
 
         self._disposed = True
+        if self._direct_panel is not None:
+            self._direct_panel.dispose()
         self.cancel_download()
         self._active_download = None
         self._download_result = None
@@ -1286,7 +1336,14 @@ class DownloadPage(WorkspacePage):
         row = QHBoxLayout()
         self._open_output_button = QPushButton("Open file")
         self._reveal_output_button = QPushButton("Show in Explorer")
-        for button in (self._open_output_button, self._reveal_output_button):
+        self._inspect_output_button = QPushButton("Inspect")
+        self._convert_output_button = QPushButton("Convert")
+        self._edit_output_button = QPushButton("Edit")
+        self._inspect_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.INSPECT))
+        self._convert_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.CONVERT))
+        self._edit_output_button.clicked.connect(lambda: self._request_handoff(HandoffTarget.EDIT))
+        for button in (self._inspect_output_button, self._convert_output_button, self._edit_output_button,
+                       self._open_output_button, self._reveal_output_button):
             button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
             row.addWidget(button)
         row.addStretch()
@@ -1320,6 +1377,11 @@ class DownloadPage(WorkspacePage):
 
         self._result_message.set_feedback("")
         self._result_message.hide()
+        self._inspect_output_button.setEnabled(available)
+        self._convert_output_button.setEnabled(available)
+        can_edit = available and committed_media_can_edit(result.output_path)
+        self._edit_output_button.setEnabled(can_edit)
+        self._edit_output_button.setVisible(can_edit)
         self._open_output_button.setEnabled(available)
         self._reveal_output_button.setEnabled(available)
         self._result_section.setVisible(available)
@@ -1346,6 +1408,18 @@ class DownloadPage(WorkspacePage):
             self._set_result_message(str(error), FeedbackTone.ERROR)
             return None
         return path
+
+    def _request_handoff(self, target: HandoffTarget) -> None:
+        path = self._get_result_output()
+        if path is not None and (target is not HandoffTarget.EDIT or committed_media_can_edit(path)):
+            self.handoff_requested.emit(MediaHandoff(path, target))
+
+    def set_handoff_error(self, message: str) -> None:
+        self._set_result_message(message, FeedbackTone.ERROR)
+
+    def set_direct_handoff_error(self, message: str) -> None:
+        if self._direct_panel is not None:
+            self._direct_panel.set_handoff_error(message)
 
     def _open_output(self) -> None:
         path = self._get_result_output()

@@ -125,6 +125,12 @@ class DownloadMediaProcessor:
             is_cancelled=is_cancelled,
         )
 
+        # An unprocessed source is the final staged file. Apply both
+        # verification policies to one fresh, identical FFprobe snapshot.
+        # Processed sources are independently verified before stream copy.
+        if not plan.requires_ffmpeg:
+            validate_download_source(plan.formats[0], media)
+
         validate_download_output(
             plan,
             media,

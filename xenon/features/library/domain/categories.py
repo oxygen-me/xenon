@@ -3,6 +3,13 @@
 from enum import Enum
 from pathlib import Path, PureWindowsPath
 
+from xenon.shared.media.extensions import (
+    VIDEO_EXTENSIONS as _VIDEO_EXTENSIONS,
+    AUDIO_EXTENSIONS as _AUDIO_EXTENSIONS,
+    IMAGE_PROBE_EXTENSIONS as _IMAGE_PROBE_EXTENSIONS,
+    IMAGE_EXTENSIONS, AMBIGUOUS_MEDIA_EXTENSIONS,
+)
+
 
 class LibraryMediaType(Enum):
     ALL = "all"
@@ -17,27 +24,13 @@ class LibraryMediaType(Enum):
     UNKNOWN = "unknown"
 
 
-_VIDEO_EXTENSIONS = frozenset(
-    ".mp4 .mkv .mov .avi .webm .m4v .mpg .mpeg .ts .m2ts .wmv .flv .ogv .3gp".split()
-)
-_AUDIO_EXTENSIONS = frozenset(
-    ".mp3 .wav .flac .aac .m4a .ogg .opus .wma .aiff .aif .ac3 .mka .alac .aifc".split()
-)
-# Common still-image demuxers. Other image types can enter as basic records.
-_IMAGE_PROBE_EXTENSIONS = frozenset(
-    ".jpg .jpeg .png .gif .webp .bmp .tif .tiff .avif .ico".split()
-)
 MEDIA_EXTENSIONS = _VIDEO_EXTENSIONS | _AUDIO_EXTENSIONS | _IMAGE_PROBE_EXTENSIONS
-# Transport streams and TypeScript share this suffix. Require media evidence
-# before classifying it as video/audio; a basic record stays unclassified.
-AMBIGUOUS_MEDIA_EXTENSIONS = frozenset({".ts"})
+
 
 _CATEGORY_EXTENSIONS = {
     LibraryMediaType.VIDEO: _VIDEO_EXTENSIONS - AMBIGUOUS_MEDIA_EXTENSIONS,
     LibraryMediaType.AUDIO: _AUDIO_EXTENSIONS,
-    LibraryMediaType.IMAGE: _IMAGE_PROBE_EXTENSIONS | frozenset(
-        ".svg .heic .heif .jxl .psd .raw .dng .cr2 .nef".split()
-    ),
+    LibraryMediaType.IMAGE: IMAGE_EXTENSIONS,
     LibraryMediaType.SUBTITLE: frozenset(
         ".srt .ass .ssa .vtt .sub .sup .smi .ttml .lrc".split()
     ),

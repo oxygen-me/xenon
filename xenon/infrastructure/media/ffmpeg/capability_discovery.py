@@ -136,6 +136,29 @@ class FFmpegCapabilityDiscovery:
             hardware_accelerators=hardware_accelerators,
         )
 
+    def discover_muxers_executable(
+            self,
+            executable: Path,
+            *,
+            is_cancelled: Callable[[], bool] | None = None,
+    ) -> FFmpegCapabilities:
+        """Discover only muxers for operations that do not encode or decode.
+
+        This is deliberately not a full capability snapshot and must not
+        replace full discovery for conversion or capability presentation.
+        """
+
+        self._check_cancellation(is_cancelled)
+        muxers = parse_formats(self._query(executable, "-muxers", is_cancelled))
+        self._check_cancellation(is_cancelled)
+
+        if not muxers:
+            raise FFmpegCapabilityError(
+                "FFmpeg returned no recognizable muxers."
+            )
+
+        return FFmpegCapabilities(muxers=muxers)
+
     def _query(
             self,
             executable: Path,

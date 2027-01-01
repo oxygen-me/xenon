@@ -657,6 +657,22 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         
+        QToolButton[editorAction="true"] {{
+            background-color: transparent;
+            border: none;
+            padding: 0px;
+        }}
+        QToolButton[editorAction="true"]:hover,
+        QToolButton[editorAction="true"]:pressed,
+        QToolButton[editorAction="true"]:checked,
+        QToolButton[editorAction="true"]:disabled {{
+            background-color: transparent;
+        }}
+        QWidget[editorToolbarDivider="true"] {{
+            background-color: {colors.BORDER};
+            border: none;
+        }}
+
         /* Shared workspace layout */
 
         QWidget[workspacePanel="true"] {{

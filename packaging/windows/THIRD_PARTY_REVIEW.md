@@ -11,8 +11,9 @@ In the Windows release virtual environment, from the repository root:
 
 ```powershell
 python -m pip freeze
-Get-Content dist/windows/1.1.2/bundle-manifest.json
-Get-ChildItem dist/windows/1.1.2/bundle/xenon -Recurse -File |
+$version = '1.2.0' # Use the actual candidate version.
+Get-Content dist/windows/$version/bundle-manifest.json
+Get-ChildItem dist/windows/$version/bundle/xenon -Recurse -File |
     Where-Object { $_.Name -match 'license|licence|notice|copying|copyright' } |
     Select-Object FullName
 ```
@@ -32,6 +33,7 @@ a package has license metadata.
 | --- | --- |
 | CPython and included runtime libraries | Python distribution LICENSE and bundled third-party licenses; version from bundle-manifest.json |
 | Qt / PySide6 / Shiboken6 | Qt module licenses, Qt and Qt for Python third-party notices, exact corresponding source and applicable GPL/LGPL distribution requirements |
+| Qt Multimedia backend | Inspect the actual bundled multimedia plugins and native codec libraries (including shared FFmpeg libraries if collected), exact versions, applicable license notices and corresponding source. These may differ from separately managed FFmpeg/FFprobe executables. |
 | libtorrent | BSD license text, copyright notices, included native dependencies |
 | platformdirs, packaging, truststore and any packaged Python dependencies | Installed distribution licenses and notices, including transitive dependencies that are actually bundled |
 | PyInstaller | Bootloader/license notice and applicable terms, exact installed version |

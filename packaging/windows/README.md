@@ -82,10 +82,11 @@ asset prefix is `xenon`, independent of the executable name. The bundle
 manifest records the canonical executable identity; rebuild old bundles
 rather than renaming them or reusing their manifests.
 
-**1.1.2 migration candidate:** the permanent legacy-installation migration
-is implemented but must pass the native Windows acceptance tests. Do not
-finalize or publish until the complete
-[identity migration](../../docs/versions/1.1/migration-1.1.2.md) passes.
+**1.2.0 candidate:** complete the [1.2 release acceptance](../../docs/versions/1.2/release-checklist.md)
+and common release gates before finalizing or publishing. The permanent
+[legacy identity migration](../../docs/reference/legacy-compatibility.md)
+remains supported. Verify actual frozen Qt Multimedia playback and editor
+export, not just the standalone preview probe.
 Test on a disposable Windows installation before upgrading your primary copy.
 Windows requests administrator approval; Xenon itself runs normally without
 elevation. **Before moving from a development per-user installer to this
@@ -185,8 +186,8 @@ stable release once on primary startup. It asks before downloading and again
 before closing to install; the Settings workspace also supports a manual
 check through the same authenticated update flow. Set `xenon/metadata.py` VERSION to the new version, build and
 test a fresh bundle and installer, and create a matching stable release tag
-(e.g. `v1.1.2`). Upload the exact
-`xenon-1.1.2-win-x64-setup.exe` asset with its signed manifest and signature.
+(e.g. `v1.2.0`). Upload the exact
+`xenon-1.2.0-win-x64-setup.exe` asset with its signed manifest and signature.
 Do not attach a second installer with the legacy filename; the 1.1.1 bridge
 rejects such a release as ambiguous. The API must report its SHA-256
 digest and size. The application compares versions, so older releases and

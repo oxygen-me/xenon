@@ -1,5 +1,6 @@
 from pathlib import Path
 from unittest.mock import Mock
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
 
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
@@ -105,7 +106,7 @@ def test_non_media_selection_has_no_media_actions(context, tmp_path):
     assert page._convert_button.isHidden()
     assert page._remove_button.isEnabled()
     callback = Mock()
-    page.inspect_requested.connect(callback)
+    page.handoff_requested.connect(callback)
     page._list.doubleClicked.emit(index)
     callback.assert_not_called()
 
@@ -154,9 +155,9 @@ def test_open_available(context, tmp_path, action):
     page.reload()
     select_entry(page)
     callback = Mock()
-    getattr(page, f"{action}_requested").connect(callback)
+    page.handoff_requested.connect(callback)
     getattr(page, f"_{action}_button").click()
-    callback.assert_called_once_with(path)
+    callback.assert_called_once_with(MediaHandoff(path, HandoffTarget(action)))
 
 
 @pytest.mark.parametrize("missing", [True, False])
@@ -167,7 +168,7 @@ def test_open_unavailable(context, tmp_path, missing):
     page.reload()
     select_entry(page)
     callback = Mock()
-    page.inspect_requested.connect(callback)
+    page.handoff_requested.connect(callback)
     assert page._inspect_button.isEnabled() == (not missing)
     page._inspect_button.click()
     callback.assert_not_called()
@@ -218,9 +219,9 @@ def test_double_click_dispatch(context, tmp_path):
     page.reload()
     index = select_entry(page)
     callback = Mock()
-    page.inspect_requested.connect(callback)
+    page.handoff_requested.connect(callback)
     page._list.doubleClicked.emit(index)
-    callback.assert_called_once_with(path)
+    callback.assert_called_once_with(MediaHandoff(path, HandoffTarget.INSPECT))
 
 
 def test_filter_disclosure_and_reset(context):
@@ -566,6 +567,33 @@ def test_grid_icon_palette_tracks_light_and_dark(monkeypatch):
         assert dark_call.args == light_call.args == (expected,)
         assert dark_call.kwargs["color"] != light_call.kwargs["color"]
         assert dark_call.kwargs["preserve_selection_color"]
+
+
+def test_edit_action_requires_single_timed_media_selection(context, tmp_path):
+    page, service, _, _, _ = context
+    path = tmp_path / "source.mp4"
+    path.write_bytes(b"synthetic")
+    video = LibraryEntry(path, 9, 0, duration=2, video_codec="h264")
+    image = LibraryEntry(tmp_path / "image.png", 10, 0, video_codec="png")
+    service.query.return_value = (video, image)
+    page.reload()
+    select_entry(page, 0)
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    assert page._edit_button.isEnabled()
+    menu = page._selection_menu()
+    actions = [action for action in menu.actions() if action.text() == "Edit"]
+    assert len(actions) == 1 and actions[0].isEnabled()
+    actions[0].trigger()
+    callback.assert_called_once_with(MediaHandoff(path, HandoffTarget.EDIT))
+    menu.deleteLater()
+    select_entry(page, 1, extend=True)
+    assert not page._edit_button.isEnabled()
+    select_entry(page, 1)
+    assert page._edit_button.isHidden()
+    callback.reset_mock()
+    page._open_selected(HandoffTarget.EDIT)
+    callback.assert_not_called()
 
 
 def test_grid_context_actions_use_clicked_selection(context, qtbot, monkeypatch):

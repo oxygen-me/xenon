@@ -100,6 +100,7 @@ from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.features.conversion.execution.service import ConversionService
 
 from xenon.shared.media.models import MediaInfo
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, committed_media_can_edit
 from xenon.features.conversion.validation.source import (
     validate_conversion_media,
 )
@@ -109,6 +110,7 @@ from xenon.application.services.media_probe import MediaProbeService
 class ConvertPage(WorkspacePage):
     """Configure media conversion requests."""
 
+    handoff_requested = Signal(object)
     input_changed = Signal(object)
     output_changed = Signal(object)
     container_changed = Signal(object)
@@ -1628,11 +1630,16 @@ class ConvertPage(WorkspacePage):
             "Show in Explorer"
         )
 
+        self._inspect_output_button = QPushButton("Inspect output")
+        self._edit_output_button = QPushButton("Edit output")
+
         self._copy_output_button = QPushButton(
             "Copy path"
         )
 
         for button, accessible_name, callback in (
+            (self._inspect_output_button, "Inspect converted file", self._inspect_output),
+            (self._edit_output_button, "Edit converted file", self._edit_output),
             (
                 self._open_output_button,
                 "Open converted file",
@@ -2419,6 +2426,10 @@ class ConvertPage(WorkspacePage):
             except OSError:
                 available = False
 
+        self._inspect_output_button.setEnabled(available)
+        can_edit = has_result and committed_media_can_edit(result.output_path)
+        self._edit_output_button.setVisible(can_edit)
+        self._edit_output_button.setEnabled(available and can_edit)
         self._open_output_button.setEnabled(
             available
         )
@@ -2471,6 +2482,19 @@ class ConvertPage(WorkspacePage):
             return None
 
         return path
+
+    def _inspect_output(self) -> None:
+        path = self._get_result_output()
+        if path is not None:
+            self.handoff_requested.emit(MediaHandoff(path, HandoffTarget.INSPECT))
+
+    def _edit_output(self) -> None:
+        path = self._get_result_output()
+        if path is not None and committed_media_can_edit(path):
+            self.handoff_requested.emit(MediaHandoff(path, HandoffTarget.EDIT))
+
+    def set_handoff_error(self, message: str) -> None:
+        self._set_message(message, error=True)
 
     def _open_output(self) -> None:
         path = self._get_result_output()

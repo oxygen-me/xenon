@@ -2514,3 +2514,19 @@ def test_restore_of_unchanged_effective_settings_preserves_completed_result(exec
 
     assert page.conversion_result is result
     assert not page._result_actions.isHidden()
+
+
+@pytest.mark.parametrize("action", ["inspect", "edit"])
+def test_inspect_converted_output_handoff(completed_output, action):
+    from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
+    page, _, _, result = completed_output
+    callback = Mock()
+    page.handoff_requested.connect(callback)
+    button = getattr(page, f"_{action}_output_button")
+    button.click()
+    callback.assert_called_once_with(MediaHandoff(result.output_path, HandoffTarget(action)))
+    result.output_path.unlink()
+    callback.reset_mock()
+    button.click()
+    callback.assert_not_called()
+    assert not button.isEnabled()

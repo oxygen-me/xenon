@@ -14,7 +14,10 @@ from PySide6.QtWidgets import (
 )
 
 from xenon.shared.appearance import Theme
-from xenon.shared.errors import XenonError
+from xenon.shared.errors import ValidationError, XenonError
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, validate_handoff_file
+from xenon.shared.media.extensions import IMAGE_EXTENSIONS
+from xenon.gui.components.action_popup import ask_action
 from xenon.application.launch.request import LaunchRequest, MAX_PENDING
 from xenon.features.torrents.domain.models import TorrentRequest
 from xenon.features.library.presentation.page import LibraryPage
@@ -56,9 +59,12 @@ from xenon.application.dependencies.ytdlp_availability import (
 )
 
 from xenon.features.downloads.execution.service import DownloadService
+from xenon.features.downloads.execution.direct_service import DirectDownloadService
 from xenon.features.downloads.execution.extraction_service import RemoteExtractionService
 from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
+from xenon.features.editing.presentation.page import EditPage
+from xenon.features.editing.execution.service import EditService
 from xenon.features.conversion.execution.service import ConversionService
 
 
@@ -78,6 +84,8 @@ class Shell(QMainWindow):
             download_service: DownloadService,
             torrent_service: TorrentService | None = None,
             *, allow_magnets: bool = False,
+            edit_service: EditService | None = None,
+            direct_download_service: DirectDownloadService | None = None,
             library_service: LibraryService | None = None,
             library_preferences_store: LibraryPreferencesStore | None = None,
             library_preview_generator=None,
@@ -104,6 +112,7 @@ class Shell(QMainWindow):
         )
 
         self._conversion_service = conversion_service
+        self._edit_service = edit_service
 
         self._ytdlp_availability_service = (
             ytdlp_availability_service
@@ -111,10 +120,12 @@ class Shell(QMainWindow):
 
         self._extraction_service = extraction_service
         self._download_service = download_service
+        self._direct_download_service = direct_download_service
         self._closing = False
         self.shutdown_complete = False
         self._external_launches = deque()
         self._dispatching_external_launch = False
+        self._dispatching_handoff = False
         self._external_launch_timer = QTimer(self)
         self._external_launch_timer.setInterval(100)
         self._external_launch_timer.timeout.connect(self._dispatch_external_launch)
@@ -244,6 +255,9 @@ class Shell(QMainWindow):
             media_probe_service=self._media_probe_service,
         )
 
+        self._inspect_page.handoff_requested.connect(
+            lambda request: self._dispatch_handoff(request, self._inspect_page.set_handoff_error)
+        )
         self.register_page(
             PageId.INSPECT,
             self._inspect_page,
@@ -259,18 +273,40 @@ class Shell(QMainWindow):
             media_probe_service=self._media_probe_service,
         )
 
+        self._convert_page.handoff_requested.connect(
+            lambda request: self._dispatch_handoff(request, self._convert_page.set_handoff_error)
+        )
         self.register_page(
             PageId.CONVERT,
             self._convert_page,
         )
+
+        self._edit_page = EditPage(
+            event_bus=self._event_bus,
+            task_manager=self._task_manager,
+            media_probe_service=self._media_probe_service,
+            export_service=self._edit_service,
+            capability_service=self._ffmpeg_capability_service,
+        )
+        self._edit_page.handoff_requested.connect(
+            lambda request: self._dispatch_handoff(request, self._edit_page.set_handoff_error)
+        )
+        self.register_page(PageId.EDIT, self._edit_page)
 
         self._download_page = DownloadPage(
             event_bus=self._event_bus,
             task_manager=self._task_manager,
             extraction_service=self._extraction_service,
             download_service=self._download_service,
+            direct_download_service=self._direct_download_service,
             ffmpeg_availability_service=self._ffmpeg_availability_service,
             ytdlp_availability_service=self._ytdlp_availability_service,
+        )
+        self._download_page.handoff_requested.connect(
+            lambda request: self._dispatch_handoff(request, self._download_page.set_handoff_error)
+        )
+        self._download_page.direct_handoff_requested.connect(
+            lambda request: self._dispatch_handoff(request, self._download_page.set_direct_handoff_error)
         )
         self.register_page(PageId.DOWNLOAD, self._download_page)
 
@@ -300,8 +336,9 @@ class Shell(QMainWindow):
                 preview_generator=self._library_preview_generator,
                 preview_tools=self._library_preview_tools,
             )
-            self._library_page.inspect_requested.connect(self._inspect_library_file)
-            self._library_page.convert_requested.connect(self._convert_library_file)
+            self._library_page.handoff_requested.connect(
+                lambda request: self._dispatch_handoff(request, self._library_page.set_handoff_error)
+            )
             self.register_page(PageId.LIBRARY, self._library_page)
 
         if self._settings_service is not None:
@@ -375,28 +412,95 @@ class Shell(QMainWindow):
             if not self._external_launches:
                 self._external_launch_timer.stop()
 
-    def _inspect_library_file(self, path: Path) -> None:
-        if self._closing or self._library_page is None:
+    def _dispatch_handoff(self, request: MediaHandoff, report_error) -> None:
+        """Route explicit media actions; never submit conversion/export work."""
+        if self._closing or self._dispatching_handoff:
             return
-        if self._inspect_page.is_inspecting:
-            self._library_page.set_operation_error("Inspection is already active.")
-            return
-        self._inspect_page.select_file(path)
-        self.navigate(PageId.INSPECT)
-        self._inspect_page.start_inspection()
-
-    def _convert_library_file(self, path: Path) -> None:
-        if self._closing or self._library_page is None:
-            return
-        if self._convert_page.is_busy or self._convert_page.is_inspecting:
-            self._library_page.set_operation_error("Conversion or source inspection is already active.")
-            return
+        self._dispatching_handoff = True
         try:
+            if not isinstance(request, MediaHandoff) or not isinstance(request.target, HandoffTarget):
+                raise ValidationError("Invalid media action.")
+            if request.target not in (HandoffTarget.INSPECT, HandoffTarget.CONVERT, HandoffTarget.EDIT):
+                raise ValidationError("This media action is not available yet.")
+
+            path = request.path
+            validate_handoff_file(path)
+            if not self._ffmpeg_availability_service.availability.is_available:
+                raise ValidationError("Media processing tools are not ready. Check tools in Settings.")
+
+            if request.target is HandoffTarget.INSPECT:
+                if self._inspect_page.is_inspecting:
+                    raise ValidationError("Inspection is already active.")
+                self._inspect_page.select_file(path)
+                self.navigate(PageId.INSPECT)
+                self._inspect_page.start_inspection()
+                return
+
+            if request.target is HandoffTarget.EDIT:
+                self._handoff_to_editor(path)
+                return
+
+            if self._convert_page.is_busy or self._convert_page.is_inspecting:
+                raise ValidationError("Conversion or source inspection is already active.")
+            current = self._convert_page.input_path
+            if current == path:
+                self.navigate(PageId.CONVERT)
+                return
+            if current is not None and not ask_action(
+                self, "Replace conversion input?",
+                "A different file is already loaded in Convert. "
+                "Replacing it will reset the current conversion configuration.",
+                primary="Replace input", secondary="Cancel",
+            ):
+                return
+
+            # A confirmation may run a nested event loop. Recheck after it.
+            if self._closing:
+                return
+            if self._convert_page.is_busy or self._convert_page.is_inspecting:
+                raise ValidationError("Conversion or source inspection is already active.")
+            if self._convert_page.input_path != current:
+                raise ValidationError("The conversion input changed. Try again.")
+            validate_handoff_file(path)
+            if not self._ffmpeg_availability_service.availability.is_available:
+                raise ValidationError("Media processing tools are not ready. Check tools in Settings.")
             self._convert_page.select_file(path)
+            self.navigate(PageId.CONVERT)
         except (OSError, XenonError) as error:
-            self._library_page.set_operation_error(str(error))
+            report_error(str(error))
+        finally:
+            self._dispatching_handoff = False
+
+    def _handoff_to_editor(self, path) -> None:
+        if path.suffix.casefold() in IMAGE_EXTENSIONS:
+            raise ValidationError("Still-image editing is not supported.")
+        page = self._edit_page
+        if page.is_handoff_busy:
+            raise ValidationError("An editor inspection or export is already active.")
+        # The dispatcher has already validated the path and tool availability.
+        current = page.selected_path
+        if current == path and page.source is not None:
+            self.navigate(PageId.EDIT)
             return
-        self.navigate(PageId.CONVERT)
+        snapshot = page.handoff_snapshot
+        if current is not None and current != path and not ask_action(
+            self, "Replace editor input?",
+            "A different file is already loaded in Edit. Replacing it will discard the current edit.",
+            primary="Replace input", secondary="Cancel",
+        ):
+            return
+        if self._closing:
+            return
+        if page.is_handoff_busy:
+            raise ValidationError("An editor inspection or export is already active.")
+        if page.handoff_snapshot != snapshot:
+            raise ValidationError("The current edit changed. Try again.")
+        validate_handoff_file(path)
+        if not self._ffmpeg_availability_service.availability.is_available:
+            raise ValidationError("Media processing tools are not ready. Check tools in Settings.")
+        if not page.select_file(path):
+            raise ValidationError("Unable to open the selected file in Edit.")
+        self.navigate(PageId.EDIT)
 
     def _refresh_torrents(self) -> None:
         if self._torrent_page is not None:
@@ -472,7 +576,7 @@ class Shell(QMainWindow):
 
         if page_id == PageId.LIBRARY and self._library_page is not None:
             self._library_page.reload()
-        elif page_id == PageId.CONVERT:
+        elif page_id in (PageId.CONVERT, PageId.EDIT):
             self._ffmpeg_capability_service.check()
         elif page_id == PageId.SETTINGS:
             self._ffmpeg_availability_service.check()
@@ -518,6 +622,7 @@ class Shell(QMainWindow):
             self._torrent_timer.stop()
             self._external_launch_timer.stop()
             self._external_launches.clear()
+            self._edit_page.dispose()
 
             self._sidebar.setEnabled(False)
             self._workspace.setEnabled(False)

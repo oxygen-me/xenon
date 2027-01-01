@@ -8,7 +8,7 @@
 
 A local-first media toolbox for Windows.
 
-Inspect, convert, download and organize media in one desktop application.
+Inspect, convert, edit, download and organize media in one desktop application.
 
 **[Download Xenon for Windows](https://github.com/oxygen-me/xenon/releases/latest)**
 
@@ -16,7 +16,9 @@ Inspect, convert, download and organize media in one desktop application.
 
 - **Inspect:** examine local media and remote media metadata, streams and formats.
 - **Convert:** configure audio, video and subtitle streams and convert supported formats using FFmpeg.
-- **Download:** retrieve authorized media from supported sources using yt-dlp.
+- **Edit:** preview local audio/video, trim, split and rearrange clips on a single-source timeline, and export a new file without modifying the original.
+- **Download:** retrieve authorized media from supported sources using yt-dlp or download direct HTTP(S) files with progress, cancellation and safe conditional resume.
+- **Cross-feature actions:** send compatible local files and completed results between Library, Inspect, Convert, Downloads and Edit.
 - **Torrents:** import user-provided torrent files and magnet links, choose files, and manage transfers.
 - **Library:** index local files, search filenames and paths, combine filters, and choose List, Details or Grid with optional media thumbnails. Folder imports are media-first by default.
 - **Tasks:** monitor activity, progress, errors and cancellation.
@@ -70,7 +72,7 @@ For pure-Python boundary checks without importing Qt or running native integrati
 python -m unittest discover -s tests -t . -p "test_*boundaries.py"
 ```
 
-See the [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). See the [1.1.2 migration design](docs/versions/1.1/migration-1.1.2.md), [permanent legacy compatibility policy](docs/reference/legacy-compatibility.md), and [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
+See the [1.2.0 release notes](docs/versions/1.2/release-notes-1.2.0.md), [documentation index](docs/README.md), [1.0 architecture baseline](docs/versions/1.0/architecture.md), and [dependency overview](docs/reference/dependencies.md). See the [1.1.2 migration design](docs/versions/1.1/migration-1.1.2.md), [permanent legacy compatibility policy](docs/reference/legacy-compatibility.md), and [release checklist](packaging/windows/RELEASE_CHECKLIST.md) before publishing.
 
 ## License
 
