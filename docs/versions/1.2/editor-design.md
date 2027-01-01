@@ -202,7 +202,7 @@ and reported rather than silently playing unrelated source media. Native
 decoder seeks and position granularity can make preview cuts approximate;
 the arranged export backend uses a separate immutable sequence request.
 The trim export range is unavailable once the clip workspace is active;
-the export UI is not connected yet.
+the export action uses the complete clip arrangement instead.
 
 Next implementation gates:
 
@@ -392,8 +392,27 @@ not a claim of output quality or native encoder availability.
   and source bytes. Check low-disk behavior during Windows acceptance.
 
 Pixel transforms and audio removal remain pending explicit review.
-The task service accepts both request types; its export action is not yet
-connected to the registered editor page.
+
+### Implemented export configuration and lifecycle
+
+The editor header's Export button opens a compact themed modal with mode,
+format and destination. Precise is the default; stream copy is available
+only for compatible trim requests and explicitly labeled approximate.
+Clip arrangements always export precisely. The format list is constrained
+by cached FFmpeg capabilities and the retained streams, including
+multi-audio compatibility and the intermediate formats for composition.
+Defaults use a distinct sibling filename with an `-edited` suffix.
+Unsupported streams require acknowledgement, chapters are omitted, and
+replacing a file requires explicit consent. The confirmed destination's
+identity is rechecked in the worker before staging and publication.
+
+Submitting the immutable request pauses preview and locks source/clip
+mutations while its background task runs. The editor displays the task's
+phase, determinate or indeterminate progress, and cancellation. On success,
+the measured duration and output filename appear with actions to open,
+reveal or inspect the committed file. Failed/cancelled tasks retain the
+current edit and allow a retry; the output is never published on failure.
+Native Windows and packaged acceptance remain required.
 
 ### Stream copy versus precise export
 

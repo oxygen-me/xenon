@@ -2,22 +2,25 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt, QSignalBlocker, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtCore import QProcess, QRect, QRectF, QSize, Qt, QSignalBlocker, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QButtonGroup, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton,
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
+from xenon.features.editing.domain.models import EditRequest, EditResult, SequenceEditRequest
 from xenon.features.editing.domain.timeline import ClipTrack
 from xenon.features.editing.presentation.clip_timeline import ClipTimeline, PlacementMode
 from xenon.features.editing.presentation.preview import MediaPreview
+from xenon.features.editing.presentation.export_dialog import EditExportDialog
 from xenon.features.editing.presentation.sequence_playback import SequencePlayback
 from xenon.features.editing.presentation.timeline import TrimTimeline
 from xenon.features.editing.presentation.volume import VolumeSlider
 from xenon.features.editing.presentation.timeline_state import (
     TimelineState, format_timecode, parse_timecode,
 )
+from xenon.features.editing.validation.export import resolve_edit_plan
 from xenon.features.editing.validation.source import (
     build_edit_source, capture_source_identity, verify_source_identity,
 )
@@ -29,7 +32,10 @@ from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.gui.theme.stylesheet import current_colors
 from xenon.gui.theme.tokens import Dimensions, Radius, Spacing
 from xenon.shared.errors import ValidationError
-from xenon.shared.events.types import TaskFinished
+from xenon.shared.events.types import (
+    FFmpegCapabilitiesChanged, TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
+)
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff, validate_handoff_file
 from xenon.shared.media.models import MediaInfo
 from xenon.shared.tasks.models import TaskStatus
 
@@ -104,16 +110,26 @@ class _ClipActionButton(QToolButton):
 
 
 class EditPage(WorkspacePage):
-    """Inspect asynchronously, preview locally, and edit source-relative in/out points."""
+    """Inspect, preview, edit and export a single local source."""
+
+    handoff_requested = Signal(object)
 
     def __init__(self, event_bus, task_manager, media_probe_service, parent=None, *,
-                 preview_factory=MediaPreview):
+                 preview_factory=MediaPreview, export_service=None, capability_service=None):
         super().__init__("Edit", parent)
         self.setObjectName("editPage")
         self.body.setSpacing(Spacing.MD)
         self.body.setContentsMargins(*([Spacing.LG] * 4))
         self._task_manager = task_manager
         self._media_probe_service = media_probe_service
+        self._export_service = export_service
+        self._capability_service = capability_service
+        self._export_id = None
+        self._export_request = None
+        self._export_result = None
+        self._submitting_export = False
+        self._configuring_export = False
+        self._waiting_capabilities = False
         self._probe_id = None
         self._identity = None
         self._source = None
@@ -128,6 +144,13 @@ class EditPage(WorkspacePage):
         self._preview_load_error = ""
         self._build_ui(preview_factory)
         self._subscription = event_bus.subscribe(TaskFinished, self._on_probe_finished)
+        self._export_subscriptions = (
+            event_bus.subscribe(TaskFinished, self._on_export_finished),
+            event_bus.subscribe(TaskProgressChanged, self._on_export_progress),
+            event_bus.subscribe(TaskStateChanged, self._on_export_state),
+            event_bus.subscribe(TaskDetailChanged, self._on_export_detail),
+            event_bus.subscribe(FFmpegCapabilitiesChanged, self._on_export_capabilities),
+        )
         self._refresh()
 
     @property
@@ -150,6 +173,14 @@ class EditPage(WorkspacePage):
     def is_inspecting(self):
         return self._probe_id is not None
 
+    @property
+    def is_exporting(self):
+        return self._export_id is not None or self._submitting_export
+
+    @property
+    def export_result(self):
+        return self._export_result
+
     def _build_ui(self, preview_factory):
         self.body.removeWidget(self.title_label)
         row = QHBoxLayout()
@@ -159,7 +190,12 @@ class EditPage(WorkspacePage):
         self._release = _button("Close file", self.clear_source)
         row.addWidget(self._open)
         row.addWidget(self._release)
+        self._export = _button("Export…", self._configure_export)
+        self._export.setProperty("primaryAction", True)
+        self._export.setVisible(self._export_service is not None)
+        row.addWidget(self._export)
         self.body.addLayout(row)
+        self._build_export_status()
 
         self._file_label = FeedbackLabel("No file selected", elide=True)
         self._file_label.setProperty("textRole", "primary")
@@ -186,7 +222,9 @@ class EditPage(WorkspacePage):
         self._preview.changed.connect(self._refresh_preview)
         self._preview.position_changed.connect(self._on_position)
 
-        transport = QHBoxLayout()
+        self._transport_widget = QWidget()
+        transport = QHBoxLayout(self._transport_widget)
+        transport.setContentsMargins(0, 0, 0, 0)
         transport.setSpacing(Spacing.SM)
         self._play = _button("Play", self._toggle_playback, icon="play")
         self._play.setMinimumWidth(86)
@@ -213,12 +251,13 @@ class EditPage(WorkspacePage):
         self._volume.valueChanged.connect(self._preview.set_volume)
         self._volume.setToolTip("Preview volume (does not change export)")
         transport.addWidget(self._volume)
-        self.body.addLayout(transport)
+        self.body.addWidget(self._transport_widget)
         self._preview_message = FeedbackLabel(elide=True)
         self.body.addWidget(self._preview_message)
         self._preview_message.hide()
 
         panel = QWidget()
+        self._timeline_panel = panel
         panel.setProperty("workspacePanel", True)
         panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         timeline_layout = QVBoxLayout(panel)
@@ -329,6 +368,247 @@ class EditPage(WorkspacePage):
         self._range_message.hide()
         self.body.addWidget(panel)
 
+    def _build_export_status(self):
+        self._export_status = QWidget()
+        row = QHBoxLayout(self._export_status)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(Spacing.SM)
+        self._export_message = FeedbackLabel(elide=True)
+        row.addWidget(self._export_message, 1)
+        self._export_progress = QProgressBar()
+        self._export_progress.setAccessibleName("Editor export progress")
+        self._export_progress.setMinimumWidth(90)
+        self._export_progress.setMaximumWidth(180)
+        row.addWidget(self._export_progress)
+        self._export_cancel = _button("Cancel export", self._cancel_export)
+        row.addWidget(self._export_cancel)
+        self._open_export = _button("Open file", self._open_exported_file)
+        self._reveal_export = _button("Show in Explorer", self._reveal_exported_file)
+        self._inspect_export = _button("Inspect", self._inspect_exported_file)
+        for button in (self._open_export, self._reveal_export, self._inspect_export):
+            row.addWidget(button)
+        self.body.addWidget(self._export_status)
+        self._export_status.hide()
+
+    def _export_ready(self):
+        return (self._export_service is not None and self._capability_service is not None
+                and self._source is not None and not self._disposed
+                and (self._clip_track is None or bool(self._clip_track.clips)))
+
+    def _refresh_export_controls(self):
+        busy = self.is_exporting
+        locked = busy or self._configuring_export
+        self._open.setEnabled(not locked and not self._disposed)
+        self._release.setEnabled(self._identity is not None and not locked and not self._disposed)
+        self._timeline_panel.setEnabled(not locked)
+        self._transport_widget.setEnabled(not locked)
+        availability = self._capability_service.availability if self._capability_service is not None else None
+        checking = availability is not None and availability.is_checking
+        self._export.setEnabled(self._export_ready() and not locked and not checking)
+        if checking:
+            tooltip = "Checking FFmpeg export capabilities…"
+        elif availability is not None and not availability.is_available:
+            tooltip = "Check FFmpeg export capabilities"
+        else:
+            tooltip = "Configure and export the current edit"
+        self._export.setToolTip(tooltip)
+        self._export_progress.setVisible(busy)
+        self._export_cancel.setVisible(busy)
+        task = self._task_manager.get(self._export_id) if self._export_id is not None else None
+        self._export_cancel.setEnabled(task is not None and task.status in (TaskStatus.PENDING, TaskStatus.RUNNING))
+        for button in (self._open_export, self._reveal_export, self._inspect_export):
+            button.setVisible(self._export_result is not None and not locked)
+        show_status = busy or bool(self._export_message.message) or self._export_result is not None
+        self._export_status.setVisible(show_status)
+        self.body.setSpacing(Spacing.MD - Spacing.XS // 2 if show_status else Spacing.MD)
+
+    def _export_feedback(self, message, tone=FeedbackTone.NEUTRAL):
+        self._export_message.set_feedback(message, tone)
+        self._refresh_export_controls()
+
+    def _on_export_capabilities(self, event):
+        if self._disposed:
+            return
+        if self._waiting_capabilities:
+            availability = self._capability_service.availability
+            if not availability.is_checking:
+                self._waiting_capabilities = False
+                self._export_feedback(
+                    "Export tools ready. Choose Export." if availability.is_available else
+                    (availability.error or "FFmpeg export tools are unavailable. Check tools in Settings."),
+                    FeedbackTone.INFO if availability.is_available else FeedbackTone.WARNING,
+                )
+        self._refresh_export_controls()
+
+    def _configure_export(self):
+        if not self._export_ready() or self.is_exporting or self._configuring_export:
+            return
+        availability = self._capability_service.availability
+        if not availability.is_available:
+            if not availability.is_checking:
+                self._waiting_capabilities = True
+                self._export_feedback("Checking FFmpeg export capabilities…", FeedbackTone.INFO)
+                if not self._capability_service.refresh():
+                    self._waiting_capabilities = False
+                    self._export_feedback("Unable to check export tools. Check tools in Settings.", FeedbackTone.WARNING)
+            return
+        if not self._verify_source():
+            return
+        self._pause_preview()
+        self._configuring_export = True
+        self._refresh_export_controls()
+        dialog = None
+        request = None
+        try:
+            dialog = EditExportDialog(self, self._source, self.trim_range, self._clip_track, availability.capabilities)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                request = dialog.request
+        except Exception as error:
+            self._export_feedback(f"Could not configure export: {error}", FeedbackTone.ERROR)
+        finally:
+            if dialog is not None:
+                dialog.deleteLater()
+            self._configuring_export = False
+            self._refresh_export_controls()
+        if request is not None:
+            self._start_export(request)
+
+    def _start_export(self, request):
+        if not self._export_ready() or self.is_exporting or self._configuring_export:
+            return
+        try:
+            if request.source != self._source:
+                raise ValidationError("The source changed. Configure export again.")
+            if isinstance(request, SequenceEditRequest):
+                if request.track != self._clip_track:
+                    raise ValidationError("The clip arrangement changed. Configure export again.")
+            elif not isinstance(request, EditRequest) or self._clip_track is not None or request.trim != self.trim_range:
+                raise ValidationError("The selected range changed. Configure export again.")
+            availability = self._capability_service.availability
+            if not availability.is_available:
+                raise ValidationError("FFmpeg export capabilities are unavailable.")
+            resolve_edit_plan(request, availability.capabilities)
+            self._pause_preview()
+            self._submitting_export = True
+            self._export_result = None
+            self._export_progress.setRange(0, 0)
+            self._export_progress.setTextVisible(False)
+            self._export_feedback("Preparing export…", FeedbackTone.INFO)
+            task = self._export_service.submit(request)
+            self._export_request = request
+            self._export_id = task.id
+        except Exception as error:
+            self._export_feedback(f"Could not start export: {error}", FeedbackTone.ERROR)
+        finally:
+            self._submitting_export = False
+            self._refresh_export_controls()
+        if self._export_id is not None:
+            task = self._task_manager.get(self._export_id)
+            if task is not None and task.is_finished:
+                self._finish_export()
+            else:
+                self._update_export_progress()
+
+    def _cancel_export(self):
+        task = self._task_manager.get(self._export_id) if self._export_id is not None else None
+        if task is not None and task.status in (TaskStatus.PENDING, TaskStatus.RUNNING):
+            self._task_manager.request_cancellation(task.id)
+
+    def _update_export_progress(self):
+        task = self._task_manager.get(self._export_id) if self._export_id is not None else None
+        if task is None:
+            return
+        if task.progress is None:
+            self._export_progress.setRange(0, 0)
+            self._export_progress.setTextVisible(False)
+        else:
+            self._export_progress.setRange(0, 1000)
+            self._export_progress.setValue(round(task.progress * 10))
+            self._export_progress.setFormat(f"{task.progress:.1f}%")
+            self._export_progress.setTextVisible(True)
+
+    def _on_export_progress(self, event):
+        if not self._disposed and event.task_id == self._export_id:
+            self._update_export_progress()
+
+    def _on_export_state(self, event):
+        if not self._disposed and event.task_id == self._export_id:
+            task = self._task_manager.get(event.task_id)
+            if task is not None and task.status is TaskStatus.CANCELLING:
+                self._export_feedback("Cancelling export…", FeedbackTone.INFO)
+            self._refresh_export_controls()
+
+    def _on_export_detail(self, event):
+        if not self._disposed and event.task_id == self._export_id:
+            task = self._task_manager.get(event.task_id)
+            if task is not None and task.status is TaskStatus.RUNNING:
+                self._export_feedback(event.detail, FeedbackTone.INFO)
+
+    def _on_export_finished(self, event):
+        if not self._disposed and event.task_id == self._export_id:
+            self._finish_export()
+
+    def _finish_export(self):
+        task = self._task_manager.get(self._export_id)
+        request = self._export_request
+        self._export_id = self._export_request = None
+        result = task.result if task is not None else None
+        if task is not None and task.status is TaskStatus.COMPLETED:
+            valid = (isinstance(result, EditResult) and request is not None
+                     and result.input_path == request.source.path and result.output_path == request.output_path
+                     and result.mode is request.mode and result.output_duration_ms > 0 and result.output_size > 0
+                     and result.requested_range == (request.trim if isinstance(request, EditRequest) else None)
+                     and result.requested_track == (request.track if isinstance(request, SequenceEditRequest) else None))
+            if valid:
+                self._export_result = result
+                self._export_feedback(f"Exported · {format_timecode(result.output_duration_ms)} · {result.output_path.name}",
+                                      FeedbackTone.SUCCESS)
+            else:
+                self._export_feedback("Export returned an invalid result.", FeedbackTone.ERROR)
+        elif task is not None and task.status is TaskStatus.CANCELLED:
+            self._export_feedback("Export cancelled.")
+        else:
+            self._export_feedback((task.error if task is not None else None) or "Export failed.", FeedbackTone.ERROR)
+        self._refresh_export_controls()
+
+    def _exported_path(self):
+        if self._export_result is None or self.is_exporting:
+            return None
+        path = self._export_result.output_path
+        try:
+            validate_handoff_file(path)
+        except (ValidationError, OSError) as error:
+            self._export_feedback(f"Exported file is unavailable: {error}", FeedbackTone.ERROR)
+            return None
+        return path
+
+    def _open_exported_file(self):
+        path = self._exported_path()
+        if path is not None:
+            try:
+                if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+                    raise OSError("Unable to open the exported file.")
+            except OSError as error:
+                self._export_feedback(str(error), FeedbackTone.ERROR)
+
+    def _reveal_exported_file(self):
+        path = self._exported_path()
+        if path is not None:
+            try:
+                started, _ = QProcess.startDetached("explorer.exe", ["/select,", str(path)])
+                if not started:
+                    raise OSError("Unable to launch File Explorer.")
+            except OSError as error:
+                self._export_feedback(str(error), FeedbackTone.ERROR)
+
+    def _inspect_exported_file(self):
+        path = self._exported_path()
+        if path is not None:
+            self.handoff_requested.emit(MediaHandoff(path, HandoffTarget.INSPECT))
+
+    def set_handoff_error(self, message):
+        self._export_feedback(message, FeedbackTone.ERROR)
+
     def _time_field(self, name):
         field = QLineEdit()
         field.setAccessibleName(name)
@@ -348,7 +628,7 @@ class EditPage(WorkspacePage):
             self.select_file(Path(name))
 
     def select_file(self, path: Path):
-        if self._disposed:
+        if self._disposed or self.is_exporting or self._configuring_export:
             return False
         try:
             identity = capture_source_identity(path)
@@ -371,6 +651,11 @@ class EditPage(WorkspacePage):
         return True
 
     def clear_source(self):
+        if not self._disposed and (self.is_exporting or self._configuring_export):
+            return
+        self._export_result = None
+        self._waiting_capabilities = False
+        self._export_message.set_feedback("")
         task_id, self._probe_id = self._probe_id, None
         self._source = self._identity = None
         self._state = TimelineState()
@@ -499,6 +784,8 @@ class EditPage(WorkspacePage):
         self._apply_range(start, end)
 
     def _commit_fields(self):
+        if self.is_exporting or self._configuring_export:
+            return
         if self._source is None or self._clip_track is not None:
             return
         try:
@@ -511,6 +798,8 @@ class EditPage(WorkspacePage):
         self._apply_range(start, end)
 
     def _apply_range(self, start, end):
+        if self.is_exporting or self._configuring_export:
+            return
         try:
             self._state = self._state.with_range(start, end)
         except ValidationError as error:
@@ -577,8 +866,11 @@ class EditPage(WorkspacePage):
         self._refresh_clip_controls()
         self._sync_sequence_preview()
         self._refresh_preview()
+        self._refresh_export_controls()
 
     def _move_clip(self, clip_id, destination):
+        if self.is_exporting or self._configuring_export:
+            return
         if self._clip_track is None:
             return
         try:
@@ -602,6 +894,8 @@ class EditPage(WorkspacePage):
                 self._move_clip(selected.clip_id, index)
 
     def _commit_clip_start(self):
+        if self.is_exporting or self._configuring_export:
+            return
         if self._clip_track is None or self._placement_mode is not PlacementMode.FREE:
             return
         clip = self._selected_clip()
@@ -617,6 +911,8 @@ class EditPage(WorkspacePage):
             self._move_clip(clip.clip_id, position)
 
     def _delete_clip(self):
+        if self.is_exporting or self._configuring_export:
+            return
         clip = self._selected_clip()
         if clip is None:
             return
@@ -626,6 +922,8 @@ class EditPage(WorkspacePage):
         self._commit_track(track, selected_id)
 
     def _change_mode(self, mode):
+        if self.is_exporting or self._configuring_export:
+            return
         if self._source is None or self._placement_mode is mode:
             self._refresh_clip_controls()
             return
@@ -651,6 +949,8 @@ class EditPage(WorkspacePage):
             self._refresh_clip_controls()
 
     def _reset_edit(self):
+        if self.is_exporting or self._configuring_export:
+            return
         if self._clip_track is None:
             self._reset_range()
             return
@@ -814,6 +1114,7 @@ class EditPage(WorkspacePage):
         self._refresh_range()
         self._refresh_clip_controls()
         self._refresh_preview()
+        self._refresh_export_controls()
 
     def hideEvent(self, event):
         self._pause_preview()
@@ -824,4 +1125,9 @@ class EditPage(WorkspacePage):
             return
         self._disposed = True
         self._subscription.cancel()
+        for subscription in self._export_subscriptions:
+            subscription.cancel()
+        self._cancel_export()
+        self._export_id = None
+        self._export_request = None
         self.clear_source()

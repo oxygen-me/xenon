@@ -52,6 +52,9 @@ class EditOutputTransaction:
                 inspect_ordinary_local_path(self.destination.parent)
             )
             self._destination_identity = self._inspect_destination()
+            if (self.request.expected_destination_identity is not None
+                    and self._destination_identity != self.request.expected_destination_identity):
+                raise FileOperationError("The confirmed export destination changed before staging.")
             if self._destination_identity is not None and not self.request.overwrite:
                 raise FileOperationError("The export destination appeared before staging.")
             self._directory = Path(mkdtemp(prefix=EDIT_STAGING_PREFIX, dir=self.destination.parent))

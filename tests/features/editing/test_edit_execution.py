@@ -109,6 +109,17 @@ class TestEditExecution(unittest.TestCase):
                 self.assertEqual(self.output.read_bytes(), b"changed during export")
                 self.assertFalse(transaction.path.parent.exists())
 
+    def test_confirmed_destination_changed_before_worker_start(self):
+        self.output.write_bytes(b"confirmed")
+        info = self.output.stat()
+        identity = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        request = replace(self.request, overwrite=True, expected_destination_identity=identity)
+        self.output.write_bytes(b"changed after confirmation")
+        with self.assertRaises((FileOperationError, ValidationError)):
+            with EditOutputTransaction(request):
+                self.fail("A different destination must not be replaced.")
+        self.assertEqual(self.output.read_bytes(), b"changed after confirmation")
+
     def test_cancel_modified_stage_and_source(self):
         self.output.write_bytes(b"existing")
         request = replace(self.request, overwrite=True)

@@ -90,6 +90,11 @@ a source contract test passed.
 - [ ] Test multiple audio/video tracks and additional streams/metadata;
       unsupported/dropped streams are disclosed or rejected, not silently
       removed. Missing tool/capabilities show an actionable state.
+- [ ] Exercise the editor Export dialog for trim and arranged timelines.
+      Verify format filtering, omitted-stream acknowledgement, destination
+      extension, existing-file confirmation (including a destination changed
+      between consent and worker start), task progress/cancel/retry,
+      measured result duration and Open/Reveal/Inspect actions.
 - [ ] Validate source/destination aliases, changes, overwrite decline,
       cancellation, insufficient disk, FFmpeg failure and shutdown. Original
       files remain unchanged; only successful verified outputs are published.

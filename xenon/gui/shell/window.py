@@ -63,6 +63,7 @@ from xenon.features.downloads.execution.extraction_service import RemoteExtracti
 from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
 from xenon.features.editing.presentation.page import EditPage
+from xenon.features.editing.execution.service import EditService
 from xenon.features.conversion.execution.service import ConversionService
 
 
@@ -82,6 +83,7 @@ class Shell(QMainWindow):
             download_service: DownloadService,
             torrent_service: TorrentService | None = None,
             *, allow_magnets: bool = False,
+            edit_service: EditService | None = None,
             direct_download_service: DirectDownloadService | None = None,
             library_service: LibraryService | None = None,
             library_preferences_store: LibraryPreferencesStore | None = None,
@@ -109,6 +111,7 @@ class Shell(QMainWindow):
         )
 
         self._conversion_service = conversion_service
+        self._edit_service = edit_service
 
         self._ytdlp_availability_service = (
             ytdlp_availability_service
@@ -281,6 +284,11 @@ class Shell(QMainWindow):
             event_bus=self._event_bus,
             task_manager=self._task_manager,
             media_probe_service=self._media_probe_service,
+            export_service=self._edit_service,
+            capability_service=self._ffmpeg_capability_service,
+        )
+        self._edit_page.handoff_requested.connect(
+            lambda request: self._dispatch_handoff(request, self._edit_page.set_handoff_error)
         )
         self.register_page(PageId.EDIT, self._edit_page)
 
@@ -532,7 +540,7 @@ class Shell(QMainWindow):
 
         if page_id == PageId.LIBRARY and self._library_page is not None:
             self._library_page.reload()
-        elif page_id == PageId.CONVERT:
+        elif page_id in (PageId.CONVERT, PageId.EDIT):
             self._ffmpeg_capability_service.check()
         elif page_id == PageId.SETTINGS:
             self._ffmpeg_availability_service.check()

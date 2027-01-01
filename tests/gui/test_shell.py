@@ -23,6 +23,7 @@ from xenon.features.downloads.presentation.page import DownloadPage
 from xenon.features.conversion.presentation.page import ConvertPage
 from xenon.gui.shell.window import Shell
 from xenon.features.conversion.execution.service import ConversionService
+from xenon.features.editing.execution.service import EditService
 from xenon.application.dependencies.ffmpeg_availability import (
     FFmpegAvailabilityService,
 )
@@ -95,6 +96,7 @@ def shell_context(qt_app):
         extraction_service=Mock(spec=RemoteExtractionService),
         download_service=Mock(spec=DownloadService),
         torrent_service=torrent_service,
+        edit_service=Mock(spec=EditService),
     )
 
     yield (
@@ -189,6 +191,15 @@ def test_capability_service_injected(shell_context):
         shell._convert_page._capability_service
         is service
     )
+    assert shell._edit_page._capability_service is service
+
+
+def test_edit_export_service_and_capability_check(shell_context):
+    shell, _, _, capability_service, _ = shell_context
+    assert shell._edit_page._export_service is shell._edit_service
+    capability_service.check.reset_mock()
+    shell.navigate(PageId.EDIT)
+    capability_service.check.assert_called_once_with()
 
 
 def test_task_manager_shared(shell_context):

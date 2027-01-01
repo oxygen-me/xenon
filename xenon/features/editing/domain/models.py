@@ -81,6 +81,8 @@ class EditRequest:
     mode: EditExportMode = EditExportMode.PRECISE
     overwrite: bool = False
     acknowledge_omitted_tracks: bool = False
+    # Fingerprint of an existing destination explicitly confirmed by the UI.
+    expected_destination_identity: tuple[int, int, int, int, int] | None = None
 
     @property
     def duration_ms(self) -> int:
@@ -97,6 +99,8 @@ class SequenceEditRequest:
     mode: EditExportMode = EditExportMode.PRECISE
     overwrite: bool = False
     acknowledge_omitted_tracks: bool = False
+    # Fingerprint of an existing destination explicitly confirmed by the UI.
+    expected_destination_identity: tuple[int, int, int, int, int] | None = None
 
     @property
     def duration_ms(self) -> int:

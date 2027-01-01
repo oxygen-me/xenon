@@ -1,17 +1,24 @@
 """GUI regressions for the editor workspace without a native decoder/audio device."""
 
+from dataclasses import replace
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 from PySide6.QtCore import Signal, Qt, QPoint
 from PySide6.QtWidgets import QWidget
 
-from xenon.features.editing.domain.models import TrimRange
+from xenon.application.dependencies.availability import ToolAvailabilityStatus
+from xenon.application.dependencies.capability_availability import FFmpegCapabilityAvailability
+from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditResult, EditTrack, SequenceEditRequest, TrimRange
+from xenon.features.editing.presentation.export_dialog import EditExportDialog
 from xenon.features.editing.presentation.page import EditPage
 from xenon.gui.theme.tokens import Dimensions
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.events.bus import EventBus
+from xenon.shared.events.types import FFmpegCapabilitiesChanged, TaskDetailChanged
+from xenon.shared.media.capabilities import CodecCapability, CodecType, FFmpegCapabilities, FormatCapability
+from xenon.shared.media.handoff import HandoffTarget, MediaHandoff
 from xenon.shared.media.models import AudioStream, MediaFormat, MediaInfo, VideoStream
 from xenon.shared.tasks.models import Task, TaskStatus
 
@@ -82,7 +89,22 @@ def editor(qtbot, tmp_path):
         manager.start(task.id)
         return task
     probe.submit.side_effect = submit
-    page = EditPage(bus, manager, probe, preview_factory=FakePreview)
+    export = Mock()
+    export.submit.side_effect = lambda request: submit(request.source.path)
+    codecs = tuple(CodecCapability(name, kind, "", "") for name, kind in (
+        ("libx264", CodecType.VIDEO), ("aac", CodecType.AUDIO), ("flac", CodecType.AUDIO),
+        ("ffv1", CodecType.VIDEO), ("pcm_s32le", CodecType.AUDIO),
+    ))
+    caps = Mock()
+    caps.availability = FFmpegCapabilityAvailability(
+        ToolAvailabilityStatus.AVAILABLE, Mock(), FFmpegCapabilities(
+            encoders=codecs, decoders=codecs,
+            muxers=tuple(FormatCapability((name,), "") for name in ("mp4", "matroska", "flac", "nut")),
+            demuxers=tuple(FormatCapability((name,), "") for name in ("nut", "concat")),
+        ),
+    )
+    page = EditPage(bus, manager, probe, preview_factory=FakePreview,
+                    export_service=export, capability_service=caps)
     qtbot.addWidget(page)
     page.resize(840, 522)
     page.show()
@@ -550,3 +572,183 @@ def test_sequence_gap_transport_and_edit_pause(editor, qtbot):
     open_source(page, manager, root / "new.mkv")
     assert not page._sequence_timer.isActive()
     assert page._sequence.track is None
+
+
+def export_dialog(page, *, source=None, capabilities=None):
+    return EditExportDialog(page, source or page.source, page.trim_range, page.clip_track,
+                            capabilities or page._capability_service.availability.capabilities)
+
+
+def test_export_dialog_range_and_copy(editor):
+    page, manager, root = editor
+    assert not page._export.isEnabled()
+    open_source(page, manager, root / "video.mkv")
+    page._apply_range(1100, 3500)
+    assert page._export.isEnabled()
+    dialog = export_dialog(page)
+    try:
+        assert dialog._mode.currentData() == EditExportMode.PRECISE.value
+        assert dialog._format.currentData() == ".mp4"
+        assert Path(dialog._destination.text()) == root / "video-edited.mp4"
+        dialog._mode.setCurrentIndex(dialog._mode.findData(EditExportMode.STREAM_COPY.value))
+        assert "keyframe" in dialog._mode_note.text()
+        dialog._format.setCurrentIndex(dialog._format.findData(".mkv"))
+        assert Path(dialog._destination.text()) == root / "video-edited.mkv"
+        dialog.primary.click()
+        assert dialog.request == EditRequest(page.source, TrimRange(1100, 3500),
+                                             root / "video-edited.mkv", EditExportMode.STREAM_COPY)
+        page._export_service.submit.assert_not_called()
+    finally:
+        dialog.deleteLater()
+
+
+def test_arranged_and_audio_export_formats(editor):
+    page, manager, root = editor
+    split_three(page, manager, root)
+    page._move_clip(page.clip_track.clips[0].clip_id, 2)
+    dialog = export_dialog(page)
+    try:
+        assert dialog._mode.count() == 1
+        assert "temporary disk space" in dialog._mode_note.text()
+        dialog.primary.click()
+        assert isinstance(dialog.request, SequenceEditRequest)
+        assert dialog.request.track == page.clip_track
+    finally:
+        dialog.deleteLater()
+    open_source(page, manager, root / "audio.mka", audio_only=True)
+    dialog = export_dialog(page)
+    try:
+        assert dialog._format.count() == 1
+        assert dialog._format.currentData() == ".mka"
+    finally:
+        dialog.deleteLater()
+
+
+def test_export_omissions_and_overwrite_confirmation(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    source = replace(page.source, omitted_tracks=(EditTrack(4, "subtitle", "ass"),))
+    dialog = export_dialog(page, source=source)
+    destination = root / "existing.mkv"
+    destination.write_bytes(b"existing")
+    try:
+        dialog._format.setCurrentIndex(dialog._format.findData(".mkv"))
+        assert not dialog.primary.isEnabled()
+        dialog._acknowledge.setChecked(True)
+        with patch("xenon.features.editing.presentation.export_dialog.ask_action") as ask:
+            dialog._destination.setText(str(source.path))
+            dialog.primary.click()
+            assert dialog.request is None
+            ask.assert_not_called()
+            dialog._destination.setText(str(destination))
+            ask.return_value = False
+            dialog.primary.click()
+            assert dialog.request is None
+            ask.assert_called_once()
+            def replace_while_confirming(*args, **kwargs):
+                destination.write_bytes(b"changed")
+                return True
+            ask.side_effect = replace_while_confirming
+            dialog.primary.click()
+            assert dialog.request is None
+            assert "changed" in dialog._error.message.lower()
+            ask.side_effect = None
+            ask.return_value = True
+            dialog.primary.click()
+            assert dialog.request.overwrite
+            assert dialog.request.expected_destination_identity is not None
+            assert dialog.request.acknowledge_omitted_tracks
+            assert destination.read_bytes() == b"changed"
+    finally:
+        dialog.deleteLater()
+
+
+def test_export_progress_completion_and_inspect_handoff(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._preview.start_playback()
+    request = EditRequest(page.source, page.trim_range, root / "output.mp4")
+    page._start_export(request)
+    task = manager.get(page._export_id)
+    assert page.is_exporting and not page._preview.playing
+    assert not page._open.isEnabled() and not page._release.isEnabled()
+    assert not page._timeline_panel.isEnabled()
+    assert page._export_cancel.isEnabled()
+    assert not page.select_file(page.source.path)
+    page.clear_source()
+    assert page.source == request.source
+    manager.set_progress(task.id, 42.5)
+    manager._event_bus.publish(TaskDetailChanged(task.id, "Encoding"))
+    assert page._export_progress.value() == 425
+    assert page._export_message.message == "Encoding"
+    manager._event_bus.publish(TaskDetailChanged("unrelated", "Wrong"))
+    assert page._export_message.message == "Encoding"
+    request.output_path.write_bytes(b"verified output")
+    task.result = EditResult(request.source.path, request.output_path, 15, 0.1,
+                             request.mode, request.trim, request.duration_ms)
+    manager.complete(task.id)
+    assert not page.is_exporting and page._export.isEnabled()
+    assert page.export_result == task.result
+    assert page._inspect_export.isVisible()
+    page.resize(692, 522)
+    qtbot.waitUntil(lambda: page.scroll.horizontalScrollBar().maximum() == 0)
+    requests = []
+    page.handoff_requested.connect(requests.append)
+    page._inspect_export.click()
+    assert requests == [MediaHandoff(request.output_path, HandoffTarget.INSPECT)]
+    request.output_path.unlink()
+    page._inspect_export.click()
+    assert len(requests) == 1
+    assert "unavailable" in page._export_message.message
+
+
+def test_sequence_export_cancel_and_retry(editor):
+    page, manager, root = editor
+    split_three(page, manager, root)
+    request = SequenceEditRequest(page.source, page.clip_track, root / "sequence.mp4")
+    page._start_export(request)
+    task = manager.get(page._export_id)
+    page._export_service.submit.assert_called_once_with(request)
+    page._export_cancel.click()
+    assert task.status is TaskStatus.CANCELLING
+    assert not page._export_cancel.isEnabled()
+    manager._event_bus.publish(TaskDetailChanged(task.id, "Late detail"))
+    assert "Cancelling" in page._export_message.message
+    manager.mark_cancelled(task.id)
+    assert not page.is_exporting
+    assert page.clip_track == request.track
+    assert page._export_message.message == "Export cancelled."
+    page._start_export(request)
+    manager.fail(page._export_id, "Synthetic failure")
+    assert page._export_message.message == "Synthetic failure"
+    assert page.export_result is None
+    assert page._export.isEnabled()
+
+
+def test_export_capability_refresh_and_fallback(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    service = page._capability_service
+    available = service.availability
+    service.availability = FFmpegCapabilityAvailability()
+    service.refresh.return_value = True
+    page._configure_export()
+    service.refresh.assert_called_once()
+    service.availability = available
+    manager._event_bus.publish(FFmpegCapabilitiesChanged())
+    assert "ready" in page._export_message.message
+    page._export_service.submit.assert_not_called()
+    dialog = export_dialog(page, capabilities=replace(available.capabilities, encoders=()))
+    try:
+        assert dialog._format.count() == 0
+        assert not dialog.primary.isEnabled()
+        dialog._mode.setCurrentIndex(dialog._mode.findData(EditExportMode.STREAM_COPY.value))
+        assert dialog.primary.isEnabled()
+    finally:
+        dialog.deleteLater()
+    page._seek(2000)
+    page._split.click()
+    while page.clip_track.clips:
+        page._select_clip(page.clip_track.clips[0].clip_id)
+        page._delete_clip()
+    assert not page._export.isEnabled()

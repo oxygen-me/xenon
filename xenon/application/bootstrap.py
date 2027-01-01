@@ -40,6 +40,8 @@ from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.features.conversion.execution.engine import FFmpegEngine
 from xenon.features.conversion.execution.service import ConversionService
+from xenon.features.editing.execution.engine import EditEngine
+from xenon.features.editing.execution.service import EditService
 from xenon.gui.shell.window import Shell
 from xenon.gui.icons import application_icon
 from xenon.gui.theme.stylesheet import apply_styles
@@ -167,6 +169,10 @@ class XenonApplication:
             task_manager=self.task_manager,
         )
 
+        self._edit_service = EditService(
+            EditEngine(self.ffmpeg_locator, probe_engine=self.ffprobe_engine), self.task_manager,
+        )
+
         self.ytdlp_locator = YtDlpLocator(
             managed_directory=(
                     self.data_directory / "tools" / "yt-dlp"
@@ -232,6 +238,7 @@ class XenonApplication:
                 self._ffmpeg_capability_service
             ),
             conversion_service=self._conversion_service,
+            edit_service=self._edit_service,
             extraction_service=self._remote_extraction_service,
             download_service=self._download_service,
             direct_download_service=self._direct_download_service,
