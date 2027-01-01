@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt, QSignalBlocker
+from PySide6.QtCore import QRect, QRectF, QSize, Qt, QSignalBlocker, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 from xenon.features.editing.domain.timeline import ClipTrack
 from xenon.features.editing.presentation.clip_timeline import ClipTimeline, PlacementMode
 from xenon.features.editing.presentation.preview import MediaPreview
+from xenon.features.editing.presentation.sequence_playback import SequencePlayback
 from xenon.features.editing.presentation.timeline import TrimTimeline
 from xenon.features.editing.presentation.volume import VolumeSlider
 from xenon.features.editing.presentation.timeline_state import (
@@ -177,6 +178,11 @@ class EditPage(WorkspacePage):
         self._preview = preview_factory()
         self._preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.body.addWidget(self._preview, 1)
+        self._sequence = SequencePlayback(self._preview)
+        self._sequence_timer = QTimer(self)
+        self._sequence_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._sequence_timer.setInterval(20)
+        self._sequence_timer.timeout.connect(self._tick_sequence)
         self._preview.changed.connect(self._refresh_preview)
         self._preview.position_changed.connect(self._on_position)
 
@@ -189,7 +195,7 @@ class EditPage(WorkspacePage):
         transport.addWidget(self._back)
         self._position = workspace_label("", "secondary")
         self._position.setWordWrap(False)
-        self._position.setAccessibleName("Playback position and source duration")
+        self._position.setAccessibleName("Playback position and timeline duration")
         transport.addWidget(self._position)
         transport.addStretch()
         self._audio_tracks = QComboBox()
@@ -259,7 +265,7 @@ class EditPage(WorkspacePage):
         self._timeline.boundary_requested.connect(self._drag_boundary)
         timeline_layout.addWidget(self._timeline)
         self._clip_timeline = ClipTimeline()
-        self._clip_timeline.interaction_started.connect(self._preview.pause)
+        self._clip_timeline.interaction_started.connect(self._pause_preview)
         self._clip_timeline.seek_requested.connect(self._seek_sequence)
         self._clip_timeline.clip_selected.connect(self._select_clip)
         self._clip_timeline.move_requested.connect(self._move_clip)
@@ -374,6 +380,8 @@ class EditPage(WorkspacePage):
         self._placement_mode = PlacementMode.INSERT
         self._sequence_seekable = False
         self._preview_load_error = ""
+        self._sequence_timer.stop()
+        self._sequence.clear()
         self._preview.release()
         if task_id is not None:
             task = self._task_manager.get(task_id)
@@ -439,8 +447,21 @@ class EditPage(WorkspacePage):
             self._set_source_message(str(error), FeedbackTone.ERROR)
             return False
 
+    def _pause_preview(self):
+        self._sequence_timer.stop()
+        if self._clip_track is not None:
+            self._sequence.pause()
+            self._refresh_preview()
+        else:
+            self._preview.pause()
+
     def _toggle_playback(self):
         if self._clip_track is not None:
+            if self._sequence.playing:
+                self._pause_preview()
+            elif self._verify_source():
+                self._sequence.play()
+                self._update_sequence_transport()
             return
         if self._preview.playing or self._verify_source():
             self._preview.toggle_playback()
@@ -521,7 +542,7 @@ class EditPage(WorkspacePage):
     def _enter_sequence(self):
         if self._clip_track is not None:
             return
-        self._preview.pause()
+        self._pause_preview()
         self._clip_track = ClipTrack.from_trim(self._source.duration_ms, self._state.trim)
         self._selected_clip_id = self._clip_track.clips[0].clip_id
         self._clip_position = max(0, min(self._clip_track.duration_ms,
@@ -530,7 +551,7 @@ class EditPage(WorkspacePage):
     def _split_at_playhead(self):
         if self._source is None or not self._split.isEnabled():
             return
-        self._preview.pause()
+        self._pause_preview()
         self._enter_sequence()
         try:
             track = self._clip_track.split_at(self._clip_position)
@@ -548,7 +569,7 @@ class EditPage(WorkspacePage):
         self._select_clip(self._clip_picker.itemData(index))
 
     def _commit_track(self, track, selected_id):
-        self._preview.pause()
+        self._pause_preview()
         self._clip_track = track
         self._selected_clip_id = selected_id if any(c.clip_id == selected_id for c in track.clips) else None
         self._clip_position = max(0, min(self._clip_position, track.duration_ms))
@@ -608,6 +629,7 @@ class EditPage(WorkspacePage):
         if self._source is None or self._placement_mode is mode:
             self._refresh_clip_controls()
             return
+        self._pause_preview()
         if mode is PlacementMode.FREE:
             self._enter_sequence()
             self._placement_mode = mode
@@ -632,6 +654,7 @@ class EditPage(WorkspacePage):
         if self._clip_track is None:
             self._reset_range()
             return
+        self._pause_preview()
         current = self._clip_track
         if not ask_action(
             self, "Reset edit?",
@@ -639,8 +662,8 @@ class EditPage(WorkspacePage):
             primary="Reset edit", secondary="Cancel",
         ) or self._clip_track is not current:
             return
-        self._preview.pause()
         self._clip_track = None
+        self._sequence.clear()
         self._selected_clip_id = None
         self._clip_position = 0
         self._placement_mode = PlacementMode.INSERT
@@ -653,22 +676,36 @@ class EditPage(WorkspacePage):
     def _seek_sequence(self, position):
         if self._clip_track is None:
             return
-        self._preview.pause()
+        self._sequence_timer.stop()
         self._clip_position = max(0, min(position, self._clip_track.duration_ms))
         self._sync_sequence_preview()
-        self._refresh_position()
+        self._refresh_preview()
 
     def _sync_sequence_preview(self):
-        track = self._clip_track
-        if track is None:
+        if self._clip_track is not None:
+            self._sequence.set_track(self._clip_track, self._clip_position)
+
+    def _update_sequence_transport(self):
+        self._clip_position = self._sequence.position_ms
+        if self._sequence.playing:
+            if not self._sequence_timer.isActive():
+                self._sequence_timer.start()
+        else:
+            self._sequence_timer.stop()
+        self._refresh_preview()
+
+    def _tick_sequence(self):
+        if not self._sequence.playing:
+            self._sequence_timer.stop()
             return
-        location = track.source_at(self._clip_position)
-        seek_position = location.source_ms if location is not None else None
-        if seek_position is None and track.clips and self._clip_position == track.duration_ms:
-            seek_position = track.clips[-1].source_range.end_ms - 1
-        self._preview.set_gap_preview(seek_position is None)
-        if seek_position is not None and self._preview.can_seek:
-            self._preview.seek(seek_position)
+        was_playing = self._sequence.playing
+        previous = self._clip_position
+        self._sequence.tick()
+        self._clip_position = self._sequence.position_ms
+        if was_playing != self._sequence.playing:
+            self._update_sequence_transport()
+        elif previous != self._clip_position:
+            self._refresh_position()
 
     def _refresh_clip_controls(self):
         in_sequence = self._clip_track is not None
@@ -738,11 +775,13 @@ class EditPage(WorkspacePage):
     def _refresh_preview(self):
         # This signal may fire while the page is being disposed.
         in_sequence = self._clip_track is not None
-        self._play.setEnabled(self._preview.can_play and not in_sequence)
-        self._play.setToolTip("Sequence playback is not connected yet; scrub the timeline to preview clips."
-                              if in_sequence else "")
-        self._play.setText("Pause" if self._preview.playing else "Play")
-        set_themed_icon(self._play, "pause" if self._preview.playing else "play")
+        playing = self._sequence.playing if in_sequence else self._preview.playing
+        playable = (bool(self._clip_track.clips) and self._preview.can_seek
+                    if in_sequence else self._preview.can_play)
+        self._play.setEnabled(playing or playable)
+        self._play.setToolTip("Play or pause the arranged timeline" if in_sequence else "")
+        self._play.setText("Pause" if playing else "Play")
+        set_themed_icon(self._play, "pause" if playing else "play")
         self._back.setEnabled(bool(self._clip_track.clips) if in_sequence else self._preview.can_seek)
         self._volume.setEnabled(self._preview.can_play)
         count = self._preview.audio_track_count
@@ -754,16 +793,17 @@ class EditPage(WorkspacePage):
         self._audio_tracks.setVisible(count > 1)
         self._audio_tracks.setEnabled(self._preview.can_play)
         message = self._preview_load_error or self._preview.status
-        if in_sequence and not message:
-            message = "Scrub to preview the edited sequence. Continuous playback is pending."
+        sequence_message = self._sequence.message if in_sequence else ""
+        message = message or sequence_message
         self._preview_message.set_feedback(
-            message, FeedbackTone.WARNING if self._preview.has_error or self._preview_load_error else FeedbackTone.NEUTRAL,
+            message, FeedbackTone.WARNING if self._preview.has_error or self._preview_load_error or sequence_message
+            else FeedbackTone.NEUTRAL,
         )
         self._preview_message.setVisible(bool(message))
         seekable = self._preview.can_seek
         became_seekable = seekable and not self._sequence_seekable
         self._sequence_seekable = seekable
-        if in_sequence and became_seekable:
+        if in_sequence and became_seekable and not self._sequence.playing:
             self._sync_sequence_preview()
         self._refresh_position()
 
@@ -776,7 +816,7 @@ class EditPage(WorkspacePage):
         self._refresh_preview()
 
     def hideEvent(self, event):
-        self._preview.pause()
+        self._pause_preview()
         super().hideEvent(event)
 
     def dispose(self):

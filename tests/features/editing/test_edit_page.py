@@ -27,14 +27,22 @@ class FakePreview(QWidget):
         self.status = ""
         self.audio_track_count = 0
         self.active_audio_track = -1
+        self.position_ms = self.duration_ms = 0
+        self.at_end = False
         self.setMinimumHeight(150)
         self.set_volume = Mock()
         self.set_audio_track = Mock()
-        self.set_gap_preview = Mock()
-        self.seek = Mock()
+        self.set_gap_preview = Mock(side_effect=lambda active: self.pause() if active else None)
+        self.seek = Mock(side_effect=self._set_position)
+
+    def _set_position(self, position):
+        self.position_ms = position
+        self.at_end = False
 
     def load(self, source):
         self.source = source
+        self.duration_ms = source.duration_ms
+        self.position_ms = 0
         self.can_play = self.can_seek = True
         self.audio_track_count = len(source.audio_tracks)
         self.active_audio_track = 0 if self.audio_track_count else -1
@@ -46,10 +54,16 @@ class FakePreview(QWidget):
         self.status = ""
         self.audio_track_count = 0
         self.active_audio_track = -1
+        self.position_ms = self.duration_ms = 0
+        self.at_end = False
         self.changed.emit()
 
     def pause(self):
         self.playing = False
+        self.changed.emit()
+
+    def start_playback(self):
+        self.playing = True
         self.changed.emit()
 
     def toggle_playback(self):
@@ -335,7 +349,7 @@ def test_clip_controls_are_icon_only_and_split_current_trim(editor):
     assert page._clip_position == 1500
     assert page._selected_clip_id == track.clips[1].clip_id
     assert not page._preview.playing
-    assert not page._play.isEnabled()
+    assert page._play.isEnabled()
     assert page._clip_timeline.isVisible()
     assert page._timeline.isHidden()
     page._preview.position_changed.emit(5500)
@@ -458,3 +472,81 @@ def test_clip_controls_fit_minimum_workspace(editor, qtbot):
     page.resize(692, 522)
     qtbot.waitUntil(lambda: page.scroll.horizontalScrollBar().maximum() == 0)
     assert page._clip_fields.isVisible()
+
+
+def test_sequence_playback_reorders_and_stops_at_output_end(editor):
+    page, manager, root = editor
+    first, _, _ = split_three(page, manager, root)
+    clock = [1000]
+    page._sequence._clock_ms = lambda: clock[0]
+    page._move_clip(first.clip_id, 2)
+    page._seek(0)
+    page._play.click()
+    assert page._play.text() == "Pause"
+    assert page._sequence_timer.isActive()
+    assert page._preview.position_ms == 2000
+    clock[0] += 1000
+    page._preview.position_ms = 3000
+    page._tick_sequence()
+    assert page._clip_position == 1000
+    clock[0] += 3000
+    page._preview.position_ms = 6000
+    page._preview.at_end = True
+    page._tick_sequence()
+    assert page._clip_position == 4000
+    assert page._preview.position_ms == 0
+    page._preview.position_changed.emit(5900)
+    assert page._clip_position == 4000
+    clock[0] += 2000
+    page._preview.position_ms = 2000
+    page._tick_sequence()
+    assert page._clip_position == 6000
+    assert page._play.text() == "Play"
+    assert not page._sequence_timer.isActive()
+    assert not page._preview.playing
+    page._play.click()
+    assert page._clip_position == 0
+    assert page._preview.position_ms == 2000
+    page.hide()
+    assert not page._sequence_timer.isActive()
+    assert not page._preview.playing
+
+
+def test_sequence_gap_transport_and_edit_pause(editor, qtbot):
+    page, manager, root = editor
+    _, second, _ = split_three(page, manager, root)
+    page._free.click()
+    page._move_clip(second.clip_id, 7500)
+    clock = [1000]
+    page._sequence._clock_ms = lambda: clock[0]
+    page._seek(2200)
+    page._play.click()
+    assert page._play.text() == "Pause"
+    assert page._sequence_timer.isActive()
+    assert not page._preview.playing
+    clock[0] += 500
+    qtbot.waitUntil(lambda: page._clip_position == 2700)
+    page._play.click()
+    clock[0] += 2000
+    page._tick_sequence()
+    assert page._clip_position == 2700
+    assert page._play.text() == "Play"
+    page._play.click()
+    clock[0] += 1300
+    page._tick_sequence()
+    assert page._clip_position == 4000
+    assert page._play.text() == "Pause"
+    assert page._preview.playing
+    assert page._preview.position_ms == 4000
+    page._seek(4800)
+    assert not page._sequence_timer.isActive()
+    assert not page._preview.playing
+    assert page._clip_position == 4800
+    page._play.click()
+    page._delete.click()
+    assert not page._sequence_timer.isActive()
+    assert not page._preview.playing
+    page._play.click()
+    open_source(page, manager, root / "new.mkv")
+    assert not page._sequence_timer.isActive()
+    assert page._sequence.track is None

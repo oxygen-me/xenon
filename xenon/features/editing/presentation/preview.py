@@ -64,6 +64,19 @@ class MediaPreview(QWidget):
                 self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState)
 
     @property
+    def position_ms(self):
+        return self._player.position() if self._player is not None else 0
+
+    @property
+    def duration_ms(self):
+        return self._player.duration() if self._player is not None else 0
+
+    @property
+    def at_end(self):
+        return (self._player is not None
+                and self._player.mediaStatus() == QMediaPlayer.MediaStatus.EndOfMedia)
+
+    @property
     def can_play(self):
         return self._player is not None and not self._error and self._player.mediaStatus() in (
             QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferingMedia,
@@ -175,6 +188,11 @@ class MediaPreview(QWidget):
         elif self.can_play:
             if self._player.mediaStatus() == QMediaPlayer.MediaStatus.EndOfMedia:
                 self._player.setPosition(0)
+            self._player.play()
+
+    def start_playback(self):
+        """Start at the currently requested position without an explicit rewind."""
+        if self.can_play:
             self._player.play()
 
     def pause(self):

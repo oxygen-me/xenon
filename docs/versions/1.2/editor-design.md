@@ -2,10 +2,10 @@
 
 Status: standalone Qt Multimedia probe full pass reported by maintainer;
 trim domain, validation, transactional export and first playback/timeline
-workspace implemented. Single-source clip timeline model,
-clip selection, split, placement, deletion and mapped scrubbing implemented;
-continuous composed playback/export, export UI, transform review
-and handoffs pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
+workspace implemented. Single-source clip timeline, selection, split, placement,
+deletion, mapped scrubbing and continuous composed playback implemented.
+Composed export, export UI, transform review and handoffs pending. Final
+integrated Windows bundle acceptance is still required. See the [scope](scope.md).
 
 ## Product boundary
 
@@ -189,22 +189,30 @@ Insert has earlier/later icon buttons. The timeline supports S to split at
 the playhead, Delete to remove the selected clip, and arrow/Home/End seeking.
 Reset explicitly restores the original full-source trim workspace.
 
-Mapped scrubbing is available for arranged clips, including black gap preview;
-continuous playback is temporarily disabled in the composed workspace until
-the next implementation gate. Sequence export is not yet connected; the
-trim export range is unavailable once the clip workspace is active.
+Mapped scrubbing and continuous sequence preview are available. The transport
+uses the active clip's source clock to advance the output playhead; seek
+across a discontinuous source interval and keep playing without a seek
+across source-contiguous splits. Gaps pause the native player, show the
+black preview surface and advance the timeline with a monotonic clock.
+Playback stops at the output end; Play from there restarts the arrangement.
+Scrubbing, editing, navigation away and source replacement pause playback.
+A delayed seek, unexpected clock, early EOF or decoder failure is bounded
+and reported rather than silently playing unrelated source media. Native
+decoder seeks and position granularity can make preview cuts approximate;
+composed export is still pending and the trim export range is unavailable
+once the clip workspace is active.
 
 Next implementation gates:
 
 1. Implemented: selection, split-at-playhead, deletion, clip dragging,
    mode choice, exact placement, and mapped scrubbing. Windows acceptance
    remains required.
-2. Preview the composed timeline rather than playing the unedited source
-   indiscriminately. At clip boundaries, seek to the next clip's source
-   interval, preserving the output playhead. Show a deliberate blank
-   video/silent audio state for gaps. Check sequence playback, scrubbing,
-   repeated source positions and track duration independent of the source
-   player's duration. Qt preview remains nonauthoritative for export timing.
+2. Implemented: composed timeline preview, including discontinuous seeks,
+   source-contiguous playback, black/silent gaps, pause/resume and output
+   end/restart. Verify with real audio/video on Windows, including reordered
+   ranges, very short clips, repeated seeks, output duration beyond source
+   duration and performance on slow drives. Qt preview remains
+   nonauthoritative for export timing.
 3. Introduce an immutable sequence export request and verify exact order,
    joins, track preservation, cancellation and safe staged publication.
    For gaps, the proposed filler is black video and silence for every

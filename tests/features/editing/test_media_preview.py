@@ -53,7 +53,7 @@ class FakePlayer(QObject):
         self.audio = self.video = None
         self.status = self.MediaStatus.NoMedia
         self.state = self.PlaybackState.StoppedState
-        self.position = 0
+        self._position = 0
         self.track = 0
 
     def setAudioOutput(self, output):
@@ -76,6 +76,9 @@ class FakePlayer(QObject):
     def duration(self):
         return 6000
 
+    def position(self):
+        return self._position
+
     def isSeekable(self):
         return True
 
@@ -90,7 +93,7 @@ class FakePlayer(QObject):
         self.activeTracksChanged.emit()
 
     def setPosition(self, position):
-        self.position = position
+        self._position = position
         self.positionChanged.emit(position)
 
     def play(self):
@@ -126,11 +129,15 @@ def test_preview_releases_and_ignores_retired_player(qtbot, tmp_path, monkeypatc
     assert preview.playing
     preview.seek(7000)
     assert positions == [6000]
+    assert preview.position_ms == preview.duration_ms == 6000
+    assert not preview.at_end
     preview.set_gap_preview(True)
     assert preview._stack.currentWidget() is preview._gap_surface
     assert not preview.playing
     preview.set_gap_preview(False)
     assert preview._stack.currentWidget() is preview._video
+    preview.start_playback()
+    assert preview.playing
     second = SimpleNamespace(path=tmp_path / "second.mka", video_track=None)
     preview.load(second)
     assert old.url.isEmpty()
