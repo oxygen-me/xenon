@@ -23,7 +23,7 @@ def application(tmp_path, monkeypatch):
     for name in (
         "event_bus", "task_manager", "media_probe_service",
         "_ffmpeg_availability_service", "_ffmpeg_capability_service",
-        "_ytdlp_availability_service", "_conversion_service",
+        "_ytdlp_availability_service", "_conversion_service", "_edit_service",
         "_remote_extraction_service", "_download_service", "_direct_download_service", "_torrent_service",
         "_library_service", "settings_service", "appearance_service",
         "_data_lock", "qt_app",
@@ -55,6 +55,7 @@ def test_restart_uses_shutdown_then_releases_lock(application, monkeypatch):
     application.shell.close.assert_called_once_with()
     assert sequence == ["server closed", "lock released", "restart launched"]
     assert bootstrap.Shell.call_args.kwargs["request_restart"] == application._request_restart
+    assert bootstrap.Shell.call_args.kwargs["edit_service"] is application._edit_service
 
 
 @pytest.mark.parametrize("exit_code,shutdown_complete", [(1, True), (0, False)])
