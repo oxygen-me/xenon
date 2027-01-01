@@ -24,6 +24,7 @@ class MediaPreview(QWidget):
         self._volume = 25
         self._source = None
         self._error = ""
+        self._gap = False
         self.setProperty("workspacePanel", True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setMinimumHeight(150)
@@ -42,6 +43,11 @@ class MediaPreview(QWidget):
         layout.addStretch()
         self._stack.addWidget(placeholder)
         self._placeholder = placeholder
+        self._gap_surface = QWidget()
+        self._gap_surface.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._gap_surface.setStyleSheet("background-color: #000000;")
+        self._gap_surface.setAccessibleName("Empty timeline interval")
+        self._stack.addWidget(self._gap_surface)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(Spacing.XS, Spacing.XS, Spacing.XS, Spacing.XS)
         outer.addWidget(self._stack)
@@ -144,7 +150,24 @@ class MediaPreview(QWidget):
     def _sync(self):
         if self.has_error:
             self._show_placeholder("Preview unavailable", "video")
+        elif self._gap:
+            self._stack.setCurrentWidget(self._gap_surface)
         self.changed.emit()
+
+    def set_gap_preview(self, active: bool):
+        """Show a blank interval without retiring the already loaded player."""
+        self._gap = active
+        if self.has_error:
+            self._show_placeholder("Preview unavailable", "video")
+        elif active:
+            self.pause()
+            self._stack.setCurrentWidget(self._gap_surface)
+        elif self._video is not None:
+            self._stack.setCurrentWidget(self._video)
+        elif self._source is not None:
+            self._show_placeholder("Audio preview", "audio")
+        else:
+            self._show_placeholder("Open a local media file", "video")
 
     def toggle_playback(self):
         if self.playing:
@@ -177,6 +200,7 @@ class MediaPreview(QWidget):
         player, video = self._player, self._video
         self._player = self._video = self._audio = self._source = None
         self._error = ""
+        self._gap = False
         if player is not None:
             player.stop()
             player.setVideoOutput(None)

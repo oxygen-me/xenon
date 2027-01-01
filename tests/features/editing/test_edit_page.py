@@ -29,6 +29,7 @@ class FakePreview(QWidget):
         self.setMinimumHeight(150)
         self.set_volume = Mock()
         self.set_audio_track = Mock()
+        self.set_gap_preview = Mock()
         self.seek = Mock()
 
     def load(self, source):
@@ -295,3 +296,151 @@ def test_preview_volume_click_drag_and_keyboard(editor, qtbot):
     qtbot.keyClick(slider, Qt.Key.Key_Right)
     assert slider.value() == slider.singleStep()
     assert page.trim_range == TrimRange(0, 6000)
+
+
+def test_clip_controls_are_icon_only_and_split_current_trim(editor):
+    page, manager, root = editor
+    for button in (page._split, page._delete, page._reset, page._insert, page._free,
+                   page._move_left, page._move_right):
+        assert not button.text()
+        assert not button.icon().isNull()
+        assert button.toolTip() == button.accessibleName()
+        assert button.width() == button.height()
+    open_source(page, manager, root / "video.mkv")
+    assert page._insert.isChecked()
+    assert not page._split.isEnabled()
+    page._apply_range(1000, 5000)
+    page._seek(2500)
+    page._play.click()
+    page._split.click()
+    track = page.clip_track
+    assert page.trim_range is None
+    assert [(c.start_ms, c.source_range) for c in track.clips] == [
+        (0, TrimRange(1000, 2500)), (1500, TrimRange(2500, 5000)),
+    ]
+    assert page._clip_position == 1500
+    assert page._selected_clip_id == track.clips[1].clip_id
+    assert not page._preview.playing
+    assert not page._play.isEnabled()
+    assert page._clip_timeline.isVisible()
+    assert page._timeline.isHidden()
+    page._preview.position_changed.emit(5500)
+    assert page._clip_position == 1500
+
+
+def split_three(page, manager, root):
+    open_source(page, manager, root / "video.mkv")
+    page._seek(2000)
+    page._split.click()
+    page._seek(4000)
+    page._split.click()
+    assert len(page.clip_track.clips) == 3
+    return page.clip_track.clips
+
+
+def test_clip_drag_insert_and_scrub_reordered_source(editor, qtbot):
+    page, manager, root = editor
+    first, second, third = split_three(page, manager, root)
+    widget = page._clip_timeline
+    qtbot.waitUntil(lambda: widget.isVisible())
+    start = QPoint(round(widget._x(1000)), 45)
+    end = QPoint(round(widget._x(5900)), 45)
+    qtbot.mousePress(widget, Qt.MouseButton.LeftButton, pos=start)
+    qtbot.mouseMove(widget, end)
+    qtbot.mouseRelease(widget, Qt.MouseButton.LeftButton, pos=end)
+    assert [c.clip_id for c in page.clip_track.clips] == [second.clip_id, third.clip_id, first.clip_id]
+    assert page.clip_track.duration_ms == 6000
+    assert page._selected_clip_id == first.clip_id
+    page._seek(500)
+    page._preview.seek.assert_called_with(2500)
+    assert page._clip_position == 500
+    page._move_left.click()
+    assert [c.clip_id for c in page.clip_track.clips] == [second.clip_id, first.clip_id, third.clip_id]
+
+
+def test_free_placement_rejects_overlap_and_switch_requires_confirmation(editor):
+    from unittest.mock import patch
+    page, manager, root = editor
+    first, second, third = split_three(page, manager, root)
+    page._free.click()
+    assert page._free.isChecked()
+    assert not page._insert.isChecked()
+    page._select_clip(second.clip_id)
+    page._clip_start.setText("00:00:06.500")
+    page._commit_clip_start()
+    track = page.clip_track
+    assert track.has_gaps
+    assert [c.clip_id for c in track.clips] == [first.clip_id, third.clip_id, second.clip_id]
+    assert track.duration_ms == 8500
+    assert track.clips[-1].start_ms == 6500
+    page._seek(2500)
+    page._preview.set_gap_preview.assert_called_with(True)
+    page._seek(6900)
+    page._preview.set_gap_preview.assert_called_with(False)
+    page._preview.seek.assert_called_with(2400)
+    page._clip_start.setText("00:00:04.500")
+    page._commit_clip_start()
+    assert page.clip_track == track
+    assert page._range_message.message
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=False):
+        page._insert.click()
+    assert page.clip_track == track
+    assert page._free.isChecked()
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=True):
+        page._insert.click()
+    assert page._insert.isChecked()
+    assert not page.clip_track.has_gaps
+    assert page.clip_track.duration_ms == 6000
+
+
+def test_moving_clip_in_free_mode_by_drag(editor, qtbot):
+    page, manager, root = editor
+    first, second, third = split_three(page, manager, root)
+    page._free.click()
+    widget = page._clip_timeline
+    qtbot.waitUntil(lambda: widget.isVisible())
+    # The view has headroom beyond the original source for a full clip.
+    assert widget.span_ms >= 8000
+    start = QPoint(round(widget._x(3000)), 45)
+    target = QPoint(round(widget._x(7000)), 45)
+    qtbot.mousePress(widget, Qt.MouseButton.LeftButton, pos=start)
+    qtbot.mouseMove(widget, target)
+    qtbot.mouseRelease(widget, Qt.MouseButton.LeftButton, pos=target)
+    assert page.clip_track.clips[-1].clip_id == second.clip_id
+    assert page.clip_track.clips[-1].start_ms == 6000
+    assert page.clip_track.has_gaps
+
+
+def test_clip_delete_reset_and_replacing_source(editor):
+    from unittest.mock import patch
+    page, manager, root = editor
+    first, second, third = split_three(page, manager, root)
+    page._select_clip(second.clip_id)
+    page._delete.click()
+    assert [c.start_ms for c in page.clip_track.clips] == [0, 2000]
+    assert page.clip_track.duration_ms == 4000
+    page._delete.click()
+    page._delete.click()
+    assert not page.clip_track.clips
+    assert not page._delete.isEnabled()
+    assert not page._split.isEnabled()
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=True):
+        page._reset.click()
+    assert page.clip_track is None
+    assert page.trim_range == TrimRange(0, 6000)
+    assert page._timeline.isVisible()
+    assert page._clip_timeline.isHidden()
+    page._seek(2000)
+    page._split.click()
+    open_source(page, manager, root / "new.mkv")
+    assert page.clip_track is None
+    assert page.trim_range == TrimRange(0, 6000)
+    assert page._insert.isChecked()
+
+
+def test_clip_controls_fit_minimum_workspace(editor, qtbot):
+    page, manager, root = editor
+    split_three(page, manager, root)
+    page.resize(692, 522)
+    qtbot.waitUntil(lambda: page.scroll.horizontalScrollBar().maximum() == 0)
+    assert page._clip_fields.isVisible()

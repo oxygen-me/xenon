@@ -2,12 +2,14 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSignalBlocker
+from PySide6.QtCore import QSize, Qt, QSignalBlocker
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSizePolicy, QVBoxLayout, QWidget,
+    QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
+from xenon.features.editing.domain.timeline import ClipTrack
+from xenon.features.editing.presentation.clip_timeline import ClipTimeline, PlacementMode
 from xenon.features.editing.presentation.preview import MediaPreview
 from xenon.features.editing.presentation.timeline import TrimTimeline
 from xenon.features.editing.presentation.volume import VolumeSlider
@@ -17,6 +19,7 @@ from xenon.features.editing.presentation.timeline_state import (
 from xenon.features.editing.validation.source import (
     build_edit_source, capture_source_identity, verify_source_identity,
 )
+from xenon.gui.components.action_popup import ask_action
 from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.components.workspace_page import WorkspacePage, workspace_label
 from xenon.gui.icons import set_themed_icon
@@ -38,6 +41,21 @@ def _button(text, callback, *, icon=None):
     return widget
 
 
+def _icon_button(icon, tooltip, callback, *, checkable=False):
+    widget = QToolButton()
+    widget.setProperty("editorAction", True)
+    widget.setFixedSize(Dimensions.CONTROL_HEIGHT, Dimensions.CONTROL_HEIGHT)
+    widget.setIconSize(QSize(Dimensions.ICON_MEDIUM, Dimensions.ICON_MEDIUM))
+    widget.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+    widget.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+    widget.setToolTip(tooltip)
+    widget.setAccessibleName(tooltip)
+    widget.setCheckable(checkable)
+    set_themed_icon(widget, icon)
+    widget.clicked.connect(callback)
+    return widget
+
+
 class EditPage(WorkspacePage):
     """Inspect asynchronously, preview locally, and edit source-relative in/out points."""
 
@@ -53,6 +71,11 @@ class EditPage(WorkspacePage):
         self._identity = None
         self._source = None
         self._state = TimelineState()
+        self._clip_track = None
+        self._selected_clip_id = None
+        self._clip_position = 0
+        self._placement_mode = PlacementMode.INSERT
+        self._sequence_seekable = False
         self._disposed = False
         self._last_directory = ""
         self._preview_load_error = ""
@@ -70,7 +93,11 @@ class EditPage(WorkspacePage):
 
     @property
     def trim_range(self):
-        return self._state.trim if self._source is not None else None
+        return self._state.trim if self._source is not None and self._clip_track is None else None
+
+    @property
+    def clip_track(self):
+        return self._clip_track
 
     @property
     def is_inspecting(self):
@@ -146,13 +173,30 @@ class EditPage(WorkspacePage):
         timeline_layout.setContentsMargins(*([Spacing.MD] * 4))
         timeline_layout.setSpacing(Spacing.SM)
         header = QHBoxLayout()
-        header.addWidget(workspace_label("Trim range", "subheading"))
+        header.addWidget(workspace_label("Timeline", "subheading"))
+        self._split = _icon_button("edit", "Split at playhead", self._split_at_playhead)
+        self._delete = _icon_button("delete", "Remove selected clip", self._delete_clip)
+        self._reset = _icon_button("reset", "Reset edit", self._reset_edit)
+        for button in (self._split, self._delete, self._reset):
+            header.addWidget(button)
+        header.addSpacing(Spacing.SM)
+        self._insert = _icon_button(
+            "insert", "Insert mode — reorder clips without gaps",
+            lambda: self._change_mode(PlacementMode.INSERT), checkable=True,
+        )
+        self._free = _icon_button(
+            "free-placement", "Free placement — move clips independently",
+            lambda: self._change_mode(PlacementMode.FREE), checkable=True,
+        )
+        self._mode_buttons = QButtonGroup(self)
+        for button in (self._insert, self._free):
+            self._mode_buttons.addButton(button)
+            header.addWidget(button)
+        self._insert.setChecked(True)
         header.addStretch()
         self._range_duration = workspace_label("", "secondary")
         self._range_duration.setWordWrap(False)
         header.addWidget(self._range_duration)
-        self._reset = _button("Reset range", self._reset_range)
-        header.addWidget(self._reset)
         timeline_layout.addLayout(header)
         self._timeline = TrimTimeline()
         self._timeline.seek_started.connect(self._preview.pause)
@@ -160,7 +204,18 @@ class EditPage(WorkspacePage):
         self._timeline.seek_requested.connect(self._seek)
         self._timeline.boundary_requested.connect(self._drag_boundary)
         timeline_layout.addWidget(self._timeline)
-        fields = QHBoxLayout()
+        self._clip_timeline = ClipTimeline()
+        self._clip_timeline.interaction_started.connect(self._preview.pause)
+        self._clip_timeline.seek_requested.connect(self._seek_sequence)
+        self._clip_timeline.clip_selected.connect(self._select_clip)
+        self._clip_timeline.move_requested.connect(self._move_clip)
+        self._clip_timeline.split_requested.connect(self._split_at_playhead)
+        self._clip_timeline.delete_requested.connect(self._delete_clip)
+        timeline_layout.addWidget(self._clip_timeline)
+        self._clip_timeline.hide()
+        self._trim_fields = QWidget()
+        fields = QHBoxLayout(self._trim_fields)
+        fields.setContentsMargins(0, 0, 0, 0)
         fields.setSpacing(Spacing.SM)
         self._in_field = self._time_field("In point")
         self._out_field = self._time_field("Out point")
@@ -177,7 +232,37 @@ class EditPage(WorkspacePage):
             fields.addWidget(field)
             fields.addWidget(button)
         fields.addStretch()
-        timeline_layout.addLayout(fields)
+        timeline_layout.addWidget(self._trim_fields)
+        self._clip_fields = QWidget()
+        clip_fields = QHBoxLayout(self._clip_fields)
+        clip_fields.setContentsMargins(0, 0, 0, 0)
+        clip_fields.setSpacing(Spacing.SM)
+        self._clip_picker = QComboBox()
+        self._clip_picker.setAccessibleName("Selected clip")
+        self._clip_picker.setMinimumWidth(98)
+        self._clip_picker.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
+        self._clip_picker.activated.connect(self._pick_clip)
+        clip_fields.addWidget(self._clip_picker)
+        self._move_left = _icon_button("move-left", "Move selected clip earlier", lambda: self._move_adjacent(-1))
+        self._move_right = _icon_button("move-right", "Move selected clip later", lambda: self._move_adjacent(1))
+        clip_fields.addWidget(self._move_left)
+        clip_fields.addWidget(self._move_right)
+        start_label = QLabel("Start")
+        self._clip_start = QLineEdit()
+        self._clip_start.setAccessibleName("Clip timeline start")
+        self._clip_start.setToolTip("Timeline position (HH:MM:SS.mmm)")
+        self._clip_start.setMinimumWidth(112)
+        self._clip_start.setMaximumWidth(180)
+        self._clip_start.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
+        self._clip_start.setMaxLength(23)
+        self._clip_start.editingFinished.connect(self._commit_clip_start)
+        start_label.setBuddy(self._clip_start)
+        clip_fields.addWidget(start_label)
+        clip_fields.addWidget(self._clip_start)
+        self._clip_source_range = FeedbackLabel(elide=True)
+        clip_fields.addWidget(self._clip_source_range, 1)
+        timeline_layout.addWidget(self._clip_fields)
+        self._clip_fields.hide()
         self._range_message = FeedbackLabel()
         self._range_message.setWordWrap(True)
         timeline_layout.addWidget(self._range_message)
@@ -229,6 +314,11 @@ class EditPage(WorkspacePage):
         task_id, self._probe_id = self._probe_id, None
         self._source = self._identity = None
         self._state = TimelineState()
+        self._clip_track = None
+        self._selected_clip_id = None
+        self._clip_position = 0
+        self._placement_mode = PlacementMode.INSERT
+        self._sequence_seekable = False
         self._preview_load_error = ""
         self._preview.release()
         if task_id is not None:
@@ -296,10 +386,15 @@ class EditPage(WorkspacePage):
             return False
 
     def _toggle_playback(self):
+        if self._clip_track is not None:
+            return
         if self._preview.playing or self._verify_source():
             self._preview.toggle_playback()
 
     def _seek(self, position):
+        if self._clip_track is not None:
+            self._seek_sequence(position)
+            return
         if not self._preview.can_seek or self._source is None:
             return
         # No filesystem stat or probe in the drag path.
@@ -308,18 +403,18 @@ class EditPage(WorkspacePage):
         self._refresh_position()
 
     def _on_position(self, position):
-        if self._source is not None and not self._timeline.is_scrubbing:
+        if self._source is not None and self._clip_track is None and not self._timeline.is_scrubbing:
             self._state = self._state.seek(position)
             self._refresh_position()
 
     def _drag_boundary(self, boundary, position):
-        if self._source is not None:
+        if self._source is not None and self._clip_track is None:
             self._state = self._state.drag_boundary(boundary, position)
             self._set_range_message("")
             self._refresh_range()
 
     def _set_boundary_at_playhead(self, boundary):
-        if self._source is None:
+        if self._source is None or self._clip_track is not None:
             return
         start, end = self._state.start_ms, self._state.end_ms
         if boundary == "start":
@@ -329,7 +424,7 @@ class EditPage(WorkspacePage):
         self._apply_range(start, end)
 
     def _commit_fields(self):
-        if self._source is None:
+        if self._source is None or self._clip_track is not None:
             return
         try:
             start = parse_timecode(self._in_field.text())
@@ -354,11 +449,231 @@ class EditPage(WorkspacePage):
         self._set_range_message("")
         self._refresh_range()
 
+    def _selected_clip(self):
+        if self._clip_track is None:
+            return None
+        return next((clip for clip in self._clip_track.clips if clip.clip_id == self._selected_clip_id), None)
+
+    def _refresh_split(self):
+        if self._source is None:
+            enabled = False
+        elif self._clip_track is None:
+            enabled = self._state.start_ms < self._state.position_ms < self._state.end_ms
+        else:
+            clip = self._clip_track.clip_at(self._clip_position)
+            enabled = clip is not None and clip.start_ms < self._clip_position
+        self._split.setEnabled(enabled)
+
+    def _enter_sequence(self):
+        if self._clip_track is not None:
+            return
+        self._preview.pause()
+        self._clip_track = ClipTrack.from_trim(self._source.duration_ms, self._state.trim)
+        self._selected_clip_id = self._clip_track.clips[0].clip_id
+        self._clip_position = max(0, min(self._clip_track.duration_ms,
+                                        self._state.position_ms - self._state.start_ms))
+
+    def _split_at_playhead(self):
+        if self._source is None or not self._split.isEnabled():
+            return
+        self._preview.pause()
+        self._enter_sequence()
+        try:
+            track = self._clip_track.split_at(self._clip_position)
+        except ValidationError as error:
+            self._set_range_message(str(error))
+            return
+        right = track.clip_at(self._clip_position)
+        self._commit_track(track, right.clip_id if right is not None else None)
+
+    def _select_clip(self, clip_id):
+        self._selected_clip_id = clip_id
+        self._refresh_clip_controls()
+
+    def _pick_clip(self, index):
+        self._select_clip(self._clip_picker.itemData(index))
+
+    def _commit_track(self, track, selected_id):
+        self._preview.pause()
+        self._clip_track = track
+        self._selected_clip_id = selected_id if any(c.clip_id == selected_id for c in track.clips) else None
+        self._clip_position = max(0, min(self._clip_position, track.duration_ms))
+        self._set_range_message("")
+        self._refresh_clip_controls()
+        self._sync_sequence_preview()
+        self._refresh_preview()
+
+    def _move_clip(self, clip_id, destination):
+        if self._clip_track is None:
+            return
+        try:
+            if self._placement_mode is PlacementMode.INSERT:
+                track = self._clip_track.reorder(clip_id, destination)
+            else:
+                track = self._clip_track.move(clip_id, destination)
+        except ValidationError as error:
+            self._set_range_message(str(error))
+            self._refresh_clip_controls()
+            return
+        self._commit_track(track, clip_id)
+
+    def _move_adjacent(self, delta):
+        if self._clip_track is None or self._placement_mode is not PlacementMode.INSERT:
+            return
+        selected = self._selected_clip()
+        if selected is not None:
+            index = self._clip_track.clips.index(selected) + delta
+            if 0 <= index < len(self._clip_track.clips):
+                self._move_clip(selected.clip_id, index)
+
+    def _commit_clip_start(self):
+        if self._clip_track is None or self._placement_mode is not PlacementMode.FREE:
+            return
+        clip = self._selected_clip()
+        if clip is None:
+            return
+        try:
+            position = parse_timecode(self._clip_start.text())
+        except ValidationError as error:
+            self._set_range_message(str(error))
+            self._refresh_clip_controls()
+            return
+        if position != clip.start_ms:
+            self._move_clip(clip.clip_id, position)
+
+    def _delete_clip(self):
+        clip = self._selected_clip()
+        if clip is None:
+            return
+        index = self._clip_track.clips.index(clip)
+        track = self._clip_track.remove(clip.clip_id, ripple=self._placement_mode is PlacementMode.INSERT)
+        selected_id = track.clips[min(index, len(track.clips)-1)].clip_id if track.clips else None
+        self._commit_track(track, selected_id)
+
+    def _change_mode(self, mode):
+        if self._source is None or self._placement_mode is mode:
+            self._refresh_clip_controls()
+            return
+        if mode is PlacementMode.FREE:
+            self._enter_sequence()
+            self._placement_mode = mode
+            self._commit_track(self._clip_track, self._selected_clip_id)
+            return
+        if self._clip_track is not None and self._clip_track.has_gaps:
+            current = self._clip_track
+            if not ask_action(
+                self, "Close timeline gaps?",
+                "Insert mode keeps clips together. Switching modes will remove the empty spaces.",
+                primary="Close gaps", secondary="Cancel",
+            ) or self._clip_track is not current:
+                self._refresh_clip_controls()
+                return
+            self._placement_mode = mode
+            self._commit_track(current.close_gaps(), self._selected_clip_id)
+        else:
+            self._placement_mode = mode
+            self._refresh_clip_controls()
+
+    def _reset_edit(self):
+        if self._clip_track is None:
+            self._reset_range()
+            return
+        current = self._clip_track
+        if not ask_action(
+            self, "Reset edit?",
+            "Restore the full original source and discard the current clip arrangement.",
+            primary="Reset edit", secondary="Cancel",
+        ) or self._clip_track is not current:
+            return
+        self._preview.pause()
+        self._clip_track = None
+        self._selected_clip_id = None
+        self._clip_position = 0
+        self._placement_mode = PlacementMode.INSERT
+        self._state = TimelineState.for_duration(self._source.duration_ms)
+        self._preview.set_gap_preview(False)
+        self._preview.seek(0)
+        self._set_range_message("")
+        self._refresh()
+
+    def _seek_sequence(self, position):
+        if self._clip_track is None:
+            return
+        self._preview.pause()
+        self._clip_position = max(0, min(position, self._clip_track.duration_ms))
+        self._sync_sequence_preview()
+        self._refresh_position()
+
+    def _sync_sequence_preview(self):
+        track = self._clip_track
+        if track is None:
+            return
+        location = track.source_at(self._clip_position)
+        seek_position = location.source_ms if location is not None else None
+        if seek_position is None and track.clips and self._clip_position == track.duration_ms:
+            seek_position = track.clips[-1].source_range.end_ms - 1
+        self._preview.set_gap_preview(seek_position is None)
+        if seek_position is not None and self._preview.can_seek:
+            self._preview.seek(seek_position)
+
+    def _refresh_clip_controls(self):
+        in_sequence = self._clip_track is not None
+        source_loaded = self._source is not None
+        self._timeline.setVisible(not in_sequence)
+        self._trim_fields.setVisible(not in_sequence)
+        self._clip_timeline.setVisible(in_sequence)
+        self._clip_fields.setVisible(in_sequence)
+        for button in (self._insert, self._free, self._reset):
+            button.setEnabled(source_loaded)
+        self._insert.setChecked(self._placement_mode is PlacementMode.INSERT)
+        self._free.setChecked(self._placement_mode is PlacementMode.FREE)
+        self._refresh_split()
+        clip = self._selected_clip()
+        self._delete.setEnabled(clip is not None)
+        if not in_sequence:
+            self._clip_timeline.set_track(None, None, 0, self._placement_mode)
+            return
+        self._range_duration.setText(f"Duration  {format_timecode(self._clip_track.duration_ms)}")
+        with QSignalBlocker(self._clip_picker):
+            self._clip_picker.clear()
+            self._clip_picker.addItem("No clip selected", None)
+            selected_index = 0
+            for index, item in enumerate(self._clip_track.clips, 1):
+                self._clip_picker.addItem(f"Clip {index}", item.clip_id)
+                if item.clip_id == self._selected_clip_id:
+                    selected_index = index
+            self._clip_picker.setCurrentIndex(selected_index)
+        self._clip_picker.setEnabled(bool(self._clip_track.clips))
+        self._clip_start.setText(format_timecode(clip.start_ms) if clip is not None else "")
+        free = self._placement_mode is PlacementMode.FREE
+        self._clip_start.setEnabled(clip is not None)
+        self._clip_start.setReadOnly(not free)
+        self._move_left.setVisible(not free)
+        self._move_right.setVisible(not free)
+        index = self._clip_track.clips.index(clip) if clip is not None else -1
+        self._move_left.setEnabled(index > 0)
+        self._move_right.setEnabled(0 <= index < len(self._clip_track.clips) - 1)
+        self._clip_source_range.set_feedback(
+            f"Source {format_timecode(clip.source_range.start_ms)} – {format_timecode(clip.source_range.end_ms)}"
+            if clip is not None else ""
+        )
+        self._refresh_position()
+
     def _refresh_position(self):
+        if self._clip_track is not None:
+            self._position.setText(
+                f"{format_timecode(self._clip_position)} / {format_timecode(self._clip_track.duration_ms)}"
+            )
+            self._clip_timeline.set_track(
+                self._clip_track, self._selected_clip_id, self._clip_position, self._placement_mode,
+            )
+            self._refresh_split()
+            return
         self._position.setText(
             f"{format_timecode(self._state.position_ms)} / {format_timecode(self._state.duration_ms)}"
         )
         self._timeline.set_state(self._state, seekable=self._preview.can_seek)
+        self._refresh_split()
 
     def _refresh_range(self):
         self._in_field.setText(format_timecode(self._state.start_ms))
@@ -368,10 +683,13 @@ class EditPage(WorkspacePage):
 
     def _refresh_preview(self):
         # This signal may fire while the page is being disposed.
-        self._play.setEnabled(self._preview.can_play)
+        in_sequence = self._clip_track is not None
+        self._play.setEnabled(self._preview.can_play and not in_sequence)
+        self._play.setToolTip("Sequence playback is not connected yet; scrub the timeline to preview clips."
+                              if in_sequence else "")
         self._play.setText("Pause" if self._preview.playing else "Play")
         set_themed_icon(self._play, "pause" if self._preview.playing else "play")
-        self._back.setEnabled(self._preview.can_seek)
+        self._back.setEnabled(bool(self._clip_track.clips) if in_sequence else self._preview.can_seek)
         self._volume.setEnabled(self._preview.can_play)
         count = self._preview.audio_track_count
         with QSignalBlocker(self._audio_tracks):
@@ -382,10 +700,17 @@ class EditPage(WorkspacePage):
         self._audio_tracks.setVisible(count > 1)
         self._audio_tracks.setEnabled(self._preview.can_play)
         message = self._preview_load_error or self._preview.status
+        if in_sequence and not message:
+            message = "Scrub to preview the edited sequence. Continuous playback is pending."
         self._preview_message.set_feedback(
             message, FeedbackTone.WARNING if self._preview.has_error or self._preview_load_error else FeedbackTone.NEUTRAL,
         )
         self._preview_message.setVisible(bool(message))
+        seekable = self._preview.can_seek
+        became_seekable = seekable and not self._sequence_seekable
+        self._sequence_seekable = seekable
+        if in_sequence and became_seekable:
+            self._sync_sequence_preview()
         self._refresh_position()
 
     def _refresh(self):
@@ -393,6 +718,7 @@ class EditPage(WorkspacePage):
         for widget in (self._reset, self._in_field, self._out_field, self._set_in, self._set_out):
             widget.setEnabled(self._source is not None)
         self._refresh_range()
+        self._refresh_clip_controls()
         self._refresh_preview()
 
     def hideEvent(self, event):

@@ -126,6 +126,11 @@ def test_preview_releases_and_ignores_retired_player(qtbot, tmp_path, monkeypatc
     assert preview.playing
     preview.seek(7000)
     assert positions == [6000]
+    preview.set_gap_preview(True)
+    assert preview._stack.currentWidget() is preview._gap_surface
+    assert not preview.playing
+    preview.set_gap_preview(False)
+    assert preview._stack.currentWidget() is preview._video
     second = SimpleNamespace(path=tmp_path / "second.mka", video_track=None)
     preview.load(second)
     assert old.url.isEmpty()

@@ -2,8 +2,9 @@
 
 Status: standalone Qt Multimedia probe full pass reported by maintainer;
 trim domain, validation, transactional export and first playback/timeline
-workspace implemented. Single-source clip timeline model implemented;
-clip interactions, composed preview/export, export UI, transform review
+workspace implemented. Single-source clip timeline model,
+clip selection, split, placement, deletion and mapped scrubbing implemented;
+continuous composed playback/export, export UI, transform review
 and handoffs pending. Final integrated Windows bundle acceptance is still required. See the [scope](scope.md).
 
 ## Product boundary
@@ -160,8 +161,8 @@ Removal uses ripple deletion in Insert and leaves the other clips at their
 positions in Free mode. Timeline duration is the end of the last remaining
 clip; an empty track cannot export. Provide an explicit reset/restore path
 and predictable selection, timecode entry and keyboard access. Continue
-to snap trim edges to the playhead (Shift bypass); clip-placement snapping
-to nearby boundaries is a separate interaction to define.
+to snap trim edges to the playhead (Shift bypass); Free placement snaps either clip edge to the playhead or nearby clip
+edges within eight logical pixels (Shift bypasses snapping).
 
 The first model is implemented in `editing/domain/timeline.py`.
 A `ClipTrack` is an immutable, validated list of `TimelineClip` objects
@@ -171,15 +172,30 @@ tracks; reject overlapping, empty or out-of-bounds clip ranges and
 overflowing positions. The track can map timeline positions to source
 positions for Qt Multimedia, and can resolve source positions back to
 timeline positions using the active clip identity. Gaps have no source
-position. The current trim-only UI and export requests are unchanged in
-this foundation batch.
+position.
+
+The clip workspace uses compact icon-only Lucide controls (split, delete,
+reset, Insert and Free placement) with hover tooltips and accessible names.
+The normal in/out controls remain available until the first split or explicit
+Free placement; the retained range becomes the initial clip at output time
+zero. Ruler clicks seek the arranged timeline; clicking a clip selects it,
+and dragging moves it. Insert shows a destination marker; Free shows a
+placement outline, rejects overlaps, and allows exact start-time entry.
+The selected clip can also be chosen with the keyboard-accessible selector;
+Insert has earlier/later icon buttons. The timeline supports S to split at
+the playhead, Delete to remove the selected clip, and arrow/Home/End seeking.
+Reset explicitly restores the original full-source trim workspace.
+
+Mapped scrubbing is available for arranged clips, including black gap preview;
+continuous playback is temporarily disabled in the composed workspace until
+the next implementation gate. Sequence export is not yet connected; the
+trim export range is unavailable once the clip workspace is active.
 
 Next implementation gates:
 
-1. Add selection, split-at-playhead, deletion, clip dragging, mode choice
-   and a way to position a clip precisely. Keep the existing visual
-   hierarchy and support small windows. Prevent orphaned clip selections
-   and stale player events after edits.
+1. Implemented: selection, split-at-playhead, deletion, clip dragging,
+   mode choice, exact placement, and mapped scrubbing. Windows acceptance
+   remains required.
 2. Preview the composed timeline rather than playing the unedited source
    indiscriminately. At clip boundaries, seek to the next clip's source
    interval, preserving the output playhead. Show a deliberate blank

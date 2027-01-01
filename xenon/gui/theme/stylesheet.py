@@ -657,6 +657,14 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         }}
 
         
+        QToolButton[editorAction="true"] {{
+            padding: 0px;
+        }}
+        QToolButton[editorAction="true"]:checked {{
+            background-color: {colors.SELECTED};
+            border-color: {colors.ACCENT};
+        }}
+
         /* Shared workspace layout */
 
         QWidget[workspacePanel="true"] {{
