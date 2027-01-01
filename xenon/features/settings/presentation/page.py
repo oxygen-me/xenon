@@ -5,19 +5,23 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QSignalBlocker, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QMessageBox, QHBoxLayout, QLineEdit, QPushButton,
-    QProgressBar, QSizePolicy, QVBoxLayout, QWidget,
+    QButtonGroup, QComboBox, QFileDialog, QMessageBox, QHBoxLayout, QLineEdit, QPushButton,
+    QProgressBar, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from xenon.shared.appearance import Theme
 from xenon.shared.errors import XenonError
 from xenon.shared.events.types import (
-    TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
+    SchedulingPreferencesChanged, TaskDetailChanged, TaskFinished, TaskProgressChanged, TaskStateChanged,
 )
 from xenon.infrastructure.dependencies.installer import install, managed_status, stage_update
 from xenon.shared.events.types import FFmpegAvailabilityChanged, YtDlpAvailabilityChanged
 from xenon.features.settings.domain.models import ApplicationSettings
-from xenon.gui.theme.tokens import Spacing
+from xenon.shared.tasks.preferences import SchedulingPreferences, SCHEDULING_MAXIMUMS
+from xenon.features.settings.presentation.catalogue import (
+    CATEGORY_LABELS, ENTRIES, SCHEDULING_ENTRIES, SettingsCategory,
+)
+from xenon.gui.theme.tokens import Dimensions, Spacing
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
 from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
@@ -51,18 +55,28 @@ class SettingsPage(WorkspacePage):
         self._application_updates = None
         self._replacement = False
         self._pending_replacement = False
+        self._sections = []
+        self._category_buttons = {}
+        self._build_navigation()
         self._build_restart_notice()
         if appearance_service is not None:
-            self._build_appearance(self.body)
+            self._build_appearance()
+        self._build_scheduling()
         self._build_tools(dependency_recovery)
         self._build_paths()
         if update_root is not None and request_update_install is not None and task_manager is not None:
             self._application_updates = ApplicationUpdatePanel(
                 event_bus, task_manager, update_root, request_update_install, self.content,
             )
-            self.body.addWidget(self._application_updates)
+            self._register_section(SettingsCategory.UPDATES, self._application_updates, ("application_updates",))
+        self._empty_search = workspace_label("No settings match your search.", "secondary")
+        self._empty_search.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.body.addWidget(self._empty_search)
+        self._empty_search.hide()
         self.body.addStretch()
+        self._finish_navigation()
         self._subscriptions = (
+            event_bus.subscribe(SchedulingPreferencesChanged, self._scheduling_changed),
             event_bus.subscribe(TaskFinished, self._install_finished),
             event_bus.subscribe(TaskDetailChanged, self._install_detail_changed),
             event_bus.subscribe(TaskProgressChanged, self._install_progress_changed),
@@ -71,12 +85,115 @@ class SettingsPage(WorkspacePage):
             event_bus.subscribe(YtDlpAvailabilityChanged, self._availability_changed),
         )
         self._refresh_managed()
+        self._populate_scheduling(self._service.saved.scheduling)
         self.revert()
         self._availability_changed()
+        self._apply_settings_filter()
 
     @property
     def application_updates(self):
         return self._application_updates
+
+    def _build_navigation(self):
+        """Keep the category rail and search outside the scrolling settings."""
+        outer = self.layout()
+        self.body.removeWidget(self.title_label)
+        outer.removeWidget(self.scroll)
+        heading = QWidget(self)
+        title_row = QHBoxLayout(heading)
+        title_row.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.LG)
+        title_row.setSpacing(Spacing.LG)
+        title_row.addWidget(self.title_label)
+        title_row.addStretch()
+        self._settings_search = QLineEdit()
+        self._settings_search.setObjectName("settingsSearch")
+        self._settings_search.setAccessibleName("Search all settings")
+        self._settings_search.setPlaceholderText("Search settings…")
+        self._settings_search.setClearButtonEnabled(True)
+        self._settings_search.setMaximumWidth(440)
+        self._settings_search.setMinimumWidth(184)
+        title_row.addWidget(self._settings_search, 1)
+        outer.addWidget(heading)
+
+        content = QWidget(self)
+        row = QHBoxLayout(content)
+        row.setContentsMargins(Spacing.XL, 0, Spacing.LG, Spacing.XL)
+        row.setSpacing(Spacing.LG)
+        navigation = QWidget(content)
+        navigation.setFixedWidth(132)
+        self._category_layout = QVBoxLayout(navigation)
+        self._category_layout.setContentsMargins(0, 0, 0, 0)
+        self._category_layout.setSpacing(Spacing.XS)
+        self._category_group = QButtonGroup(self)
+        row.addWidget(navigation)
+        self.body.setContentsMargins(0, 0, Spacing.SM, 0)
+        self.body.setSpacing(Spacing.LG)
+        row.addWidget(self.scroll, 1)
+        outer.addWidget(content, 1)
+
+    def _register_section(self, category, widget, keys, *, rows=None):
+        self._sections.append((category, widget, tuple(keys), rows or {}))
+        self.body.addWidget(widget)
+
+    def _finish_navigation(self):
+        categories = {category for category, *_ in self._sections}
+        for category, label in CATEGORY_LABELS.items():
+            if category not in categories:
+                continue
+            button = QPushButton(label)
+            button.setProperty("settingsCategory", True)
+            button.setCheckable(True)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            button.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
+            button.clicked.connect(lambda checked=False, target=category: self.show_category(target))
+            self._category_group.addButton(button)
+            self._category_layout.addWidget(button)
+            self._category_buttons[category] = button
+        self._category_layout.addStretch()
+        self._current_category = next(iter(self._category_buttons))
+        self._category_buttons[self._current_category].setChecked(True)
+        self._settings_search.textChanged.connect(self._apply_settings_filter)
+
+    def show_category(self, category: SettingsCategory | str) -> bool:
+        """Reveal a real category, including from application-update handoffs."""
+        if self._disposed:
+            return False
+        try:
+            category = SettingsCategory(category)
+        except ValueError:
+            return False
+        if category not in self._category_buttons:
+            return False
+        self._current_category = category
+        with QSignalBlocker(self._settings_search):
+            self._settings_search.clear()
+        self._apply_settings_filter()
+        return True
+
+    def _apply_settings_filter(self, *_):
+        if self._disposed:
+            return
+        query = self._settings_search.text().strip()
+        searching = bool(query)
+        self._category_group.setExclusive(False)
+        for category, button in self._category_buttons.items():
+            button.setChecked(not searching and category == self._current_category)
+        self._category_group.setExclusive(True)
+
+        visible_count = 0
+        for category, section, keys, rows in self._sections:
+            matched = {key for key in keys if not searching or ENTRIES[key].matches(query)}
+            shown = bool(matched) if searching else category == self._current_category
+            section.setVisible(shown)
+            # Show actual matching settings, not a second set of controls.
+            for key, widget in rows.items():
+                widget.setVisible(not searching or key in matched)
+            if shown:
+                visible_count += 1
+                if searching and section is self._paths_section:
+                    self._paths_toggle.setChecked(True)
+        self._empty_search.setVisible(searching and not visible_count)
+        self.scroll.verticalScrollBar().setValue(0)
 
     def _build_restart_notice(self):
         self._restart_notice_row = QWidget()
@@ -89,6 +206,11 @@ class SettingsPage(WorkspacePage):
         self._restart_button.setProperty("primaryAction", True)
         self._restart_button.clicked.connect(self._restart)
         row.addWidget(self._restart_button)
+        self._recover_button = QPushButton("Recover settings")
+        self._recover_button.setToolTip("Back up invalid settings and restore defaults.")
+        self._recover_button.clicked.connect(self._recover_settings)
+        row.addWidget(self._recover_button)
+        self._recover_button.hide()
         self.body.addWidget(self._restart_notice_row)
         self._restart_notice_row.hide()
         self._restart_button.hide()
@@ -107,7 +229,7 @@ class SettingsPage(WorkspacePage):
             required and not self._disposed and not dirty and self._install_id is None
         )
         self._restart_button.setToolTip(
-            "Save or revert unsaved path changes first." if dirty else
+            "Save or revert unsaved settings first." if dirty else
             "Wait for the tool installation to finish." if self._install_id is not None else
             "Restart Xenon to apply saved changes."
         )
@@ -125,7 +247,7 @@ class SettingsPage(WorkspacePage):
         if self._restart_button.isEnabled() and not self._disposed:
             self._request_restart()
 
-    def _build_appearance(self, layout):
+    def _build_appearance(self):
         section = WorkspaceSection("Appearance", framed=True)
         row = QHBoxLayout()
         label = workspace_label("Theme", "secondary")
@@ -147,8 +269,154 @@ class SettingsPage(WorkspacePage):
         self._theme_feedback.set_feedback(error, FeedbackTone.ERROR)
         self._theme_feedback.setVisible(bool(error))
         section.body.addWidget(self._theme_feedback)
-        layout.addWidget(section)
+        self._register_section(SettingsCategory.APPEARANCE, section, ("theme",))
         self._theme_combo.currentIndexChanged.connect(self._change_theme)
+
+    def _build_scheduling(self):
+        section = WorkspaceSection("Task concurrency", framed=True)
+        section.body.addWidget(workspace_label(
+            "Set how many jobs can run at once. Processing jobs also share the total processing limit. "
+            "Lower limits do not cancel jobs already running.", "secondary",
+        ))
+        self._scheduling_fields = {}
+        rows = {}
+        self._scheduling_baseline = self._service.saved.scheduling
+        for entry in SCHEDULING_ENTRIES:
+            row = QWidget()
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
+            line.setSpacing(Spacing.LG)
+            labels = QVBoxLayout()
+            labels.setContentsMargins(0, 0, 0, 0)
+            labels.setSpacing(Spacing.XS)
+            label = workspace_label(entry.title, "primary")
+            description = workspace_label(entry.description, "secondary")
+            labels.addWidget(label)
+            labels.addWidget(description)
+            line.addLayout(labels, 1)
+            field = QSpinBox()
+            field.setProperty("schedulingLimit", True)
+            field.setRange(1, SCHEDULING_MAXIMUMS[entry.key])
+            field.setValue(getattr(self._scheduling_baseline, entry.key))
+            field.setFixedWidth(82)
+            field.setAccessibleName(entry.title)
+            field.setAccessibleDescription(entry.description)
+            label.setBuddy(field)
+            line.addWidget(field, alignment=Qt.AlignmentFlag.AlignVCenter)
+            self._scheduling_fields[entry.key] = field
+            rows[entry.key] = row
+            section.body.addWidget(row)
+
+        self._scheduling_notice = self._feedback_label()
+        self._scheduling_feedback = self._feedback_label()
+        section.body.addWidget(self._scheduling_notice)
+        section.body.addWidget(self._scheduling_feedback)
+        self._scheduling_feedback.hide()
+        actions = QHBoxLayout()
+        self._save_scheduling_button = QPushButton("Save limits")
+        self._save_scheduling_button.setProperty("primaryAction", True)
+        self._save_scheduling_button.setToolTip("Save every limit in this category, including those hidden by search.")
+        self._revert_scheduling_button = QPushButton("Revert edits")
+        self._defaults_scheduling_button = QPushButton("Restore defaults")
+        for button, callback in (
+            (self._save_scheduling_button, self.save_scheduling),
+            (self._revert_scheduling_button, self.revert_scheduling),
+            (self._defaults_scheduling_button, self.restore_scheduling_defaults),
+        ):
+            button.clicked.connect(callback)
+            actions.addWidget(button)
+        actions.addStretch()
+        section.body.addLayout(actions)
+        self._register_section(SettingsCategory.TASKS, section, tuple(rows), rows=rows)
+        for field in self._scheduling_fields.values():
+            field.valueChanged.connect(self._scheduling_field_changed)
+
+    def _scheduling_value(self):
+        return SchedulingPreferences(**{key: field.value() for key, field in self._scheduling_fields.items()})
+
+    def _scheduling_dirty(self):
+        return self._scheduling_value() != self._scheduling_baseline
+
+    def _path_dirty(self):
+        return draft_has_changes(self._ffmpeg_path.text(), self._ytdlp_path.text(), self._service.saved)
+
+    def _set_scheduling_feedback(self, message, tone=FeedbackTone.NEUTRAL):
+        self._scheduling_feedback.set_feedback(message, tone)
+        self._scheduling_feedback.setVisible(bool(message))
+
+    def _scheduling_field_changed(self, *_):
+        self._set_scheduling_feedback("")
+        self._update_scheduling_draft()
+
+    def _update_scheduling_draft(self, *_):
+        dirty = self._scheduling_dirty()
+        conflict = self._service.saved.scheduling != self._scheduling_baseline
+        error = self._service.startup_error
+        message = (
+            "Settings must be recovered before saving limits."
+            if error else "Saved limits changed elsewhere. Revert edits to reload them."
+            if conflict else "Unsaved limits. Changes apply immediately after saving."
+            if dirty else "Saved limits are active."
+        )
+        self._scheduling_notice.set_feedback(message, FeedbackTone.WARNING if error or conflict or dirty else FeedbackTone.NEUTRAL)
+        self._save_scheduling_button.setEnabled(not self._disposed and dirty and not error and not conflict)
+        self._revert_scheduling_button.setEnabled(not self._disposed and (dirty or conflict))
+        self._defaults_scheduling_button.setEnabled(not self._disposed and self._scheduling_value() != SchedulingPreferences())
+        self._update_restart_button(self._path_dirty() or dirty or conflict)
+
+    def _populate_scheduling(self, preferences):
+        self._scheduling_baseline = preferences
+        for key, field in self._scheduling_fields.items():
+            with QSignalBlocker(field):
+                field.setValue(getattr(preferences, key))
+        self._update_scheduling_draft()
+
+    def _sync_scheduling_saved(self):
+        saved = self._service.saved.scheduling
+        if not self._scheduling_dirty() or self._scheduling_value() == saved:
+            self._populate_scheduling(saved)
+        else:
+            self._update_scheduling_draft()
+
+    def _scheduling_changed(self, event):
+        if not self._disposed:
+            self._sync_scheduling_saved()
+
+    def revert_scheduling(self):
+        if self._disposed or not self.isEnabled():
+            return
+        self._populate_scheduling(self._service.saved.scheduling)
+        self._set_scheduling_feedback("")
+
+    def restore_scheduling_defaults(self):
+        if self._disposed or not self.isEnabled():
+            return
+        defaults = SchedulingPreferences()
+        for key, field in self._scheduling_fields.items():
+            with QSignalBlocker(field):
+                field.setValue(getattr(defaults, key))
+        self._update_scheduling_draft()
+        self._set_scheduling_feedback("Defaults selected. Save limits to apply them.")
+
+    def save_scheduling(self):
+        if self._disposed or not self.isEnabled() or self._service.startup_error:
+            return
+        for field in self._scheduling_fields.values():
+            field.interpretText()
+        if self._service.saved.scheduling != self._scheduling_baseline:
+            self._update_scheduling_draft()
+            return
+        preferences = self._scheduling_value()
+        if preferences == self._service.saved.scheduling:
+            return
+        try:
+            self._service.save(replace(self._service.saved, scheduling=preferences))
+        except XenonError as error:
+            self._set_scheduling_feedback(str(error), FeedbackTone.ERROR)
+            return
+        self._populate_scheduling(self._service.saved.scheduling)
+        self._set_scheduling_feedback("Limits saved and applied.", FeedbackTone.SUCCESS)
+        self._update_notice()
 
     def _build_tools(self, dependency_recovery):
         tools = WorkspaceSection("Media tools", framed=True)
@@ -156,6 +424,7 @@ class SettingsPage(WorkspacePage):
         self._check_tools_button.clicked.connect(self._check_tools)
         tools.header.addWidget(self._check_tools_button)
         self._tool_rows = {}
+        self._tool_sections = {}
         self._ffmpeg_status = self._build_tool(
             tools, "ffmpeg", "FFmpeg / FFprobe", "Inspect, convert and process media files.",
             self._ffmpeg, "directory",
@@ -187,7 +456,7 @@ class SettingsPage(WorkspacePage):
             recovery = self._feedback_label()
             recovery.set_feedback("\n".join(dependency_recovery), FeedbackTone.WARNING)
             tools.body.addWidget(recovery)
-        self.body.addWidget(tools)
+        self._register_section(SettingsCategory.DEPENDENCIES, tools, tuple(self._tool_sections), rows=self._tool_sections)
 
     def _build_tool(self, tools, tool, title, purpose, service, path_attribute):
         section = WorkspaceSection(title)
@@ -215,19 +484,18 @@ class SettingsPage(WorkspacePage):
             self._install_buttons.extend((button, update))
             self._managed_controls[tool] = (label, button, update)
         tools.body.addWidget(section)
+        self._tool_sections["ffmpeg_tool" if tool == "ffmpeg" else "ytdlp_tool"] = section
         return status
 
     def _build_paths(self):
         section = WorkspaceSection("Custom tool paths", framed=True)
+        self._paths_section = section
         self._paths_toggle = QPushButton("Edit paths")
         self._paths_toggle.setCheckable(True)
         self._paths_toggle.toggled.connect(self._toggle_paths)
         section.header.addWidget(self._paths_toggle)
         self._path_summary = workspace_label("", "secondary")
         section.body.addWidget(self._path_summary)
-        self._recover_button = QPushButton("Back up invalid settings and reset")
-        self._recover_button.clicked.connect(self._recover_settings)
-        section.body.addWidget(self._recover_button)
         self._draft_notice = self._feedback_label()
         section.body.addWidget(self._draft_notice)
 
@@ -260,7 +528,7 @@ class SettingsPage(WorkspacePage):
         section.body.addWidget(self._feedback)
         self._ffmpeg_path.textChanged.connect(self._update_path_draft)
         self._ytdlp_path.textChanged.connect(self._update_path_draft)
-        self.body.addWidget(section)
+        self._register_section(SettingsCategory.DEPENDENCIES, section, ("ffmpeg_path", "ytdlp_path"))
 
     def _toggle_paths(self, expanded):
         self._paths_toggle.setText("Hide path settings" if expanded else "Edit paths")
@@ -275,7 +543,8 @@ class SettingsPage(WorkspacePage):
         )
         self._draft_notice.setVisible(dirty)
         self._save_button.setEnabled(not self._disposed and self._service.startup_error is None)
-        self._update_restart_button(dirty)
+        self._update_restart_button(dirty or self._scheduling_dirty()
+                                    or self._service.saved.scheduling != self._scheduling_baseline)
 
     @staticmethod
     def _path_field(layout, title, button_text, browse):
@@ -455,9 +724,13 @@ class SettingsPage(WorkspacePage):
         try:
             backup = self._service.recover_defaults()
         except XenonError as error:
+            self.show_category(SettingsCategory.DEPENDENCIES)
             self._set_path_feedback(str(error), FeedbackTone.ERROR)
             return
+        self._populate_scheduling(self._service.saved.scheduling)
+        self._set_scheduling_feedback("")
         self._populate(self._service.saved)
+        self.show_category(SettingsCategory.DEPENDENCIES)
         self._set_path_feedback(f"Settings recovered. Original saved to {backup}", FeedbackTone.SUCCESS)
         self._update_notice()
 
@@ -540,6 +813,7 @@ class SettingsPage(WorkspacePage):
         self._notice.set_feedback(message, FeedbackTone.ERROR if error else FeedbackTone.WARNING)
         self._notice.setVisible(bool(message))
         self._restart_notice_row.setVisible(bool(message))
+        self._sync_scheduling_saved()
         self._update_path_draft()
 
     def _availability_changed(self, event=None):
@@ -571,6 +845,13 @@ class SettingsPage(WorkspacePage):
             return
         self._disposed = True
         self._restart_button.setEnabled(False)
+        self._settings_search.setEnabled(False)
+        for button in self._category_buttons.values():
+            button.setEnabled(False)
+        for field in self._scheduling_fields.values():
+            field.setEnabled(False)
+        for button in (self._save_scheduling_button, self._revert_scheduling_button, self._defaults_scheduling_button):
+            button.setEnabled(False)
         if self._application_updates is not None:
             self._application_updates.dispose()
         for subscription in self._subscriptions:

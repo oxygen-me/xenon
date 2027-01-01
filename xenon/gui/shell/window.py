@@ -617,6 +617,7 @@ class Shell(QMainWindow):
     def show_application_updates(self) -> None:
         if self.application_updates is not None and not self._closing:
             self.navigate(PageId.SETTINGS)
+            self._settings_page.show_category("updates")
             self._settings_page.scroll.ensureWidgetVisible(self.application_updates)
 
     @property

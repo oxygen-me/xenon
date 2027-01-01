@@ -1252,3 +1252,13 @@ def test_batch_handoff_rejected_without_changing_draft(shell_context, tmp_path, 
         service.submit_batch.assert_not_called()
     finally:
         panel._active = False
+
+
+def test_show_application_updates_selects_settings_category():
+    shell = Mock()
+    shell._closing = False
+    shell.application_updates = object()
+    Shell.show_application_updates(shell)
+    shell.navigate.assert_called_once_with(PageId.SETTINGS)
+    shell._settings_page.show_category.assert_called_once_with("updates")
+    shell._settings_page.scroll.ensureWidgetVisible.assert_called_once_with(shell.application_updates)

@@ -71,6 +71,8 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
     controls = Path(__file__).resolve().parents[2] / "assets" / "icons" / "controls"
     chevron = (controls / f"chevron-{theme.value}.svg").as_posix()
     chevron_disabled = (controls / f"chevron-{theme.value}-disabled.svg").as_posix()
+    chevron_up = (controls / f"chevron-up-{theme.value}.svg").as_posix()
+    chevron_up_disabled = (controls / f"chevron-up-{theme.value}-disabled.svg").as_posix()
     # Inset the painted handle from the native window resize band. The
     # margin also lets Qt round the actual visible thumb, not a wider shape.
     thumb_inset = Dimensions.SCROLLBAR_WIDTH - Dimensions.SCROLLBAR_THUMB_WIDTH
@@ -195,6 +197,26 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             border-color: {colors.BORDER};
         }}
 
+        QPushButton[settingsCategory="true"] {{
+            background-color: transparent;
+            border: 1px solid transparent;
+            text-align: left;
+            padding: {Spacing.SM}px {Spacing.MD}px;
+        }}
+
+        QPushButton[settingsCategory="true"]:hover {{
+            background-color: {colors.HOVER};
+        }}
+
+        QPushButton[settingsCategory="true"]:checked {{
+            background-color: {colors.SELECTED};
+            color: {colors.TEXT_PRIMARY};
+        }}
+
+        QPushButton[settingsCategory="true"]:focus {{
+            border-color: {colors.FOCUS};
+        }}
+
         /* Text inputs */
 
         QLineEdit, QPlainTextEdit, QTextEdit,
@@ -209,6 +231,55 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
         QTextEdit:focus, QSpinBox:focus,
         QDoubleSpinBox:focus, QComboBox:focus {{
             border-color: {colors.FOCUS};
+        }}
+
+        QSpinBox[schedulingLimit="true"] {{
+            padding-right: 26px;
+        }}
+
+        QSpinBox[schedulingLimit="true"]::up-button,
+        QSpinBox[schedulingLimit="true"]::down-button {{
+            subcontrol-origin: border;
+            width: 24px;
+            border: none;
+            background: transparent;
+        }}
+
+        QSpinBox[schedulingLimit="true"]::up-button {{
+            subcontrol-position: top right;
+            border-top-right-radius: {Radius.CONTROL}px;
+        }}
+
+        QSpinBox[schedulingLimit="true"]::down-button {{
+            subcontrol-position: bottom right;
+            border-bottom-right-radius: {Radius.CONTROL}px;
+        }}
+
+        QSpinBox[schedulingLimit="true"]::up-button:hover,
+        QSpinBox[schedulingLimit="true"]::down-button:hover {{
+            background: {colors.HOVER};
+        }}
+
+        QSpinBox[schedulingLimit="true"]::up-arrow {{
+            image: url("{chevron_up}");
+            width: 16px;
+            height: 16px;
+        }}
+
+        QSpinBox[schedulingLimit="true"]::down-arrow {{
+            image: url("{chevron}");
+            width: 16px;
+            height: 16px;
+        }}
+
+        QSpinBox[schedulingLimit="true"]::up-arrow:disabled,
+        QSpinBox[schedulingLimit="true"]::up-arrow:off {{
+            image: url("{chevron_up_disabled}");
+        }}
+
+        QSpinBox[schedulingLimit="true"]::down-arrow:disabled,
+        QSpinBox[schedulingLimit="true"]::down-arrow:off {{
+            image: url("{chevron_disabled}");
         }}
 
         /* Combo boxes: one flat control rather than a separate native arrow button. */

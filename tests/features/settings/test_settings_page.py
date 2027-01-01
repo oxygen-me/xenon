@@ -103,7 +103,13 @@ def test_recover_invalid_settings(qtbot, tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
     assert not page._save_button.isEnabled()
     assert not page._recover_button.isHidden()
+    field = page._scheduling_fields["max_concurrent_downloads"]
+    field.setValue(4)
+    assert not page._save_scheduling_button.isEnabled()
     page._recover_button.click()
+    assert field.value() == 2
+    field.setValue(4)
+    assert page._save_scheduling_button.isEnabled()
     assert service.startup_error is None
     assert service.active == service.saved == ApplicationSettings()
     assert SettingsStore(path).load() == ApplicationSettings()
@@ -346,3 +352,206 @@ def test_dependency_path_controls_preserve_scheduling(context):
     page.save()
     assert service.saved.scheduling == preferences
     assert not service.restart_required
+
+
+def test_settings_search_keeps_drafts_and_filters_real_controls(context):
+    from xenon.features.settings.presentation.catalogue import SettingsCategory
+
+    page, service, store = context
+    tasks = next(section for category, section, _, _ in page._sections if category is SettingsCategory.TASKS)
+    assert page._current_category is SettingsCategory.TASKS
+    assert not tasks.isHidden()
+    assert page._paths_section.isHidden()
+    field = page._scheduling_fields["max_concurrent_conversions"]
+    field.setValue(3)
+    page._settings_search.setText("YT-DLP executable")
+    assert not page._paths_section.isHidden()
+    assert not page._path_editor.isHidden()
+    assert tasks.isHidden()
+    assert page._tool_sections["ytdlp_tool"].isHidden()
+    page._ffmpeg_path.setText(r"C:\Tools")
+    page._settings_search.setText("concurrency")
+    assert not tasks.isHidden()
+    assert page._paths_section.isHidden()
+    page._settings_search.setText("no-such-setting")
+    assert not page._empty_search.isHidden()
+    assert all(section.isHidden() for _, section, _, _ in page._sections)
+    page._settings_search.clear()
+    assert page._empty_search.isHidden()
+    assert not tasks.isHidden()
+    assert field.value() == 3
+    page._category_buttons[SettingsCategory.DEPENDENCIES].click()
+    assert not page._paths_section.isHidden()
+    assert page._ffmpeg_path.text() == r"C:\Tools"
+    assert service.active == service.saved == ApplicationSettings()
+    store.save.assert_not_called()
+
+
+def test_search_filters_individual_rows(context):
+    from xenon.features.settings.presentation.catalogue import SettingsCategory
+
+    page, _, _ = context
+    rows = next(rows for category, _, _, rows in page._sections if category is SettingsCategory.TASKS)
+    page._settings_search.setText("simultaneous direct")
+    assert {key for key, row in rows.items() if not row.isHidden()} == {"max_concurrent_downloads"}
+    page._settings_search.setText("yt-dlp managed")
+    assert {key for key, row in page._tool_sections.items() if not row.isHidden()} == {"ytdlp_tool"}
+    page.show_category(SettingsCategory.TASKS)
+    assert all(not row.isHidden() for row in rows.values())
+    assert not page._settings_search.text()
+
+
+def test_scheduling_save_and_revert_are_independent_from_paths(context):
+    from xenon.shared.tasks.preferences import SchedulingPreferences, SCHEDULING_MAXIMUMS
+
+    page, service, store = context
+    page._ffmpeg_path.setText(r"C:\Tools")
+    for key, field in page._scheduling_fields.items():
+        assert field.minimum() == 1
+        assert field.maximum() == SCHEDULING_MAXIMUMS[key]
+    field = page._scheduling_fields["max_concurrent_conversions"]
+    field.setValue(4)
+    page._scheduling_fields["max_concurrent_processing"].setValue(4)
+    assert page._save_scheduling_button.isEnabled()
+    assert service.active.scheduling == SchedulingPreferences()
+    page._save_scheduling_button.click()
+    assert service.active.scheduling == service.saved.scheduling == SchedulingPreferences(
+        max_concurrent_conversions=4, max_concurrent_processing=4,
+    )
+    assert service.saved.ffmpeg_directory is None
+    assert page._ffmpeg_path.text() == r"C:\Tools"
+    assert not service.restart_required
+    store.save.assert_called_once_with(service.saved)
+
+    field.setValue(3)
+    page.save()
+    assert service.saved.ffmpeg_directory == Path(r"C:\Tools")
+    assert field.value() == 3
+    assert service.saved.scheduling.max_concurrent_conversions == 4
+    assert service.restart_required
+    assert not page._restart_button.isEnabled()
+    page.revert_scheduling()
+    assert field.value() == 4
+    assert page._restart_button.isEnabled()
+    page.restore_scheduling_defaults()
+    assert service.saved.scheduling.max_concurrent_conversions == 4
+    assert field.value() == 1
+    page.save_scheduling()
+    assert service.saved.scheduling == service.active.scheduling == SchedulingPreferences()
+    assert service.saved.ffmpeg_directory == Path(r"C:\Tools")
+    assert service.restart_required
+
+
+def test_failed_scheduling_save_keeps_draft(context):
+    page, service, store = context
+    store.save.side_effect = ConfigurationError("save failed")
+    field = page._scheduling_fields["max_concurrent_downloads"]
+    field.setValue(4)
+    page.save_scheduling()
+    assert page._scheduling_feedback.text() == "save failed"
+    assert service.saved == service.active == ApplicationSettings()
+    assert field.value() == 4
+    assert page._save_scheduling_button.isEnabled()
+
+
+def test_external_scheduling_change_does_not_overwrite_draft(qtbot):
+    from dataclasses import replace
+    from xenon.shared.tasks.preferences import SchedulingPreferences
+
+    bus = EventBus()
+    store = Mock(spec=SettingsStore)
+    store.load.return_value = ApplicationSettings()
+    service = SettingsService(store, event_bus=bus)
+    page = SettingsPage(service, bus, Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()))
+    qtbot.addWidget(page)
+    try:
+        field = page._scheduling_fields["max_concurrent_downloads"]
+        service.save(replace(service.saved, scheduling=SchedulingPreferences(max_concurrent_downloads=3)))
+        assert field.value() == 3
+        field.setValue(4)
+        service.save(replace(service.saved, scheduling=SchedulingPreferences(max_concurrent_downloads=5)))
+        assert field.value() == 4
+        assert "changed elsewhere" in page._scheduling_notice.text()
+        assert not page._save_scheduling_button.isEnabled()
+        store.save.reset_mock()
+        page.save_scheduling()
+        store.save.assert_not_called()
+        page.revert_scheduling()
+        assert field.value() == 5
+        assert not page._save_scheduling_button.isEnabled()
+    finally:
+        page.dispose()
+
+
+def test_scheduling_save_changes_live_scheduler(qtbot, tmp_path):
+    from threading import Event
+    from xenon.infrastructure.tasks.qt_manager import TaskManager
+    from xenon.shared.tasks.models import TaskStatus
+    from xenon.shared.tasks.scheduling import TaskCategory
+
+    bus = EventBus()
+    store = SettingsStore(tmp_path / "settings.json")
+    service = SettingsService(store, event_bus=bus)
+    manager = TaskManager(bus)
+    page = SettingsPage(service, bus, Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()))
+    qtbot.addWidget(page)
+    release = Event()
+    entered1, entered2 = Event(), Event()
+
+    def run(context, entered):
+        entered.set()
+        while not release.wait(0.01):
+            context.raise_if_cancelled()
+        return "done"
+
+    try:
+        first = manager.submit("first", run, entered1, category=TaskCategory.CONVERSION)
+        second = manager.submit("second", run, entered2, category=TaskCategory.CONVERSION)
+        assert entered1.wait(2)
+        assert second.status is TaskStatus.QUEUED
+        page._scheduling_fields["max_concurrent_conversions"].setValue(2)
+        page._scheduling_fields["max_concurrent_processing"].setValue(2)
+        assert second.status is TaskStatus.QUEUED
+        page.save_scheduling()
+        assert entered2.wait(2)
+        assert second.status is TaskStatus.RUNNING
+        assert store.load() == service.saved
+        page.restore_scheduling_defaults()
+        page.save_scheduling()
+        third = manager.submit("third", lambda context: "done", category=TaskCategory.CONVERSION)
+        assert third.status is TaskStatus.QUEUED
+        assert first.status is second.status is TaskStatus.RUNNING
+        release.set()
+        qtbot.waitUntil(lambda: manager.can_remove(third.id), timeout=5000)
+        assert third.status is TaskStatus.COMPLETED
+    finally:
+        release.set()
+        page.dispose()
+        assert manager.shutdown(timeout=5000)
+
+
+def test_updates_category_and_search_reveal_actual_panel(context, qtbot, tmp_path):
+    from xenon.features.settings.application.service import AppearanceService
+    from xenon.features.settings.persistence.store import AppearanceStore
+    from xenon.features.settings.presentation.catalogue import SettingsCategory
+
+    _, service, _ = context
+    page = SettingsPage(
+        service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()),
+        appearance_service=AppearanceService(AppearanceStore(tmp_path / "appearance.json")),
+        task_manager=Mock(), update_root=tmp_path / "updates", request_update_install=Mock(),
+    )
+    qtbot.addWidget(page)
+    try:
+        panel = page.application_updates
+        assert panel.isHidden()
+        page._settings_search.setText("release page")
+        assert not panel.isHidden()
+        page._settings_search.clear()
+        assert panel.isHidden()
+        assert page.show_category("updates")
+        assert not panel.isHidden()
+        assert page._category_buttons[SettingsCategory.UPDATES].isChecked()
+        assert not page.show_category("missing")
+    finally:
+        page.dispose()

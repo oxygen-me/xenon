@@ -80,7 +80,9 @@ admissions, not interrupt running jobs. The task manager now enforces these valu
 downloads, conversion and editor exports; the image category is ready for
 the future image service. The preferences are loaded at startup; successful
 settings changes immediately alter admission without interrupting active
-work. All defaults and bounds remain subject to Windows testing.
+work. Settings → Tasks exposes all five limits with explicit Save limits,
+Revert edits and Restore defaults actions. All defaults and bounds remain
+subject to Windows testing.
 
 Media transfers are conservatively charged against both the download cap
 and processing budget for their entire operation, not just post-processing.

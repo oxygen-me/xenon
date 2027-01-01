@@ -38,7 +38,7 @@ Scheduling preferences are live in the settings service after successful
 persistence; existing dependency locators still require restart. Saving
 or resetting dependency paths does not change scheduling preferences.
 The scheduler now consumes these preferences at startup and after
-successful saves; Settings controls will be wired in a subsequent batch.
+successful saves; Settings exposes every scheduling limit in the Tasks category.
 No automatic onboarding reset occurs in this checkpoint.
 
 ## Settings
@@ -48,6 +48,34 @@ names, descriptions, synonyms and categories, not just page titles.
 Results navigate to the actual control and retain meaningful grouping.
 Validate user input near the setting, distinguish applied vs saved/restart
 required state, support keyboard navigation and clear reset affordances.
+
+### Settings navigation and scheduling checkpoint
+
+The initial categorized workspace exposes Appearance, Tasks, Dependencies
+and Updates when their services are available. The fixed search field
+matches setting names, descriptions, category names and synonyms across
+all categories, ignoring case and punctuation. Results filter the existing
+controls in their original sections, rather than duplicating editors;
+searching for a custom path expands the path editor. Clearing search
+returns to the selected category. Update handoffs select Updates directly.
+
+Tasks exposes all five bounded scheduling preferences using the same
+bounds as the validated schema. Save limits persists all task-limit edits
+together and applies them to the live scheduler immediately. Revert edits
+reloads the most recently saved limits; Restore defaults prepares a draft
+without saving. An external scheduling change refreshes a clean editor but
+does not silently replace an unsaved draft; conflicting drafts must be
+reverted before being saved. Lowering limits permits running jobs to
+finish and limits subsequent admission. For example, to allow five
+simultaneous conversions, both the conversion and total processing limits
+must be at least five; other processing jobs share that total.
+
+Scheduling edits remain independent of custom tool-path edits and theme
+changes. Configuration recovery and restart notices remain available
+regardless of the selected category. This checkpoint does not change the
+schema or default values, and retains the existing dependency/update
+workflows. Additional preferences, visual refinement, onboarding and the
+managed dependency catalogue are subsequent work.
 
 ## First-run and 2.0 upgrade onboarding
 
