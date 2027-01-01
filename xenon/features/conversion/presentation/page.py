@@ -20,6 +20,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -60,6 +61,7 @@ from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
 from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.features.conversion.presentation.plan import summarize_conversion
+from xenon.features.conversion.presentation.batch_panel import ConversionBatchPanel
 from xenon.features.conversion.presentation.formatting import (
     CONTAINER_OPTIONS,
     ContainerOption,
@@ -96,6 +98,7 @@ from xenon.application.dependencies.ffmpeg_capabilities import (
 )
 
 from xenon.shared.tasks.models import TaskStatus
+from xenon.shared.tasks.batches import MAX_BATCH_SIZE
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.features.conversion.execution.service import ConversionService
 
@@ -176,6 +179,7 @@ class ConvertPage(WorkspacePage):
         self.setAcceptDrops(True)
 
         self._media_probe_service = media_probe_service
+        self._batch_panel: ConversionBatchPanel | None = None
 
         self._media_info: MediaInfo | None = None
         self._probe_task_id: str | None = None
@@ -195,9 +199,10 @@ class ConvertPage(WorkspacePage):
 
         self._drop_overlay = DropOverlay(
             self,
-            title="Drop media file",
+            title="Drop media files" if self._batch_panel is not None else "Drop media file",
             description=(
-                "Drop a media file to configure its conversion."
+                "Drop files to configure single or batch conversion." if self._batch_panel is not None
+                else "Drop a media file to configure its conversion."
             ),
         )
 
@@ -316,18 +321,63 @@ class ConvertPage(WorkspacePage):
         self.scroll.viewport().setAcceptDrops(False)
         self.content.setAcceptDrops(False)
 
-        self.body.addWidget(self._build_input_section())
-        self.body.addWidget(self._build_output_section())
+        single = self.body
+        if all(service is not None for service in (
+            self._event_bus, self._task_manager, self._conversion_service,
+            self._media_probe_service, self._capability_service,
+        )):
+            modes = QHBoxLayout()
+            modes.setSpacing(Spacing.SM)
+            self._single_mode_button = QPushButton("Single file")
+            self._batch_mode_button = QPushButton("Batch")
+            self._mode_group = QButtonGroup(self)
+            for button in (self._single_mode_button, self._batch_mode_button):
+                button.setCheckable(True)
+                button.setFixedHeight(Dimensions.CONTROL_HEIGHT)
+                self._mode_group.addButton(button)
+                modes.addWidget(button)
+            self._single_mode_button.setChecked(True)
+            modes.addStretch()
+            self.body.addLayout(modes)
+            self._single_workspace = QWidget()
+            single = QVBoxLayout(self._single_workspace)
+            single.setContentsMargins(0, 0, 0, 0)
+            single.setSpacing(Spacing.XL)
+            self.body.addWidget(self._single_workspace)
+            self._batch_panel = ConversionBatchPanel(
+                self._event_bus, self._task_manager, self._media_probe_service,
+                self._conversion_service, self._capability_service,
+            )
+            self.body.addWidget(self._batch_panel)
+            self._batch_panel.hide()
+            self._single_mode_button.toggled.connect(self._switch_mode)
+
+        single.addWidget(self._build_input_section())
+        single.addWidget(self._build_output_section())
         self._message_label = FeedbackLabel()
         self._message_label.setWordWrap(True)
         self._message_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._message_label.hide()
         if self._conversion_service is None:
-            self.body.addWidget(self._message_label)
+            single.addWidget(self._message_label)
         execution = self._build_execution_section()
-        self.body.addWidget(execution)
+        single.addWidget(execution)
         execution.setVisible(self._conversion_service is not None)
         self.body.addStretch()
+
+    def _switch_mode(self, single: bool) -> None:
+        if self._batch_panel is not None and not self._disposed:
+            self._single_workspace.setVisible(single)
+            self._batch_panel.setVisible(not single)
+
+    def add_batch_files(self, paths: tuple[Path, ...]) -> bool:
+        """Add a selection to the independent batch workspace."""
+        if self._disposed or self._batch_panel is None:
+            return False
+        if not self._batch_panel.add_files(paths):
+            return False
+        self._batch_mode_button.setChecked(True)
+        return True
 
     @staticmethod
     def _create_section(title: str) -> tuple[WorkspaceSection, QVBoxLayout]:
@@ -587,6 +637,8 @@ class ConvertPage(WorkspacePage):
                 self.container,
             )
 
+        if self._batch_panel is not None:
+            self._single_mode_button.setChecked(True)
         self._invalidate_probe()
 
         self._input_path = path
@@ -1025,14 +1077,43 @@ class ConvertPage(WorkspacePage):
 
         return path
 
+    def _batch_drop_paths(self, event: QDragEnterEvent | QDragMoveEvent | QDropEvent) -> tuple[Path, ...] | None:
+        if self._batch_panel is None or not self._batch_panel.can_add_files:
+            return None
+        mime = event.mimeData()
+        if not mime.hasUrls():
+            return None
+        urls = mime.urls()
+        if not urls or len(urls) > MAX_BATCH_SIZE or (len(urls) == 1 and not self._batch_mode_button.isChecked()):
+            return None
+        paths = []
+        for url in urls:
+            if not url.isLocalFile():
+                return None
+            path = Path(url.toLocalFile())
+            try:
+                validate_local_path(path)
+                if not path.is_absolute() or not path.is_file():
+                    return None
+            except (ValidationError, OSError):
+                return None
+            paths.append(path)
+        return tuple(paths)
+
+    def _accepts_drop(self, event) -> bool:
+        if self._disposed:
+            return False
+        if self._batch_drop_paths(event) is not None:
+            return True
+        if self._batch_panel is not None and self._batch_mode_button.isChecked():
+            return False
+        return not self.is_busy and self._get_dropped_file(event) is not None
+
     def dragEnterEvent(
             self,
             event: QDragEnterEvent,
     ) -> None:
-        if (
-                self.is_busy
-                or self._get_dropped_file(event) is None
-        ):
+        if not self._accepts_drop(event):
             self._drop_overlay.deactivate()
             event.ignore()
             return
@@ -1045,10 +1126,7 @@ class ConvertPage(WorkspacePage):
             self,
             event: QDragMoveEvent,
     ) -> None:
-        if (
-                self.is_busy
-                or self._get_dropped_file(event) is None
-        ):
+        if not self._accepts_drop(event):
             self._drop_overlay.deactivate()
             event.ignore()
             return
@@ -1069,8 +1147,15 @@ class ConvertPage(WorkspacePage):
     ) -> None:
         self._drop_overlay.deactivate()
 
-        if self.is_busy:
+        if not self._accepts_drop(event):
             event.ignore()
+            return
+        paths = self._batch_drop_paths(event)
+        if paths is not None:
+            if self.add_batch_files(paths):
+                event.acceptProposedAction()
+            else:
+                event.ignore()
             return
 
         path = self._get_dropped_file(event)
@@ -1525,6 +1610,8 @@ class ConvertPage(WorkspacePage):
             return
 
         self._disposed = True
+        if self._batch_panel is not None:
+            self._batch_panel.dispose()
 
         if self._capability_subscription is not None:
             self._capability_subscription.cancel()

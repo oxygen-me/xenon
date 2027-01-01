@@ -193,3 +193,38 @@ switches do not cancel inspection or downloads. The panel displays
 per-job state and completed-job counts; whole-batch cancellation and
 individual Tasks cancellation use the same scheduler. Drafts and results
 are in-memory; detailed manual stream selection remains in Single media.
+
+### Batch conversion workspace
+
+Convert now has independent Single file and Batch modes. Add files or
+drop multiple local files to build a draft of up to 256 distinct paths;
+a multi-file drop switches to Batch, and a drop while Batch is selected
+adds to that list. Adding files does not start processing. Inspect files
+uses the bounded local-probe lane with shared input reservations. Failed
+or cancelled inspections can be retried without reprobe of successful,
+unchanged sources. Source claims are captured before inspection, compared
+when its worker releases and at review, and compared again during atomic
+conversion admission. A changed source must be inspected again.
+
+Choose one installed output container and either the source folders or a
+shared output folder. Video, audio and subtitle policies independently
+offer Automatic (copy compatible streams, otherwise use the recommended
+installed encoder), Copy, Discard, or a compatible installed encoder.
+Absent stream categories are omitted. Unsupported categories visibly
+use Discard; the row's stream plan shows which existing streams are
+copied, encoded or discarded. Codec-specific options remain in Single
+file mode. Output names default to `.converted` plus the chosen
+extension and can be edited per row; the extension must match the common
+container. Output conflicts, incompatible stream choices, missing inputs
+and stale source or destination claims are blocked. An output cannot
+refer to any listed input, including an excluded entry.
+
+Once every selected row is ready, Convert batch submits the complete
+reviewed request set with source and destination snapshots. The shared
+conversion and processing caps govern concurrency; the panel shows
+actual per-member status and aggregate completed-job counts. Cancel batch
+requests cancellation of every remaining member. Switching modes leaves
+both workflows independent. Transient probe tasks are removed on release;
+conversion tasks and their outcomes remain in Tasks. Adding files after
+completion starts a new draft. Library multi-selection routing can use
+the public Convert batch-entry method in the next checkpoint.

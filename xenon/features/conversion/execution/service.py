@@ -10,6 +10,7 @@ from xenon.shared.tasks.models import Task
 from xenon.features.conversion.validation.request import validate_conversion_request
 from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.shared.tasks.batches import MAX_BATCH_SIZE, TaskBatch, TaskSubmission
+from xenon.shared.tasks.destinations import DestinationClaim, SourceClaim
 from xenon.shared.errors import ValidationError
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.tasks.context import TaskContext
@@ -57,11 +58,21 @@ class ConversionService:
             sources=(request.input_path,),
         )
 
-    def submit_batch(self, requests: tuple[ConversionRequest, ...]) -> TaskBatch:
+    def submit_batch(
+        self, requests: tuple[ConversionRequest, ...], *,
+        reviewed_destinations: tuple[DestinationClaim, ...] | None = None,
+        reviewed_sources: tuple[SourceClaim, ...] | None = None,
+    ) -> TaskBatch:
         if not isinstance(requests, tuple) or not 1 <= len(requests) <= MAX_BATCH_SIZE:
             raise ValidationError(f"Expected 1–{MAX_BATCH_SIZE} batch requests.")
+        for claims, expected_type in ((reviewed_destinations, DestinationClaim), (reviewed_sources, SourceClaim)):
+            if claims is not None and (
+                not isinstance(claims, tuple) or len(claims) != len(requests)
+                or any(not isinstance(claim, expected_type) for claim in claims)
+            ):
+                raise ValidationError("Invalid reviewed file claims.")
         submissions = []
-        for request in requests:
+        for index, request in enumerate(requests):
             if not isinstance(request, ConversionRequest):
                 raise ValidationError("Invalid batch request.")
             validate_conversion_request(request)
@@ -69,6 +80,8 @@ class ConversionService:
                 f"Convert {request.input_path.name}", self._execute, (request,),
                 category=TaskCategory.CONVERSION, destination=request.output_path,
                 sources=(request.input_path,), allow_existing=request.overwrite,
+                expected_destination=reviewed_destinations[index] if reviewed_destinations is not None else None,
+                expected_sources=(reviewed_sources[index],) if reviewed_sources is not None else None,
             ))
         return self._task_manager.submit_batch("Convert files", tuple(submissions))
 

@@ -8,7 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from xenon.shared.tasks.scheduling import TaskCategory
-from xenon.shared.tasks.destinations import DestinationClaim
+from xenon.shared.tasks.destinations import DestinationClaim, SourceClaim
 
 MAX_BATCH_SIZE = 256
 
@@ -24,6 +24,7 @@ class TaskSubmission:
     sources: tuple[Path, ...] = ()
     allow_existing: bool | None = None
     expected_destination: DestinationClaim | None = None
+    expected_sources: tuple[SourceClaim, ...] | None = None
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name.strip():
@@ -45,6 +46,12 @@ class TaskSubmission:
             or self.expected_destination.requested != self.destination
         ):
             raise ValueError("Invalid reviewed destination.")
+        if self.expected_sources is not None and (
+            not isinstance(self.expected_sources, tuple)
+            or any(not isinstance(claim, SourceClaim) for claim in self.expected_sources)
+            or tuple(claim.requested for claim in self.expected_sources) != self.sources
+        ):
+            raise ValueError("Invalid reviewed sources.")
         # Snapshot the argument mapping; feature requests themselves are
         # immutable typed records rather than mutable UI state.
         object.__setattr__(self, "kwargs", MappingProxyType(dict(self.kwargs)))

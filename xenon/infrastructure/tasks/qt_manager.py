@@ -131,6 +131,11 @@ class TaskManager(QObject):
         self._assert_thread()
         return self._reservations.conflicts_with_output(claim)
 
+    def is_source_reserved(self, claim: SourceClaim) -> bool:
+        """Read-only preview of a conflicting writer; readers may coexist."""
+        self._assert_thread()
+        return self._reservations.conflicts_with_source(claim)
+
     def submit_batch(self, name: str, submissions: tuple[TaskSubmission, ...]) -> TaskBatch:
         """Reserve and register a complete batch before admitting any member."""
         if not isinstance(name, str) or not name.strip():
@@ -203,6 +208,8 @@ class TaskManager(QObject):
                     raise ValidationError(f"Output already exists: {claim.canonical}")
                 claims[task.id] = claim
             source_claims = tuple(SourceClaim.capture(path) for path in submission.sources)
+            if submission.expected_sources is not None and source_claims != submission.expected_sources:
+                raise ValidationError("An input source changed. Inspect the file again.")
             if source_claims:
                 sources[task.id] = source_claims
             cancellation_event = Event()
