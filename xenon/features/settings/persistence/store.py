@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
-from xenon.shared.appearance import Theme
+from xenon.shared.appearance import AppearancePreferences, Theme
 from xenon.shared.errors import ConfigurationError, ValidationError
 from xenon.shared.tasks.preferences import SchedulingPreferences
 from xenon.features.settings.domain.models import ApplicationSettings, validate_settings
@@ -115,78 +115,110 @@ class SettingsStore:
         return backup
 
     def _backup(self, label: str, expected: bytes | None = None) -> Path:
-        backup = self._path.with_name(
-            self._path.name + "." + label + "-" + uuid4().hex + ".bak"
-        )
-        created = False
-        try:
-            info = self._path.lstat()
-            if (not stat.S_ISREG(info.st_mode)
-                    or getattr(info, "st_file_attributes", 0)
-                    & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)):
-                raise ConfigurationError("Cannot back up a non-regular settings file.")
-            with self._path.open("rb") as source:
-                if expected is not None and source.read(len(expected) + 1) != expected:
-                    raise ConfigurationError("Settings changed before migration; original left intact.")
-                source.seek(0)
-                with backup.open("xb") as output:
-                    created = True
-                    if expected is None:
-                        shutil.copyfileobj(source, output)
-                    else:
-                        output.write(expected)
-                    output.flush()
-                    os.fsync(output.fileno())
-        except OSError as error:
-            if created:
-                try:
-                    backup.unlink()
-                except OSError:
-                    pass
-            raise ConfigurationError("Unable to back up settings; original left intact.") from error
-        return backup
+        return _backup_file(self._path, label, expected)
 
     def _write(self, data: bytes) -> None:
         _write_atomic(self._path, data, prefix=".settings-")
 
 
+APPEARANCE_SCHEMA_VERSION = 2
+
+
 class AppearanceStore:
-    """Keep appearance separate from the strict legacy dependency document."""
+    """Versioned preferences, separate from restart-bound settings."""
 
     def __init__(self, path: Path) -> None:
         if not isinstance(path, Path):
             raise ValidationError("Invalid appearance storage path.")
         self._path = path
 
-    def load(self) -> Theme:
+    def _read_bytes(self) -> bytes | None:
         try:
             with self._path.open("rb") as stream:
                 data = stream.read(MAX_SETTINGS_BYTES + 1)
         except FileNotFoundError:
-            return Theme.DARK
+            return None
         except OSError as error:
             raise ConfigurationError("Unable to read appearance preference.") from error
         if len(data) > MAX_SETTINGS_BYTES:
             raise ConfigurationError("Appearance preference is too large.")
+        return data
+
+    @staticmethod
+    def _decode(data: bytes) -> tuple[AppearancePreferences, int]:
         try:
             document = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object)
-            if (
-                not isinstance(document, dict)
-                or set(document) != {"version", "theme"}
-                or type(document["version"]) is not int
-                or document["version"] != 1
-                or not isinstance(document["theme"], str)
-            ):
+            if not isinstance(document, dict):
                 raise ConfigurationError("Invalid appearance preference.")
-            return Theme(document["theme"])
-        except (ValueError, UnicodeError, RecursionError) as error:
+            version = document.get("version")
+            if type(version) is not int or version not in (1, APPEARANCE_SCHEMA_VERSION):
+                raise ConfigurationError("Unsupported appearance version.")
+            expected = {"version", "theme"}
+            if version == APPEARANCE_SCHEMA_VERSION:
+                expected.add("accent")
+            if set(document) != expected or not isinstance(document["theme"], str):
+                raise ConfigurationError("Invalid appearance preference.")
+            return AppearancePreferences(Theme(document["theme"]), document.get("accent")), version
+        except (ValueError, UnicodeError, RecursionError, ValidationError) as error:
             raise ConfigurationError("Unable to decode appearance preference.") from error
 
-    def save(self, theme: Theme) -> None:
-        if not isinstance(theme, Theme):
-            raise ValidationError("Invalid theme preference.")
-        data = json.dumps({"version": 1, "theme": theme.value}, indent=2).encode("utf-8") + b"\n"
+    def load(self) -> AppearancePreferences:
+        data = self._read_bytes()
+        return AppearancePreferences() if data is None else self._decode(data)[0]
+
+    def save(self, preferences: AppearancePreferences) -> None:
+        if not isinstance(preferences, AppearancePreferences):
+            raise ValidationError("Invalid appearance preferences.")
+        data = json.dumps({
+            "version": APPEARANCE_SCHEMA_VERSION,
+            "theme": preferences.theme.value,
+            "accent": preferences.accent,
+        }, indent=2).encode("utf-8") + b"\n"
+        # Preserve the old document on the first change. An explicit new
+        # appearance choice may recover an invalid document, but not erase it.
+        original = self._read_bytes()
+        if original is not None:
+            try:
+                _, version = self._decode(original)
+            except ConfigurationError:
+                _backup_file(self._path, "invalid", original)
+            else:
+                if version == 1:
+                    _backup_file(self._path, "v1", original)
         _write_atomic(self._path, data, prefix=".appearance-")
+
+
+def _backup_file(path: Path, label: str, expected: bytes | None = None) -> Path:
+    backup = path.with_name(
+        path.name + "." + label + "-" + uuid4().hex + ".bak"
+    )
+    created = False
+    try:
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode)
+                or getattr(info, "st_file_attributes", 0)
+                & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)):
+            raise ConfigurationError("Cannot back up a non-regular settings file.")
+        with path.open("rb") as source:
+            if expected is not None and source.read(len(expected) + 1) != expected:
+                raise ConfigurationError("Settings changed before migration; original left intact.")
+            source.seek(0)
+            with backup.open("xb") as output:
+                created = True
+                if expected is None:
+                    shutil.copyfileobj(source, output)
+                else:
+                    output.write(expected)
+                output.flush()
+                os.fsync(output.fileno())
+    except OSError as error:
+        if created:
+            try:
+                backup.unlink()
+            except OSError:
+                pass
+        raise ConfigurationError("Unable to back up settings; original left intact.") from error
+    return backup
 
 
 def _write_atomic(path: Path, data: bytes, *, prefix: str) -> None:

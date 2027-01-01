@@ -206,7 +206,7 @@ def test_managed_install_progress_and_terminal_state(
 def test_theme_switch_persists_without_saving_dependency_edits(context, tmp_path, qtbot):
     from xenon.features.settings.application.service import AppearanceService
     from xenon.features.settings.persistence.store import AppearanceStore
-    from xenon.shared.appearance import Theme
+    from xenon.shared.appearance import AppearancePreferences, Theme
 
     _, service, dependency_store = context
     appearance = AppearanceService(AppearanceStore(tmp_path / 'appearance.json'))
@@ -216,12 +216,12 @@ def test_theme_switch_persists_without_saving_dependency_edits(context, tmp_path
     )
     qtbot.addWidget(page)
     changed = []
-    page.theme_changed.connect(changed.append)
+    page.appearance_changed.connect(changed.append)
     page._ffmpeg_path.setText(r'C:\Tools')
     page._theme_combo.setCurrentIndex(page._theme_combo.findData(Theme.LIGHT.value))
-    assert changed == [Theme.LIGHT]
+    assert changed == [AppearancePreferences(Theme.LIGHT)]
     assert appearance.theme == Theme.LIGHT
-    assert AppearanceStore(tmp_path / 'appearance.json').load() == Theme.LIGHT
+    assert AppearanceStore(tmp_path / 'appearance.json').load() == AppearancePreferences(Theme.LIGHT)
     assert page._ffmpeg_path.text() == r'C:\Tools'
     dependency_store.save.assert_not_called()
     assert not service.restart_required
@@ -234,11 +234,11 @@ def test_theme_switch_persists_without_saving_dependency_edits(context, tmp_path
 def test_theme_switch_failed_write_restores_selection(context, qtbot):
     from xenon.features.settings.application.service import AppearanceService
     from xenon.features.settings.persistence.store import AppearanceStore
-    from xenon.shared.appearance import Theme
+    from xenon.shared.appearance import AppearancePreferences, Theme
 
     _, service, _ = context
     store = Mock(spec=AppearanceStore)
-    store.load.return_value = Theme.DARK
+    store.load.return_value = AppearancePreferences()
     store.save.side_effect = ConfigurationError('Unable to save appearance.')
     appearance = AppearanceService(store)
     page = SettingsPage(
@@ -247,7 +247,7 @@ def test_theme_switch_failed_write_restores_selection(context, qtbot):
     )
     qtbot.addWidget(page)
     changed = []
-    page.theme_changed.connect(changed.append)
+    page.appearance_changed.connect(changed.append)
     page._theme_combo.setCurrentIndex(page._theme_combo.findData(Theme.LIGHT.value))
     assert appearance.theme == Theme.DARK
     assert page._theme_combo.currentData() == Theme.DARK.value
@@ -553,5 +553,89 @@ def test_updates_category_and_search_reveal_actual_panel(context, qtbot, tmp_pat
         assert not panel.isHidden()
         assert page._category_buttons[SettingsCategory.UPDATES].isChecked()
         assert not page.show_category("missing")
+    finally:
+        page.dispose()
+
+
+def test_accent_picker_search_cancel_save_theme_and_reset(context, qtbot, tmp_path, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from xenon.features.settings.application.service import AppearanceService
+    from xenon.features.settings.persistence.store import AppearanceStore
+    from xenon.shared.appearance import AppearancePreferences, Theme
+
+    _, service, store = context
+    path = tmp_path / "appearance.json"
+    appearance = AppearanceService(AppearanceStore(path))
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()),
+                        Mock(availability=YtDlpAvailability()), appearance_service=appearance)
+    qtbot.addWidget(page)
+    changed = []
+    page.appearance_changed.connect(changed.append)
+    try:
+        page._settings_search.setText("accent palette")
+        rows = next(rows for _, _, keys, rows in page._sections if "accent" in keys)
+        assert not rows["accent"].isHidden()
+        assert rows["theme"].isHidden()
+        assert not page._reset_accent_button.isEnabled()
+
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor())
+        page._accent_button.click()
+        assert not path.exists()
+        assert changed == []
+
+        page._ffmpeg_path.setText(r"C:\Tools")
+        page._scheduling_fields["max_concurrent_downloads"].setValue(4)
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("#CC67E3"))
+        page._accent_button.click()
+        assert changed == [AppearancePreferences(Theme.DARK, "#CC67E3")]
+        assert page._accent_button.text() == "#CC67E3"
+        assert AppearanceStore(path).load() == appearance.preferences
+        assert page._reset_accent_button.isEnabled()
+        page._settings_search.clear()
+        page._theme_combo.setCurrentIndex(page._theme_combo.findData(Theme.LIGHT.value))
+        assert appearance.preferences == AppearancePreferences(Theme.LIGHT, "#CC67E3")
+        assert changed[-1] == appearance.preferences
+        page._reset_accent_button.click()
+        assert appearance.preferences == AppearancePreferences(Theme.LIGHT)
+        assert AppearanceStore(path).load() == appearance.preferences
+        assert changed[-1] == appearance.preferences
+        assert page._accent_button.text() == "Default"
+        assert not page._reset_accent_button.isEnabled()
+        assert page._ffmpeg_path.text() == r"C:\Tools"
+        assert page._scheduling_fields["max_concurrent_downloads"].value() == 4
+        store.save.assert_not_called()
+    finally:
+        page.dispose()
+
+
+def test_failed_accent_save_keeps_current_swatch_and_does_not_emit(context, qtbot, monkeypatch):
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    from xenon.features.settings.application.service import AppearanceService
+    from xenon.features.settings.persistence.store import AppearanceStore
+    from xenon.shared.appearance import AppearancePreferences, Theme
+
+    _, service, _ = context
+    store = Mock(spec=AppearanceStore)
+    store.load.return_value = AppearancePreferences(Theme.DARK, "#123456")
+    store.save.side_effect = ConfigurationError("save failed")
+    appearance = AppearanceService(store)
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()),
+                        Mock(availability=YtDlpAvailability()), appearance_service=appearance)
+    qtbot.addWidget(page)
+    changed = []
+    page.appearance_changed.connect(changed.append)
+    try:
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("#ABCDEF"))
+        page._accent_button.click()
+        assert appearance.accent == "#123456"
+        assert page._accent_button.text() == "#123456"
+        assert not page._theme_feedback.isHidden()
+        assert "save failed" in page._theme_feedback.text()
+        page._reset_accent_button.click()
+        assert appearance.accent == "#123456"
+        assert page._reset_accent_button.isEnabled()
+        assert changed == []
     finally:
         page.dispose()

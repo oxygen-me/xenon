@@ -14,7 +14,7 @@ from xenon.gui.icons import set_themed_icon
 from xenon.gui.shell.navigation import PageId
 from xenon.gui.shell.navigation_item import NavigationItem
 from xenon.gui.theme.stylesheet import (
-    THEME_PROPERTY, apply_styles, create_palette, create_stylesheet,
+    ACCENT_PROPERTY, THEME_PROPERTY, apply_styles, create_palette, create_stylesheet, current_colors,
 )
 from xenon.gui.theme.tokens import Dimensions, colors_for
 from xenon.shared.appearance import Theme
@@ -29,6 +29,7 @@ def styled_app(qt_app):
     # earlier fixtures have already scheduled for destruction.
     flush_deferred_deletes()
     previous = qt_app.property(THEME_PROPERTY)
+    previous_accent = qt_app.property(ACCENT_PROPERTY)
     palette = qt_app.palette()
     font = qt_app.font()
     stylesheet = qt_app.styleSheet()
@@ -42,6 +43,7 @@ def styled_app(qt_app):
     if style and qt_app.style().objectName() != style:
         qt_app.setStyle(style)
     qt_app.setProperty(THEME_PROPERTY, previous)
+    qt_app.setProperty(ACCENT_PROPERTY, previous_accent)
     if qt_app.font() != font:
         qt_app.setFont(font)
     if qt_app.palette() != palette:
@@ -281,3 +283,35 @@ def test_lettermark_uses_primary_and_refreshes_on_theme_change(styled_app, qtbot
     assert assert_mark(Theme.LIGHT) != dark
     apply_styles(styled_app, Theme.DARK)
     assert assert_mark(Theme.DARK) == dark
+
+
+def test_live_accent_refreshes_hidden_icons_and_preserves_library_colors(styled_app, qtbot):
+    from xenon.features.library.domain.categories import LibraryMediaType
+    from xenon.features.library.presentation.category_icons import category_icon
+
+    apply_styles(styled_app, Theme.DARK)
+    navigation = NavigationItem(PageId.HOME)
+    qtbot.addWidget(navigation)
+    navigation.setChecked(True)
+    default_icon = navigation._icon_label.pixmap().toImage()
+    category = LibraryMediaType.AUDIO
+    default_category = category_icon(category).pixmap(18, 18).toImage()
+
+    seed = "#CC67E3"
+    apply_styles(styled_app, Theme.DARK, seed)
+    colors = colors_for(Theme.DARK, seed)
+    assert styled_app.property(ACCENT_PROPERTY) == seed
+    assert current_colors() == colors
+    assert styled_app.palette().color(QPalette.ColorRole.Highlight) == QColor(colors.SELECTION)
+    assert colors.ACCENT in styled_app.styleSheet()
+    assert navigation._icon_label.pixmap().toImage() != default_icon
+    assert category_icon(category).pixmap(18, 18).toImage() == default_category
+
+    apply_styles(styled_app, Theme.LIGHT, seed)
+    assert current_colors() == colors_for(Theme.LIGHT, seed)
+    assert category_icon(category).pixmap(18, 18).toImage() != default_category
+
+    apply_styles(styled_app, Theme.DARK)
+    assert styled_app.property(ACCENT_PROPERTY) is None
+    assert current_colors() == colors_for(Theme.DARK)
+    assert navigation._icon_label.pixmap().toImage() == default_icon

@@ -2,8 +2,9 @@
 
 from xenon.features.library.domain.categories import LibraryMediaType
 from xenon.gui.icons import get_icon
-from xenon.gui.theme.stylesheet import current_colors
-from xenon.gui.theme.tokens import DARK_COLORS, Dimensions
+from xenon.gui.theme.stylesheet import current_colors, current_theme
+from xenon.gui.theme.tokens import Dimensions
+from xenon.shared.appearance import Theme
 
 
 GRID_ICON_SIZE = 48
@@ -26,5 +27,5 @@ def category_icon(category, size=Dimensions.ICON_MEDIUM):
     colors = current_colors()
     name = category.value if category in _CATEGORY_COLORS else "file"
     pair = _CATEGORY_COLORS.get(category)
-    color = pair[0 if colors == DARK_COLORS else 1] if pair else colors.TEXT_SECONDARY
+    color = pair[0 if current_theme() is Theme.DARK else 1] if pair else colors.TEXT_SECONDARY
     return get_icon(name, color=color, size=size, preserve_selection_color=True)

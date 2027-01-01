@@ -18,8 +18,8 @@ from xenon.gui.theme.tokens import (
 )
 
 
-def create_palette(theme: Theme = Theme.DARK) -> QPalette:
-    colors = colors_for(theme)
+def create_palette(theme: Theme = Theme.DARK, accent: str | None = None) -> QPalette:
+    colors = colors_for(theme, accent)
     palette = QPalette()
     role = QPalette.ColorRole
 
@@ -66,8 +66,8 @@ def create_palette(theme: Theme = Theme.DARK) -> QPalette:
     return palette
 
 
-def create_stylesheet(theme: Theme = Theme.DARK) -> str:
-    colors = colors_for(theme)
+def create_stylesheet(theme: Theme = Theme.DARK, accent: str | None = None) -> str:
+    colors = colors_for(theme, accent)
     controls = Path(__file__).resolve().parents[2] / "assets" / "icons" / "controls"
     chevron = (controls / f"chevron-{theme.value}.svg").as_posix()
     chevron_disabled = (controls / f"chevron-{theme.value}-disabled.svg").as_posix()
@@ -233,11 +233,14 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             border-color: {colors.FOCUS};
         }}
 
+        QColorDialog QSpinBox,
         QSpinBox[schedulingLimit="true"] {{
             padding-right: 26px;
         }}
 
+        QColorDialog QSpinBox::up-button,
         QSpinBox[schedulingLimit="true"]::up-button,
+        QColorDialog QSpinBox::down-button,
         QSpinBox[schedulingLimit="true"]::down-button {{
             subcontrol-origin: border;
             width: 24px;
@@ -245,42 +248,53 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
             background: transparent;
         }}
 
+        QColorDialog QSpinBox::up-button,
         QSpinBox[schedulingLimit="true"]::up-button {{
             subcontrol-position: top right;
             border-top-right-radius: {Radius.CONTROL}px;
         }}
 
+        QColorDialog QSpinBox::down-button,
         QSpinBox[schedulingLimit="true"]::down-button {{
             subcontrol-position: bottom right;
             border-bottom-right-radius: {Radius.CONTROL}px;
         }}
 
+        QColorDialog QSpinBox::up-button:hover,
         QSpinBox[schedulingLimit="true"]::up-button:hover,
+        QColorDialog QSpinBox::down-button:hover,
         QSpinBox[schedulingLimit="true"]::down-button:hover {{
             background: {colors.HOVER};
         }}
 
+        QColorDialog QSpinBox::up-arrow,
         QSpinBox[schedulingLimit="true"]::up-arrow {{
             image: url("{chevron_up}");
             width: 16px;
             height: 16px;
         }}
 
+        QColorDialog QSpinBox::down-arrow,
         QSpinBox[schedulingLimit="true"]::down-arrow {{
             image: url("{chevron}");
             width: 16px;
             height: 16px;
         }}
 
+        QColorDialog QSpinBox::up-arrow:disabled,
         QSpinBox[schedulingLimit="true"]::up-arrow:disabled,
+        QColorDialog QSpinBox::up-arrow:off,
         QSpinBox[schedulingLimit="true"]::up-arrow:off {{
             image: url("{chevron_up_disabled}");
         }}
 
+        QColorDialog QSpinBox::down-arrow:disabled,
         QSpinBox[schedulingLimit="true"]::down-arrow:disabled,
+        QColorDialog QSpinBox::down-arrow:off,
         QSpinBox[schedulingLimit="true"]::down-arrow:off {{
             image: url("{chevron_disabled}");
         }}
+
 
         /* Combo boxes: one flat control rather than a separate native arrow button. */
 
@@ -829,18 +843,25 @@ def create_stylesheet(theme: Theme = Theme.DARK) -> str:
 
 
 THEME_PROPERTY = "xenonTheme"
+ACCENT_PROPERTY = "xenonAccent"
+
+
+def current_theme() -> Theme:
+    application = QApplication.instance()
+    value = application.property(THEME_PROPERTY) if application is not None else None
+    return Theme(value) if value is not None else Theme.DARK
 
 
 def current_colors() -> ColorPalette:
     application = QApplication.instance()
-    value = application.property(THEME_PROPERTY) if application is not None else None
-    return colors_for(Theme(value) if value is not None else Theme.DARK)
+    accent = application.property(ACCENT_PROPERTY) if application is not None else None
+    return colors_for(current_theme(), accent)
 
 
-def apply_styles(application: QApplication, theme: Theme = Theme.DARK) -> None:
+def apply_styles(application: QApplication, theme: Theme = Theme.DARK, accent: str | None = None) -> None:
     # Validate and prepare styling before changing the application.
-    palette = create_palette(theme)
-    stylesheet = create_stylesheet(theme)
+    palette = create_palette(theme, accent)
+    stylesheet = create_stylesheet(theme, accent)
 
     if application.property(THEME_PROPERTY) is None:
         application.setStyle("Fusion")
@@ -849,6 +870,7 @@ def apply_styles(application: QApplication, theme: Theme = Theme.DARK) -> None:
         application.setFont(font)
 
     application.setProperty(THEME_PROPERTY, theme.value)
+    application.setProperty(ACCENT_PROPERTY, accent)
     application.setPalette(palette)
     application.setStyleSheet(stylesheet)
 

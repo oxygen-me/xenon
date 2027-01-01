@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from xenon.shared.appearance import Theme
+from xenon.shared.appearance import AppearancePreferences
 from xenon.shared.errors import ValidationError, XenonError
 from xenon.shared.media.handoff import (
     HandoffTarget, MediaBatchHandoff, MediaHandoff, validate_batch_handoff, validate_handoff_file,
@@ -354,8 +354,8 @@ class Shell(QMainWindow):
                 request_restart=self._request_restart,
                 appearance_service=self._appearance_service,
             )
-            self._settings_page.theme_changed.connect(
-                self._apply_theme
+            self._settings_page.appearance_changed.connect(
+                self._apply_appearance
             )
             self.register_page(PageId.SETTINGS, self._settings_page)
 
@@ -368,8 +368,8 @@ class Shell(QMainWindow):
         installation = availability.installation
         return PreviewTools(installation.ffmpeg_path, installation.ffprobe_path)
 
-    def _apply_theme(self, theme: Theme) -> None:
-        apply_styles(QApplication.instance(), theme)
+    def _apply_appearance(self, preferences: AppearancePreferences) -> None:
+        apply_styles(QApplication.instance(), preferences.theme, preferences.accent)
 
     def accept_external_launch(self, request: LaunchRequest) -> bool:
         """Queue a validated secondary launch without opening a nested dialog."""

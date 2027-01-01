@@ -20,6 +20,7 @@ class TestSettingsCatalogue(TestCase):
 
     def test_searches_actual_metadata(self):
         self.assertEqual(self.matches("  Dark THEME "), {"theme"})
+        self.assertEqual(self.matches("accent palette"), {"accent"})
         self.assertEqual(self.matches("YT-DLP executable"), {"ytdlp_path"})
         self.assertEqual(self.matches("custom tool paths"), {"ffmpeg_path", "ytdlp_path"})
         self.assertEqual(self.matches("release page"), {"application_updates"})

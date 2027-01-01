@@ -120,7 +120,7 @@ class XenonApplication:
             logging.getLogger(__name__).warning(
                 "Using default appearance: %s", self.appearance_service.startup_error
             )
-        apply_styles(self.qt_app, self.appearance_service.theme)
+        apply_styles(self.qt_app, self.appearance_service.theme, self.appearance_service.accent)
 
         self.task_manager = TaskManager(self.event_bus, preferences=settings.scheduling)
 

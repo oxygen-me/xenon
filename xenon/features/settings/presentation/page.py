@@ -4,8 +4,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSignalBlocker, Signal
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QFileDialog, QMessageBox, QHBoxLayout, QLineEdit, QPushButton,
+    QButtonGroup, QColorDialog, QComboBox, QFileDialog, QMessageBox, QHBoxLayout, QLineEdit, QPushButton,
     QProgressBar, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -21,7 +22,7 @@ from xenon.shared.tasks.preferences import SchedulingPreferences, SCHEDULING_MAX
 from xenon.features.settings.presentation.catalogue import (
     CATEGORY_LABELS, ENTRIES, SCHEDULING_ENTRIES, SettingsCategory,
 )
-from xenon.gui.theme.tokens import Dimensions, Spacing
+from xenon.gui.theme.tokens import Dimensions, Spacing, colors_for
 from xenon.gui.components.workspace_page import WorkspacePage, WorkspaceSection, workspace_label
 from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.presentation.feedback import FeedbackTone
@@ -36,7 +37,7 @@ from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 
 
 class SettingsPage(WorkspacePage):
-    theme_changed = Signal(object)
+    appearance_changed = Signal(object)
 
     def __init__(self, service, event_bus, ffmpeg, ytdlp, parent=None, *, task_manager=None, tools_root=None, dependency_recovery=(), update_root=None, request_update_install=None, appearance_service=None, request_restart=None):
         super().__init__("Settings", parent)
@@ -249,28 +250,60 @@ class SettingsPage(WorkspacePage):
 
     def _build_appearance(self):
         section = WorkspaceSection("Appearance", framed=True)
-        row = QHBoxLayout()
+        theme_row = QWidget()
+        row = QHBoxLayout(theme_row)
+        row.setContentsMargins(0, 0, 0, 0)
         label = workspace_label("Theme", "secondary")
         self._theme_combo = QComboBox()
         self._theme_combo.setAccessibleName("Theme")
         label.setBuddy(self._theme_combo)
-        row.addWidget(label)
+        row.addWidget(label, 1)
         for theme, name in ((Theme.LIGHT, "Light"), (Theme.DARK, "Dark")):
             self._theme_combo.addItem(name, theme.value)
-        self._theme_combo.setCurrentIndex(
-            self._theme_combo.findData(self._appearance_service.theme.value)
-        )
         row.addWidget(self._theme_combo)
-        row.addWidget(workspace_label("Applies immediately", "secondary"))
-        row.addStretch()
-        section.body.addLayout(row)
+        section.body.addWidget(theme_row)
+
+        accent_row = QWidget()
+        row = QHBoxLayout(accent_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        label = workspace_label("Accent color", "secondary")
+        self._accent_button = QPushButton()
+        self._accent_button.setAccessibleName("Choose accent color")
+        self._accent_button.clicked.connect(self._choose_accent)
+        self._reset_accent_button = QPushButton("Use default")
+        self._reset_accent_button.setAccessibleName("Reset accent color")
+        self._reset_accent_button.clicked.connect(self._reset_accent)
+        label.setBuddy(self._accent_button)
+        row.addWidget(label, 1)
+        row.addWidget(self._accent_button)
+        row.addWidget(self._reset_accent_button)
+        section.body.addWidget(accent_row)
+
         self._theme_feedback = self._feedback_label()
         error = self._appearance_service.startup_error or ""
         self._theme_feedback.set_feedback(error, FeedbackTone.ERROR)
         self._theme_feedback.setVisible(bool(error))
         section.body.addWidget(self._theme_feedback)
-        self._register_section(SettingsCategory.APPEARANCE, section, ("theme",))
+        self._register_section(SettingsCategory.APPEARANCE, section, ("theme", "accent"),
+                               rows={"theme": theme_row, "accent": accent_row})
+        self._refresh_appearance_controls()
         self._theme_combo.currentIndexChanged.connect(self._change_theme)
+
+    def _refresh_appearance_controls(self):
+        preferences = self._appearance_service.preferences
+        with QSignalBlocker(self._theme_combo):
+            self._theme_combo.setCurrentIndex(self._theme_combo.findData(preferences.theme.value))
+        effective = colors_for(preferences.theme, preferences.accent).ACCENT
+        swatch = QPixmap(16, 16)
+        swatch.fill(QColor(effective))
+        self._accent_button.setIcon(QIcon(swatch))
+        self._accent_button.setText(preferences.accent or "Default")
+        self._accent_button.setToolTip(
+            f"Choose accent color (displayed as {effective} for contrast). Changes apply immediately."
+        )
+        self._reset_accent_button.setEnabled(
+            not self._disposed and (preferences.accent is not None or self._appearance_service.startup_error is not None)
+        )
 
     def _build_scheduling(self):
         section = WorkspaceSection("Task concurrency", framed=True)
@@ -579,23 +612,37 @@ class SettingsPage(WorkspacePage):
     def _change_theme(self, index):
         if self._disposed or not self.isEnabled() or index < 0:
             return
-        theme = Theme(self._theme_combo.itemData(index))
+        self._commit_appearance(self._appearance_service.set_theme, Theme(self._theme_combo.itemData(index)))
+
+    def _choose_accent(self):
+        if self._disposed or not self.isEnabled():
+            return
+        preferences = self._appearance_service.preferences
+        initial = preferences.accent or colors_for(preferences.theme).ACCENT
+        color = QColorDialog.getColor(
+            QColor(initial), self, "Choose accent color", QColorDialog.ColorDialogOption.DontUseNativeDialog,
+        )
+        if color.isValid() and not self._disposed and self.isEnabled():
+            self._commit_appearance(self._appearance_service.set_accent, color.name())
+
+    def _reset_accent(self):
+        if not self._disposed and self.isEnabled():
+            self._commit_appearance(self._appearance_service.set_accent, None)
+
+    def _commit_appearance(self, setter, value):
+        previous = self._appearance_service.preferences
         try:
-            self._appearance_service.set_theme(theme)
+            setter(value)
         except XenonError as error:
-            previous = self._theme_combo.blockSignals(True)
-            try:
-                self._theme_combo.setCurrentIndex(
-                    self._theme_combo.findData(self._appearance_service.theme.value)
-                )
-            finally:
-                self._theme_combo.blockSignals(previous)
+            self._refresh_appearance_controls()
             self._theme_feedback.set_feedback(str(error), FeedbackTone.ERROR)
             self._theme_feedback.show()
             return
+        self._refresh_appearance_controls()
         self._theme_feedback.set_feedback("")
         self._theme_feedback.hide()
-        self.theme_changed.emit(theme)
+        if self._appearance_service.preferences != previous:
+            self.appearance_changed.emit(self._appearance_service.preferences)
 
     def _refresh_managed(self):
         self._pending_replacement = False
@@ -846,6 +893,10 @@ class SettingsPage(WorkspacePage):
         self._disposed = True
         self._restart_button.setEnabled(False)
         self._settings_search.setEnabled(False)
+        if self._appearance_service is not None:
+            self._theme_combo.setEnabled(False)
+            self._accent_button.setEnabled(False)
+            self._reset_accent_button.setEnabled(False)
         for button in self._category_buttons.values():
             button.setEnabled(False)
         for field in self._scheduling_fields.values():

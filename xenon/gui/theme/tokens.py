@@ -1,9 +1,10 @@
 """Shared visual design tokens for Xenon."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import lru_cache
 from typing import Final
 
-from xenon.shared.appearance import Theme
+from xenon.shared.appearance import Theme, normalize_accent
 
 
 @dataclass(frozen=True)
@@ -61,12 +62,69 @@ LIGHT_COLORS: Final = ColorPalette(
 )
 
 
-def colors_for(theme: Theme) -> ColorPalette:
+def _rgb(color: str) -> tuple[int, int, int]:
+    return tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
+
+
+def _mix(first: str, second: str, fraction: float) -> str:
+    return "#" + "".join(f"{round(a + (b - a) * fraction):02X}"
+                         for a, b in zip(_rgb(first), _rgb(second)))
+
+
+def _luminance(color: str) -> float:
+    channels = (channel / 255 for channel in _rgb(color))
+    return sum(weight * (value / 12.92 if value <= 0.04045
+                         else ((value + 0.055) / 1.055) ** 2.4)
+               for value, weight in zip(channels, (0.2126, 0.7152, 0.0722)))
+
+
+def _contrast(first: str, second: str) -> float:
+    low, high = sorted((_luminance(first), _luminance(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
+@lru_cache(maxsize=128)
+def colors_for(theme: Theme, accent: str | None = None) -> ColorPalette:
     if theme == Theme.DARK:
-        return DARK_COLORS
-    if theme == Theme.LIGHT:
-        return LIGHT_COLORS
-    raise ValueError(f"Unknown theme: {theme!r}")
+        base = DARK_COLORS
+    elif theme == Theme.LIGHT:
+        base = LIGHT_COLORS
+    else:
+        raise ValueError(f"Unknown theme: {theme!r}")
+    accent = normalize_accent(accent)
+    if accent is None:
+        return base
+
+    # Keep the chosen hue where possible. Bring very dark/light colors
+    # toward the readable end of the theme before using them for indicators.
+    surfaces = (base.BACKGROUND, base.SIDEBAR, base.SURFACE, base.CONTROL)
+    target = "#FFFFFF" if theme == Theme.DARK else "#000000"
+    requested = accent
+    for step in range(101):
+        accent = _mix(requested, target, step / 100)
+        if all(_contrast(accent, surface) >= 4.5 for surface in surfaces):
+            break
+
+    def tinted(surface: str, amount: int, *, focus: bool = True) -> str:
+        # Reduce the tint if it compromises text or keyboard focus. Quantize
+        # the fraction before checking the actual rendered eight-bit colors.
+        for step in range(amount, -1, -1):
+            candidate = _mix(surface, accent, step / 100)
+            if (_contrast(base.TEXT_PRIMARY, candidate) >= 4.5
+                    and _contrast(base.TEXT_SECONDARY, candidate) >= 4.5
+                    and (not focus or _contrast(accent, candidate) >= 3)):
+                return candidate
+        return surface
+
+    selected = tinted(base.SURFACE, 24)
+    return replace(
+        base,
+        ACCENT=accent, FOCUS=accent,
+        HOVER=tinted(base.CONTROL, 9),
+        SELECTED=selected, SELECTION=selected,
+        PRESSED=tinted(base.CONTROL, 24),
+        PROGRESS_FILL=tinted(base.SURFACE, 38, focus=False),
+    )
 
 
 class Typography:

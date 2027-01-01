@@ -77,6 +77,30 @@ schema or default values, and retains the existing dependency/update
 workflows. Additional preferences, visual refinement, onboarding and the
 managed dependency catalogue are subsequent work.
 
+### Appearance schema and accent checkpoint
+
+`appearance.json` schema 2 contains `theme` (`light` or `dark`) and
+`accent` (null for the current theme's built-in palette, or an opaque
+six-digit RGB hex string). Default is dark with no override. Legacy
+schema 1 loads without any write and preserves its theme. The first
+explicit appearance change retains a byte-for-byte
+`appearance.json.v1-*.bak` before atomically publishing schema 2.
+Invalid documents use default appearance at startup without being
+modified; explicit recovery through an appearance choice backs up the
+original readable document first. A failed save leaves the current
+appearance and other settings intact. Older clients require the legacy
+backup for downgrade testing.
+
+Settings → Appearance exposes a color picker, chosen-color hex value,
+contrast-adjusted swatch and Use default action. Accepting a choice saves
+and applies it immediately; cancelling does not save. The chosen seed is
+preserved across Light/Dark switches; resetting only the accent preserves
+the theme. Neither operation commits outstanding tool-path or task-limit
+edits. Native Qt palette, stylesheet and themed icons are refreshed
+through the existing live-theme pathway, including hidden pages.
+Motion preferences will be exposed alongside working animation behavior
+rather than as dormant controls.
+
 ## First-run and 2.0 upgrade onboarding
 
 Fresh users and profiles upgrading to 2.0 should get a concise, one-time

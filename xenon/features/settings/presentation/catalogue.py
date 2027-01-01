@@ -80,6 +80,9 @@ SCHEDULING_ENTRIES = (
 ENTRIES = {entry.key: entry for entry in (
     SettingEntry("theme", SettingsCategory.APPEARANCE, "Theme",
                  "Light or dark interface; applies immediately.", "color colour display mode ui visual"),
+    SettingEntry("accent", SettingsCategory.APPEARANCE, "Accent color",
+                 "Custom highlight, selection and focus color; applies immediately.",
+                 "colour picker hex rgb tint highlight selection focus palette default reset ui visual"),
     *SCHEDULING_ENTRIES,
     SettingEntry("ffmpeg_tool", SettingsCategory.DEPENDENCIES, "FFmpeg / FFprobe",
                  "Inspect, convert and process media files.",

@@ -27,6 +27,20 @@ installer sizes; use distinct master art and verify small-resolution ICOs.
   explicit animation setting. No forced wait, expensive per-frame layout,
   animation of every interaction or invisible input targets.
 
+### Accent checkpoint
+
+The built-in Light/Dark palettes remain untouched when no override is
+chosen. Custom RGB seeds produce an accessible accent and focus color
+with subtle derived hover, pressed, selected, text-selection and progress
+surfaces. Adjust the displayed accent toward the readable end of the
+theme as needed, without altering the saved choice. The custom palette
+targets at least 4.5:1 accent contrast on base surfaces, 3:1 focus contrast
+on interactive surfaces, and 4.5:1 primary/secondary text contrast on
+derived interaction surfaces. Status and file-category colors, base
+surfaces, typography and branding remain independent of user accent.
+This is a functional foundation; overall visual polish, animation
+implementation and final branding decisions remain separate checkpoints.
+
 ## Drop overlay
 
 Library, Inspect and Convert currently disagree in appearance/coverage;

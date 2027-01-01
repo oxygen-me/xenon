@@ -3,8 +3,8 @@
 from dataclasses import replace
 from pathlib import Path
 
-from xenon.shared.appearance import Theme
-from xenon.shared.errors import ConfigurationError
+from xenon.shared.appearance import AppearancePreferences, Theme
+from xenon.shared.errors import ConfigurationError, ValidationError
 from xenon.shared.events.bus import EventBus
 from xenon.shared.events.types import SchedulingPreferencesChanged
 from xenon.features.settings.domain.models import ApplicationSettings
@@ -60,28 +60,44 @@ class SettingsService:
 
 
 class AppearanceService:
-    """A live preference independent of restart-bound dependency overrides."""
+    """Live appearance preferences, independent of dependency overrides."""
 
     def __init__(self, store: AppearanceStore) -> None:
         self._store = store
         self._startup_error: str | None = None
         try:
-            self._theme = store.load()
+            self._preferences = store.load()
         except ConfigurationError as error:
-            self._theme = Theme.DARK
+            self._preferences = AppearancePreferences()
             self._startup_error = str(error)
 
     @property
+    def preferences(self) -> AppearancePreferences:
+        return self._preferences
+
+    @property
     def theme(self) -> Theme:
-        return self._theme
+        return self._preferences.theme
+
+    @property
+    def accent(self) -> str | None:
+        return self._preferences.accent
 
     @property
     def startup_error(self) -> str | None:
         return self._startup_error
 
     def set_theme(self, theme: Theme) -> None:
-        # Apply only after a successful write. An explicit appearance choice
-        # can replace an invalid appearance-only document, not settings.json.
-        self._store.save(theme)
-        self._theme = theme
+        self.set_preferences(replace(self._preferences, theme=theme))
+
+    def set_accent(self, accent: str | None) -> None:
+        self.set_preferences(replace(self._preferences, accent=accent))
+
+    def set_preferences(self, preferences: AppearancePreferences) -> None:
+        # Never apply unsaved values. Explicit selection also recovers an
+        # invalid appearance document after the original is backed up.
+        if not isinstance(preferences, AppearancePreferences):
+            raise ValidationError("Invalid appearance preferences.")
+        self._store.save(preferences)
+        self._preferences = preferences
         self._startup_error = None
