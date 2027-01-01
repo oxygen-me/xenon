@@ -8,6 +8,7 @@ from xenon.shared.tasks.models import Task, TaskStatus
 def format_task_status(status: TaskStatus) -> str:
     return {
         TaskStatus.PENDING: "Pending",
+        TaskStatus.QUEUED: "Queued",
         TaskStatus.RUNNING: "Running",
         TaskStatus.CANCELLING: "Cancelling",
         TaskStatus.COMPLETED: "Completed",
@@ -20,7 +21,7 @@ def format_task_progress(task: Task) -> str:
     if task.status == TaskStatus.COMPLETED:
         return "100%"
 
-    if task.status == TaskStatus.PENDING:
+    if task.status in (TaskStatus.PENDING, TaskStatus.QUEUED):
         return "—"
 
     if task.progress is None:
@@ -30,7 +31,7 @@ def format_task_progress(task: Task) -> str:
 
 
 def can_cancel_task(task: Task) -> bool:
-    return task.status == TaskStatus.RUNNING
+    return task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING)
 
 
 class TaskFilter(Enum):
@@ -52,6 +53,7 @@ def task_matches_filter(task: Task, selection: TaskFilter) -> bool:
 def task_status_message(task: Task) -> str:
     return {
         TaskStatus.PENDING: "Waiting to start.",
+        TaskStatus.QUEUED: "Queued · waiting for an available worker.",
         TaskStatus.RUNNING: "Running.",
         TaskStatus.CANCELLING: "Cancellation requested. Waiting for the operation to stop.",
         TaskStatus.COMPLETED: "Task completed.",

@@ -70,3 +70,10 @@ def test_explicit_zero_progress():
     task.set_progress(0.0)
 
     assert format_task_progress(task) == "0%"
+
+def test_queued_task_can_be_cancelled_and_has_no_progress():
+    task = Task(name="waiting")
+    task.queue()
+    assert format_task_status(task.status) == "Queued"
+    assert format_task_progress(task) == "—"
+    assert can_cancel_task(task)

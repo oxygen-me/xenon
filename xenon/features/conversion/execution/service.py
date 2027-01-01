@@ -7,6 +7,7 @@ from xenon.features.conversion.domain.models import (
     ConversionResult,
 )
 from xenon.shared.tasks.models import Task
+from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.tasks.context import TaskContext
 from xenon.features.conversion.execution.engine import FFmpegEngine
@@ -48,6 +49,7 @@ class ConversionService:
             f"Convert {request.input_path.name}",
             self._execute,
             request,
+            category=TaskCategory.CONVERSION,
         )
 
     def _execute(

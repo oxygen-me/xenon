@@ -405,6 +405,9 @@ class DownloadPage(WorkspacePage):
                 "Cancelling lookup…", tone=FeedbackTone.INFO
             )
 
+        elif self._extraction.is_queued:
+            self._set_extraction_status("Media lookup queued.", tone=FeedbackTone.INFO)
+
         elif self.is_extracting:
             self._set_extraction_status(
                 "Finding available media…", tone=FeedbackTone.INFO
@@ -1225,7 +1228,7 @@ class DownloadPage(WorkspacePage):
         self._download_button.setVisible(not self.is_downloading)
         self._cancel_download_button.setVisible(self.is_downloading)
         self._cancel_download_button.setEnabled(
-            not self._disposed and task is not None and task.status == TaskStatus.RUNNING
+            not self._disposed and task is not None and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING)
         )
 
     def _clear_download_feedback(self) -> None:
@@ -1253,7 +1256,7 @@ class DownloadPage(WorkspacePage):
         try:
             task = self._download_service.submit(request)
             if self._disposed:
-                if task.status == TaskStatus.RUNNING:
+                if task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING):
                     self._task_manager.request_cancellation(task.id)
                 return
             self._active_download = task
@@ -1267,7 +1270,7 @@ class DownloadPage(WorkspacePage):
 
     def cancel_download(self) -> None:
         task = self._active_download
-        if task is not None and task.status == TaskStatus.RUNNING:
+        if task is not None and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING):
             self._task_manager.request_cancellation(task.id)
 
     def _on_download_event(
@@ -1290,6 +1293,8 @@ class DownloadPage(WorkspacePage):
             self._download_progress.setValue(int(task.progress))
         if task.status == TaskStatus.CANCELLING:
             self._set_download_status("Cancelling download…", FeedbackTone.INFO)
+        elif task.status == TaskStatus.QUEUED:
+            self._set_download_status("Download queued.", FeedbackTone.INFO)
         elif task.status == TaskStatus.RUNNING:
             self._set_download_status("Downloading…", FeedbackTone.INFO)
         elif task.is_finished:

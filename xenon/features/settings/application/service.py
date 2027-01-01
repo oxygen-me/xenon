@@ -5,6 +5,8 @@ from pathlib import Path
 
 from xenon.shared.appearance import Theme
 from xenon.shared.errors import ConfigurationError
+from xenon.shared.events.bus import EventBus
+from xenon.shared.events.types import SchedulingPreferencesChanged
 from xenon.features.settings.domain.models import ApplicationSettings
 from xenon.features.settings.persistence.store import AppearanceStore, SettingsStore
 
@@ -12,8 +14,9 @@ from xenon.features.settings.persistence.store import AppearanceStore, SettingsS
 class SettingsService:
     """Keep running dependency configuration stable until restart."""
 
-    def __init__(self, store: SettingsStore) -> None:
+    def __init__(self, store: SettingsStore, *, event_bus: EventBus | None = None) -> None:
         self._store = store
+        self._event_bus = event_bus
         self._startup_error: str | None = None
         try:
             self._active = store.load()
@@ -40,9 +43,12 @@ class SettingsService:
 
     def save(self, settings: ApplicationSettings) -> None:
         """Persist settings, applying live preferences without changing locators."""
+        previous = self._active.scheduling
         self._store.save(settings)
         self._saved = settings
         self._active = replace(self._active, scheduling=settings.scheduling)
+        if settings.scheduling != previous and self._event_bus is not None:
+            self._event_bus.publish(SchedulingPreferencesChanged(settings.scheduling))
 
     def recover_defaults(self) -> Path:
         if self._startup_error is None:

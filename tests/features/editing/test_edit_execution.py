@@ -13,6 +13,7 @@ from xenon.features.editing.domain.models import EditExportMode, EditRequest, Tr
 from xenon.features.editing.execution.command import build_trim_command
 from xenon.features.editing.execution.engine import EditEngine
 from xenon.features.editing.execution.service import EditService
+from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.features.editing.execution.transaction import EditOutputTransaction
 from xenon.features.editing.execution.verification import verify_trim_output
 from xenon.features.editing.validation.export import resolve_edit_plan
@@ -203,7 +204,8 @@ class TestEditExecution(unittest.TestCase):
         engine, manager = Mock(), Mock()
         service = EditService(engine, manager)
         service.submit(self.request)
-        manager.submit.assert_called_once_with("Edit source.mkv", service._execute, self.request)
+        manager.submit.assert_called_once_with("Edit source.mkv", service._execute, self.request,
+                                                    category=TaskCategory.EDITOR_EXPORT)
         context = Mock(is_cancelled=False)
         service._execute(context, self.request)
         args, kwargs = engine.export.call_args

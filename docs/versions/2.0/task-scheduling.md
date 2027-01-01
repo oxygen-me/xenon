@@ -24,10 +24,12 @@ Status: required workstream; design and defaults to review before coding.
 
 ## Scheduler
 
-The existing Qt TaskManager has a QThreadPool and a task/event system, but
-marks submissions RUNNING before the pool necessarily begins work. Keep
-the worker, cancellation, event and service contracts where practical;
-introduce a real scheduling layer and truthful queued state. Use immutable
+The 1.x Qt TaskManager marked submissions RUNNING before the pool
+necessarily began work. The 2.0 scheduler now maintains its own FIFO queue
+and admits work only when both resource budgets and a Qt worker slot are
+available. Manually registered tasks retain PENDING; submitted operations
+use QUEUED until admitted. Keep the worker, cancellation, event and
+service contracts where practical. Use immutable
 typed job requests and stable job/batch identities. The scheduler—not each
 page—owns admission, resource accounting, cancellation and release.
 
@@ -74,9 +76,29 @@ processing must also respect the shared processing budget. The global
 processing budget is an additional cap, not a replacement for the
 individual category limits. A category limit may exceed the shared budget;
 the scheduler must enforce both. Changing limits should affect new
-admissions, not interrupt running jobs. The current checkpoint persists
-and validates these values only; the existing task manager does not yet
-enforce them. All defaults and bounds remain subject to Windows testing.
+admissions, not interrupt running jobs. The task manager now enforces these values for submitted media/direct
+downloads, conversion and editor exports; the image category is ready for
+the future image service. The preferences are loaded at startup; successful
+settings changes immediately alter admission without interrupting active
+work. All defaults and bounds remain subject to Windows testing.
+
+Media transfers are conservatively charged against both the download cap
+and processing budget for their entire operation, not just post-processing.
+Local inspection probes, remote extraction, and general background
+operations each have an independent two-slot auxiliary cap; the default
+pool budget accommodates these lanes as well as the configured limits.
+Explicit thread caps still bound all admissions. Blocked jobs do not
+prevent eligible work in other categories from starting; ordering remains
+FIFO among eligible jobs. Resources are retained through worker completion
+and released before the next eligible admission.
+
+Queued cancellation never invokes the operation. It produces one terminal
+event and one worker-release event (discarding its prepared worker), and
+shutdown freezes admission before cancelling all queued/running jobs.
+Queue reordering, destination reservations, batch identities and durable
+history/resume are subsequent work, as is finer-grained post-processing
+accounting. Existing independent torrent and preview infrastructure is
+not governed by these limits.
 
 ## Batch-specific decisions
 

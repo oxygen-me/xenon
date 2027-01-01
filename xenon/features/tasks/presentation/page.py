@@ -264,7 +264,7 @@ class TasksPage(WorkspacePage):
 
         removable = task is not None and self._task_manager.can_remove(task.id)
         self._cancel_button.setVisible(
-            task is not None and task.status in (TaskStatus.RUNNING, TaskStatus.CANCELLING)
+            task is not None and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.CANCELLING)
         )
         self._cancel_button.setEnabled(task is not None and can_cancel_task(task))
         self._remove_button.setVisible(task is not None and task.is_finished)
@@ -279,6 +279,7 @@ class TasksPage(WorkspacePage):
         if task is not None:
             tone = {
                 TaskStatus.PENDING: FeedbackTone.NEUTRAL,
+                TaskStatus.QUEUED: FeedbackTone.NEUTRAL,
                 TaskStatus.RUNNING: FeedbackTone.INFO,
                 TaskStatus.CANCELLING: FeedbackTone.WARNING,
                 TaskStatus.COMPLETED: FeedbackTone.SUCCESS,

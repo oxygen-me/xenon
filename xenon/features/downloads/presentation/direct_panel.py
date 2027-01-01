@@ -301,7 +301,7 @@ class DirectDownloadPanel(QWidget):
         self._cancel_button.setVisible(busy)
         self._cancel_button.setEnabled(
             not self._disposed and self._task is not None
-            and self._task.status == TaskStatus.RUNNING,
+            and self._task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING),
         )
         if enabled:
             self._start_button.setText("Download file")
@@ -476,7 +476,7 @@ class DirectDownloadPanel(QWidget):
         try:
             task = self._service.submit(request)
             if self._disposed:
-                if task.status == TaskStatus.RUNNING:
+                if task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING):
                     self._manager.request_cancellation(task.id)
                 return
             self._task = task
@@ -489,7 +489,7 @@ class DirectDownloadPanel(QWidget):
         self._sync_task()
 
     def cancel_download(self) -> None:
-        if self._task is not None and self._task.status == TaskStatus.RUNNING:
+        if self._task is not None and self._task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING):
             self._manager.request_cancellation(self._task.id)
 
     def _on_task_event(self, event) -> None:
@@ -512,6 +512,8 @@ class DirectDownloadPanel(QWidget):
             self._progress.setValue(int(task.progress))
         if task.status == TaskStatus.CANCELLING:
             self._message(self._status, "Cancelling download…", FeedbackTone.INFO)
+        elif task.status == TaskStatus.QUEUED:
+            self._message(self._status, "Download queued.", FeedbackTone.INFO)
         elif task.status == TaskStatus.RUNNING:
             self._message(self._status, "Downloading…", FeedbackTone.INFO)
         elif task.is_finished:

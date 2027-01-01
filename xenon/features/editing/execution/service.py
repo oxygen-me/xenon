@@ -11,6 +11,7 @@ from xenon.shared.tasks.context import TaskContext
 if TYPE_CHECKING:
     from xenon.infrastructure.tasks.qt_manager import TaskManager
     from xenon.shared.tasks.models import Task
+from xenon.shared.tasks.scheduling import TaskCategory
 
 
 class EditService:
@@ -21,6 +22,7 @@ class EditService:
     def submit(self, request: ExportRequest) -> Task:
         return self._task_manager.submit(
             f"Edit {request.source.path.name}", self._execute, request,
+            category=TaskCategory.EDITOR_EXPORT,
         )
 
     def _execute(self, context: TaskContext, request: ExportRequest) -> EditResult:

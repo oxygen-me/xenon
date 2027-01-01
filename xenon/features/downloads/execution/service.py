@@ -7,6 +7,7 @@ from xenon.features.downloads.domain.models import (
     DownloadResult,
 )
 from xenon.shared.tasks.models import Task
+from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.tasks.context import TaskContext
 from xenon.features.downloads.execution.engine import DownloadEngine
@@ -46,6 +47,7 @@ class DownloadService:
             f"Download {request.output_path.name}",
             self._execute,
             request,
+            category=TaskCategory.MEDIA_DOWNLOAD,
         )
 
     def _execute(

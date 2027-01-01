@@ -425,7 +425,7 @@ class EditPage(WorkspacePage):
         self._export_progress.setVisible(busy)
         self._export_cancel.setVisible(busy)
         task = self._task_manager.get(self._export_id) if self._export_id is not None else None
-        self._export_cancel.setEnabled(task is not None and task.status in (TaskStatus.PENDING, TaskStatus.RUNNING))
+        self._export_cancel.setEnabled(task is not None and task.status in (TaskStatus.PENDING, TaskStatus.QUEUED, TaskStatus.RUNNING))
         for button in (self._open_export, self._reveal_export, self._inspect_export, self._convert_export):
             button.setVisible(self._export_result is not None and not locked)
         show_status = busy or bool(self._export_message.message) or self._export_result is not None
@@ -507,6 +507,8 @@ class EditPage(WorkspacePage):
             task = self._export_service.submit(request)
             self._export_request = request
             self._export_id = task.id
+            if task.status is TaskStatus.QUEUED:
+                self._export_feedback("Export queued.", FeedbackTone.INFO)
         except Exception as error:
             self._export_feedback(f"Could not start export: {error}", FeedbackTone.ERROR)
         finally:
@@ -521,7 +523,7 @@ class EditPage(WorkspacePage):
 
     def _cancel_export(self):
         task = self._task_manager.get(self._export_id) if self._export_id is not None else None
-        if task is not None and task.status in (TaskStatus.PENDING, TaskStatus.RUNNING):
+        if task is not None and task.status in (TaskStatus.PENDING, TaskStatus.QUEUED, TaskStatus.RUNNING):
             self._task_manager.request_cancellation(task.id)
 
     def _update_export_progress(self):
@@ -546,6 +548,8 @@ class EditPage(WorkspacePage):
             task = self._task_manager.get(event.task_id)
             if task is not None and task.status is TaskStatus.CANCELLING:
                 self._export_feedback("Cancelling export…", FeedbackTone.INFO)
+            elif task is not None and task.status is TaskStatus.RUNNING:
+                self._export_feedback("Preparing export…", FeedbackTone.INFO)
             self._refresh_export_controls()
 
     def _on_export_detail(self, event):
@@ -685,7 +689,7 @@ class EditPage(WorkspacePage):
         self._preview.release()
         if task_id is not None:
             task = self._task_manager.get(task_id)
-            if task is not None and task.status in (TaskStatus.PENDING, TaskStatus.RUNNING):
+            if task is not None and task.status in (TaskStatus.PENDING, TaskStatus.QUEUED, TaskStatus.RUNNING):
                 self._task_manager.request_cancellation(task_id)
         self._file_label.set_feedback("No file selected")
         self._file_label.setToolTip("")

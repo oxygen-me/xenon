@@ -25,5 +25,5 @@ class TestShellPresentation(unittest.TestCase):
     def test_all_task_states_have_explicit_display_labels(self):
         self.assertEqual(
             [format_task_status(status) for status in TaskStatus],
-            ["Pending", "Running", "Cancelling", "Completed", "Failed", "Cancelled"],
+            ["Pending", "Queued", "Running", "Cancelling", "Completed", "Failed", "Cancelled"],
         )

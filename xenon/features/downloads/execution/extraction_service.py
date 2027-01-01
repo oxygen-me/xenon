@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from xenon.features.downloads.domain.remote_media import RemoteMediaInfo
 from xenon.shared.tasks.models import Task
+from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.tasks.context import TaskContext
 from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
@@ -40,6 +41,7 @@ class RemoteExtractionService:
             "Extract remote media",
             self._execute,
             url,
+            category=TaskCategory.MEDIA_EXTRACTION,
         )
 
     def _execute(

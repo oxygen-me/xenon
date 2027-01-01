@@ -326,7 +326,8 @@ class InspectPage(WorkspacePage):
 
         self._active_task_id = task.id
 
-        self._set_message("Inspecting media…", tone=FeedbackTone.INFO)
+        self._set_message("Inspection queued." if task.status is TaskStatus.QUEUED
+                          else "Inspecting media…", tone=FeedbackTone.INFO)
 
         self._update_controls()
 
@@ -341,7 +342,7 @@ class InspectPage(WorkspacePage):
         if task is None:
             return
 
-        if task.status != TaskStatus.RUNNING:
+        if task.status not in (TaskStatus.QUEUED, TaskStatus.RUNNING):
             return
 
         self._task_manager.request_cancellation(
@@ -414,7 +415,7 @@ class InspectPage(WorkspacePage):
 
         self._cancel_button.setEnabled(
             task is not None
-            and task.status == TaskStatus.RUNNING
+            and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING)
         )
 
         self._export_button.setEnabled(
@@ -633,7 +634,9 @@ class InspectPage(WorkspacePage):
         if task is None:
             return
 
-        if task.status == TaskStatus.CANCELLING:
+        if task.status == TaskStatus.RUNNING:
+            self._set_message("Inspecting media…", tone=FeedbackTone.INFO)
+        elif task.status == TaskStatus.CANCELLING:
             self._set_message(
                 "Cancelling inspection…", tone=FeedbackTone.INFO
             )

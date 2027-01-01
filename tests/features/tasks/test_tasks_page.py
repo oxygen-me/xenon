@@ -425,3 +425,29 @@ def test_removal_waits_for_worker_release(tasks_page, monkeypatch):
     assert page._remove_button.isEnabled()
     assert page._clear_button.isEnabled()
     assert page._worker_notice.isHidden()
+
+
+def test_real_queued_task_can_be_cancelled_from_tasks_page(tasks_page):
+    from threading import Event
+    from xenon.shared.tasks.scheduling import TaskCategory
+
+    page, manager = tasks_page
+    entered = Event()
+
+    def work(context):
+        entered.set()
+        while not context._cancellation_event.wait(0.01):
+            pass
+        context.raise_if_cancelled()
+
+    active = manager.submit("First", work, category=TaskCategory.CONVERSION)
+    assert entered.wait(2)
+    waiting = manager.submit("Second", lambda context: None, category=TaskCategory.CONVERSION)
+    assert waiting.status is TaskStatus.QUEUED
+    select_task(page, waiting)
+    assert page._items[waiting.id].text(1) == "Queued"
+    assert page._cancel_button.isEnabled()
+    page._cancel_button.click()
+    assert waiting.status is TaskStatus.CANCELLED
+    assert waiting.started_at is None
+    manager.request_cancellation(active.id)

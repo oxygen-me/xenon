@@ -82,6 +82,11 @@ class RemoteExtractionController(QObject):
         )
 
     @property
+    def is_queued(self) -> bool:
+        task = self._task_manager.get(self._active_task_id) if self._active_task_id is not None else None
+        return task is not None and task.status is TaskStatus.QUEUED
+
+    @property
     def is_cancelling(self) -> bool:
         if self._active_task_id is None:
             return False
@@ -182,7 +187,7 @@ class RemoteExtractionController(QObject):
 
         if (
             task is not None
-            and task.status == TaskStatus.RUNNING
+            and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING)
         ):
             self._task_manager.request_cancellation(
                 task_id
@@ -243,7 +248,7 @@ class RemoteExtractionController(QObject):
         ):
             return
 
-        if event.current_status == "CANCELLING":
+        if event.current_status in ("RUNNING", "CANCELLING"):
             self.changed.emit()
 
     def _on_worker_released(

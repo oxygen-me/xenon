@@ -72,7 +72,7 @@ class TaskWorker(QRunnable):
 
         except Exception as error:
             logger.exception("Background task failed.")
-            self.signals.failed.emit(self.task_id, str(error))
+            self.signals.failed.emit(self.task_id, str(error) or type(error).__name__)
 
         else:
             self.signals.completed.emit(self.task_id, result)

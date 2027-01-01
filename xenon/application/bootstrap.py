@@ -103,8 +103,9 @@ class XenonApplication:
         for message in self._dependency_recovery:
             logging.getLogger(__name__).warning("%s", message)
 
+        self.event_bus = EventBus()
         self.settings_service = SettingsService(
-            SettingsStore(self.data_directory / "settings.json")
+            SettingsStore(self.data_directory / "settings.json"), event_bus=self.event_bus
         )
         if self.settings_service.startup_error is not None:
             logging.getLogger(__name__).warning(
@@ -121,8 +122,7 @@ class XenonApplication:
             )
         apply_styles(self.qt_app, self.appearance_service.theme)
 
-        self.event_bus = EventBus()
-        self.task_manager = TaskManager(self.event_bus)
+        self.task_manager = TaskManager(self.event_bus, preferences=settings.scheduling)
 
         self.ffmpeg_locator = FFmpegLocator(
             managed_directory=(

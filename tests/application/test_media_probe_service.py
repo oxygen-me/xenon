@@ -8,6 +8,7 @@ import pytest
 from xenon.shared.errors import FFprobeExecutionError
 from xenon.shared.media.models import MediaFormat, MediaInfo
 from xenon.shared.tasks.models import Task
+from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.tasks.context import TaskContext
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
@@ -112,6 +113,7 @@ def test_submit_registers_correct_operation(
         "Inspect example.wav",
         service._execute,
         path,
+        category=TaskCategory.PROBE,
     )
 
 

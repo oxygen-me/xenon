@@ -12,6 +12,7 @@ from xenon.features.downloads.execution.direct_resume import RetainedDirectDownl
 from xenon.features.downloads.validation.direct import validate_direct_request
 from xenon.shared.tasks.context import TaskContext
 from xenon.shared.tasks.models import Task
+from xenon.shared.tasks.scheduling import TaskCategory
 
 if TYPE_CHECKING:
     from xenon.infrastructure.tasks.qt_manager import TaskManager
@@ -54,6 +55,7 @@ class DirectDownloadService:
         validate_direct_request(request)
         return self._task_manager.submit(
             f"Download {request.output_path.name}", self._execute, request,
+            category=TaskCategory.DIRECT_DOWNLOAD,
         )
 
     def _execute(self, context: TaskContext, request: DirectDownloadRequest):

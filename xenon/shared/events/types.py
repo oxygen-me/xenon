@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from xenon.shared.tasks.preferences import SchedulingPreferences
+
 
 class Event:
     """base class for application events."""
@@ -13,6 +15,11 @@ class DownloadProgress(Event):
     percentage: float
     status: str
 
+
+
+@dataclass(frozen=True)
+class SchedulingPreferencesChanged(Event):
+    preferences: SchedulingPreferences
 
 
 @dataclass(frozen=True)

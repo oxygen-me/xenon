@@ -15,6 +15,7 @@ from xenon.shared.errors import (
 )
 from xenon.features.downloads.domain.remote_media import RemoteMediaInfo
 from xenon.shared.tasks.models import Task
+from xenon.shared.tasks.scheduling import TaskCategory
 from xenon.infrastructure.tasks.qt_manager import TaskManager
 from xenon.shared.tasks.context import TaskContext
 from xenon.features.downloads.adapters.ytdlp.engine import YtDlpEngine
@@ -146,6 +147,7 @@ def test_submit_registers_correct_operation(
         "Extract remote media",
         service._execute,
         URL,
+        category=TaskCategory.MEDIA_EXTRACTION,
     )
 
 

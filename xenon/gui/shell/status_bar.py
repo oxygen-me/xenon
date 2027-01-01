@@ -103,6 +103,7 @@ class StatusBar(QWidget):
     def active_task_count(self) -> int:
         active_statuses = (
             TaskStatus.PENDING,
+            TaskStatus.QUEUED,
             TaskStatus.RUNNING,
             TaskStatus.CANCELLING,
         )

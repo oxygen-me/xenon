@@ -37,7 +37,8 @@ feature stores are unchanged at this checkpoint.
 Scheduling preferences are live in the settings service after successful
 persistence; existing dependency locators still require restart. Saving
 or resetting dependency paths does not change scheduling preferences.
-The scheduler and Settings controls will be wired in subsequent batches.
+The scheduler now consumes these preferences at startup and after
+successful saves; Settings controls will be wired in a subsequent batch.
 No automatic onboarding reset occurs in this checkpoint.
 
 ## Settings

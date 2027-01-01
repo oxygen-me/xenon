@@ -906,7 +906,7 @@ class ConvertPage(WorkspacePage):
 
         self._cancel_button.setEnabled(
             task is not None
-            and task.status == TaskStatus.RUNNING
+            and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING)
         )
 
         self._convert_button.setVisible(not busy)
@@ -1794,7 +1794,8 @@ class ConvertPage(WorkspacePage):
 
             self._active_task_id = task.id
 
-            self._set_message("Converting media…", tone=FeedbackTone.INFO)
+            self._set_message("Conversion queued." if task.status is TaskStatus.QUEUED
+                              else "Converting media…", tone=FeedbackTone.INFO)
 
             self._update_progress()
 
@@ -1832,7 +1833,7 @@ class ConvertPage(WorkspacePage):
         if task is None:
             return
 
-        if task.status != TaskStatus.RUNNING:
+        if task.status not in (TaskStatus.QUEUED, TaskStatus.RUNNING):
             return
 
         self._task_manager.request_cancellation(
@@ -1902,6 +1903,8 @@ class ConvertPage(WorkspacePage):
 
         if task.status == TaskStatus.CANCELLING:
             self._set_message("Cancelling conversion…", tone=FeedbackTone.INFO)
+        elif task.status == TaskStatus.RUNNING:
+            self._set_message("Converting media…", tone=FeedbackTone.INFO)
 
         self._update_controls()
 
@@ -2036,7 +2039,7 @@ class ConvertPage(WorkspacePage):
 
             if (
                 task is not None
-                and task.status == TaskStatus.RUNNING
+                and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING)
             ):
                 self._task_manager.request_cancellation(
                     task_id

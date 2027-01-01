@@ -13,6 +13,7 @@ def utc_now() -> datetime:
 
 class TaskStatus(Enum):
     PENDING = auto()
+    QUEUED = auto()
     RUNNING = auto()
     CANCELLING = auto()
     COMPLETED = auto()
@@ -53,6 +54,9 @@ class Task:
             TaskStatus.CANCELLED,
         }
 
+    def queue(self) -> None:
+        self._transition(TaskStatus.QUEUED)
+
     def start(self) -> None:
         self._transition(TaskStatus.RUNNING)
         self.started_at = utc_now()
@@ -83,7 +87,7 @@ class Task:
         self.finished_at = utc_now()
 
     def request_cancellation(self) -> None:
-        if self.status == TaskStatus.PENDING:
+        if self.status in (TaskStatus.PENDING, TaskStatus.QUEUED):
             self._transition(TaskStatus.CANCELLED)
             self.finished_at = utc_now()
             return
@@ -97,6 +101,11 @@ class Task:
     def _transition(self, new_status: TaskStatus) -> None:
         allowed_transitions = {
             TaskStatus.PENDING: {
+                TaskStatus.QUEUED,
+                TaskStatus.RUNNING,
+                TaskStatus.CANCELLED,
+            },
+            TaskStatus.QUEUED: {
                 TaskStatus.RUNNING,
                 TaskStatus.CANCELLED,
             },
