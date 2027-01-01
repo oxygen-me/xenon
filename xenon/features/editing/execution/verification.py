@@ -15,7 +15,7 @@ _CODEC_NAMES = {
 _FORMAT_NAMES = {"ipod": "mov", "mp4": "mov", "webm": "matroska", "opus": "ogg"}
 
 
-def verify_trim_output(plan: EditPlan, source: MediaInfo, output: MediaInfo) -> int:
+def verify_edit_output(plan: EditPlan, source: MediaInfo, output: MediaInfo) -> int:
     """Return measured duration after checking the expected muxer, tracks and timing.
 
     This is metadata-level verification, not a full decode or frame comparison.
@@ -56,6 +56,11 @@ def verify_trim_output(plan: EditPlan, source: MediaInfo, output: MediaInfo) -> 
         if duration > request.source.duration_ms + max(1000, tolerance):
             raise FFmpegVerificationError("The copy export is longer than the source.")
     else:
-        if abs(duration - request.trim.duration_ms) > tolerance:
-            raise FFmpegVerificationError("The precise export duration differs from the requested range.")
+        if abs(duration - request.duration_ms) > tolerance:
+            raise FFmpegVerificationError("The precise export duration differs from the requested edit.")
     return duration
+
+
+def verify_trim_output(plan: EditPlan, source: MediaInfo, output: MediaInfo) -> int:
+    """Compatibility entry point for existing trim callers."""
+    return verify_edit_output(plan, source, output)

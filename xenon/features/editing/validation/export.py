@@ -1,14 +1,14 @@
 """Resolve explicit copy/precise export modes against installed FFmpeg capabilities."""
 
 from xenon.features.editing.domain.export import EDIT_OUTPUT_PROFILES
-from xenon.features.editing.domain.models import EditExportMode, EditPlan, EditRequest
+from xenon.features.editing.domain.models import EditExportMode, EditPlan, ExportRequest, SequenceEditRequest
 from xenon.features.editing.validation.request import validate_edit_request
 from xenon.shared.errors import ValidationError
 from xenon.shared.media.capabilities import CodecType, FFmpegCapabilities
 from xenon.shared.media.compatibility import get_container_compatibility, supports_codec, supports_encoder
 
 
-def resolve_edit_plan(request: EditRequest, capabilities: FFmpegCapabilities) -> EditPlan:
+def resolve_edit_plan(request: ExportRequest, capabilities: FFmpegCapabilities) -> EditPlan:
     """Choose the actual muxer and fixed precise encoders, without silent fallbacks."""
     validate_edit_request(request)
 
@@ -41,4 +41,18 @@ def resolve_edit_plan(request: EditRequest, capabilities: FFmpegCapabilities) ->
         if (encoder is None or encoder.codec_type is not kind
                 or not supports_encoder(compatibility, kind, name)):
             raise ValidationError(f"The precise export encoder '{name}' is unavailable.")
+    if isinstance(request, SequenceEditRequest) and request.track.single_source_range() is None:
+        # The sequence renderer uses one local FFV1/PCM NUT interval at a
+        # time, then a safe concat manifest and the normal output encoder.
+        if (capabilities.find_muxer("nut") is None or capabilities.find_demuxer("nut") is None
+                or capabilities.find_demuxer("concat") is None):
+            raise ValidationError("Arranged export requires FFmpeg's NUT and concat formats.")
+        for name, kind, required in (("ffv1", CodecType.VIDEO, bool(video)),
+                                     ("pcm_s32le", CodecType.AUDIO, bool(audio))):
+            if required:
+                encoder = capabilities.find_encoder(name)
+                decoder = capabilities.find_decoder(name)
+                if (encoder is None or encoder.codec_type is not kind
+                        or decoder is None or decoder.codec_type is not kind):
+                    raise ValidationError(f"Arranged export requires FFmpeg's {name} encoder and decoder.")
     return EditPlan(request, compatibility.muxer, video_encoder, audio_encoder)

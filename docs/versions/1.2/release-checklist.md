@@ -73,6 +73,10 @@ a source contract test passed.
       recognizable changing frames and timed calibration tones. Validate
       reordered source intervals, black/silent gaps, joins, duration,
       retained audio tracks and cancellation/non-destructive publication.
+      Exercise the staged FFV1/PCM path with leading/internal gaps, audio-only
+      and video-only inputs, native paths containing spaces, missing
+      intermediate codecs, sufficient disk/failure cleanup and the fast
+      path for an unchanged contiguous arrangement.
 - [ ] Use keyframed fixtures to verify stream-copy behavior and honest
       keyframe/accuracy disclosure, including unsupported stream/container
       combinations. No silent re-encoding.

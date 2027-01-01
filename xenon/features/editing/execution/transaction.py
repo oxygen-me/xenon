@@ -2,11 +2,12 @@
 
 import logging
 import os
+import re
 from pathlib import Path
 import stat
 from tempfile import mkdtemp
 
-from xenon.features.editing.domain.models import EditRequest
+from xenon.features.editing.domain.models import ExportRequest
 from xenon.features.editing.validation.request import validate_edit_request
 from xenon.shared.errors import FileOperationError, OperationCancelledError
 from xenon.shared.files.staging import EDIT_STAGING_PREFIX
@@ -37,11 +38,12 @@ def _file_identity(info):
 class EditOutputTransaction:
     """Never publish until inspection succeeds; retain an existing output on failure."""
 
-    def __init__(self, request: EditRequest):
+    def __init__(self, request: ExportRequest):
         self.request = request
         self.destination = request.output_path
         self._directory = None
         self._stage_identity = None
+        self._auxiliary = set()
 
     def __enter__(self):
         validate_edit_request(self.request)
@@ -87,11 +89,34 @@ class EditOutputTransaction:
             return
         raise FileOperationError("The staged export already exists.")
 
+    def reserve_auxiliary(self, name: str) -> Path:
+        """Register one generated intermediate name inside the private stage."""
+        if not re.fullmatch(r"segment-[0-9]{8,}\.nut|sequence\.ffconcat", name, flags=re.ASCII):
+            raise FileOperationError("Invalid editor staging filename.")
+        self._check_paths()
+        path = self._directory / name
+        if path == self.path or path in self._auxiliary:
+            raise FileOperationError("The editor staging filename is already reserved.")
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            self._auxiliary.add(path)
+            return path
+        raise FileOperationError("An editor intermediate already exists.")
+
+    def capture_auxiliary(self, path: Path):
+        if path not in self._auxiliary:
+            raise FileOperationError("Unknown editor intermediate.")
+        return self._capture_file(path)
+
     def capture_output(self):
         """Capture a regular, private, nonempty staged output before/after probing."""
+        return self._capture_file(self.path)
+
+    def _capture_file(self, path):
         self._check_paths()
         try:
-            info = self.path.lstat()
+            info = path.lstat()
         except OSError as error:
             raise FileOperationError("The staged export is missing.") from error
         identity = _file_identity(info)
@@ -126,13 +151,13 @@ class EditOutputTransaction:
             return
         try:
             self._check_stage()
-            try:
-                info = self.path.lstat()
-            except FileNotFoundError:
-                pass
-            else:
+            for path in (*self._auxiliary, self.path):
+                try:
+                    info = path.lstat()
+                except FileNotFoundError:
+                    continue
                 if stat.S_ISREG(info.st_mode) and not _linked(info):
-                    self.path.unlink()
+                    path.unlink()
             self._directory.rmdir()
         except Exception:
             # Never recursively delete paths that might no longer belong to us.

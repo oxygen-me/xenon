@@ -1,28 +1,42 @@
-"""Validate trim requests and non-destructive local destinations."""
+"""Validate edit requests and non-destructive local destinations."""
 
 from pathlib import Path
 import stat
 
-from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditSource, EditTrack
+from xenon.features.editing.domain.models import (
+    EditExportMode, EditRequest, EditSource, EditTrack, ExportRequest, SequenceEditRequest, MAX_DURATION_MS,
+)
 from xenon.features.editing.validation.source import (
     validate_timeline_origin, verify_source_identity,
 )
-from xenon.features.editing.domain.timeline import validate_trim_range
+from xenon.features.editing.domain.timeline import ClipTrack, validate_trim_range
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import (
     inspect_ordinary_local_path, validate_absolute_local_path,
 )
 
 
-def validate_edit_request(request: EditRequest) -> None:
+def validate_edit_request(request: ExportRequest) -> None:
     """Validate the user-editable settings without starting any work."""
-    if not isinstance(request, EditRequest) or not isinstance(request.source, EditSource):
+    if not isinstance(request, (EditRequest, SequenceEditRequest)) or not isinstance(request.source, EditSource):
         raise ValidationError("Invalid editor request or source.")
     if not isinstance(request.mode, EditExportMode):
         raise ValidationError("Unknown editor export mode.")
     if type(request.overwrite) is not bool or type(request.acknowledge_omitted_tracks) is not bool:
         raise ValidationError("Invalid export confirmation.")
-    validate_trim_range(request.trim, request.source.duration_ms)
+    if isinstance(request, SequenceEditRequest):
+        if (not isinstance(request.track, ClipTrack)
+                or request.track.source_duration_ms != request.source.duration_ms):
+            raise ValidationError("The clip timeline does not match the inspected source.")
+        if not request.track.clips:
+            raise ValidationError("Add or retain at least one clip before exporting.")
+        if request.mode is not EditExportMode.PRECISE:
+            raise ValidationError("Arranged timelines require precise export.")
+        # FFmpeg duration options use signed 64-bit microseconds.
+        if request.duration_ms > MAX_DURATION_MS // 1000:
+            raise ValidationError("The arranged timeline exceeds FFmpeg's supported duration.")
+    else:
+        validate_trim_range(request.trim, request.source.duration_ms)
 
     _validate_source_tracks(request.source)
     validate_timeline_origin(request.source.start_time_seconds)

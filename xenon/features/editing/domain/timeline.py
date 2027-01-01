@@ -187,6 +187,15 @@ class ClipTrack:
             later = tuple(replace(clip, start_ms=clip.start_ms - removed.duration_ms) for clip in later)
         return ClipTrack(self.source_duration_ms, (*self.clips[:index], *later))
 
+    def single_source_range(self) -> TrimRange | None:
+        """Return an equivalent trim if the arrangement has no actual seams."""
+        if not self.clips or self.has_gaps:
+            return None
+        if any(left.source_range.end_ms != right.source_range.start_ms
+               for left, right in zip(self.clips, self.clips[1:])):
+            return None
+        return TrimRange(self.clips[0].source_range.start_ms, self.clips[-1].source_range.end_ms)
+
     def contiguous_ranges(self) -> tuple[TrimRange, ...]:
         """Ordered source ranges for a future gapless export; never discard gaps silently."""
         if not self.clips:

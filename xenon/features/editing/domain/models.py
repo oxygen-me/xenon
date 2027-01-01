@@ -3,6 +3,10 @@
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from xenon.features.editing.domain.timeline import ClipTrack
 
 
 # Qt Multimedia and the editor timeline use signed 64-bit milliseconds.
@@ -78,12 +82,35 @@ class EditRequest:
     overwrite: bool = False
     acknowledge_omitted_tracks: bool = False
 
+    @property
+    def duration_ms(self) -> int:
+        return self.trim.duration_ms
+
+
+@dataclass(frozen=True)
+class SequenceEditRequest:
+    """Snapshot of the complete immutable edited timeline at submission."""
+
+    source: EditSource
+    track: "ClipTrack"
+    output_path: Path
+    mode: EditExportMode = EditExportMode.PRECISE
+    overwrite: bool = False
+    acknowledge_omitted_tracks: bool = False
+
+    @property
+    def duration_ms(self) -> int:
+        return self.track.duration_ms
+
+
+ExportRequest = EditRequest | SequenceEditRequest
+
 
 @dataclass(frozen=True)
 class EditPlan:
     """Resolved, capability-checked output policy; not a process command."""
 
-    request: EditRequest
+    request: ExportRequest
     muxer: str
     video_encoder: str | None
     audio_encoder: str | None
@@ -102,5 +129,6 @@ class EditResult:
     output_size: int
     elapsed_time: float
     mode: EditExportMode
-    requested_range: TrimRange
+    requested_range: TrimRange | None
     output_duration_ms: int
+    requested_track: "ClipTrack | None" = None

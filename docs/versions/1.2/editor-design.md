@@ -3,9 +3,10 @@
 Status: standalone Qt Multimedia probe full pass reported by maintainer;
 trim domain, validation, transactional export and first playback/timeline
 workspace implemented. Single-source clip timeline, selection, split, placement,
-deletion, mapped scrubbing and continuous composed playback implemented.
-Composed export, export UI, transform review and handoffs pending. Final
-integrated Windows bundle acceptance is still required. See the [scope](scope.md).
+deletion, mapped scrubbing, continuous composed playback and arranged export
+backend implemented. Maintainer verified composed playback on Windows.
+Export UI, transform review and handoffs pending. Final integrated Windows
+bundle acceptance is still required. See the [scope](scope.md).
 
 ## Product boundary
 
@@ -199,8 +200,9 @@ Scrubbing, editing, navigation away and source replacement pause playback.
 A delayed seek, unexpected clock, early EOF or decoder failure is bounded
 and reported rather than silently playing unrelated source media. Native
 decoder seeks and position granularity can make preview cuts approximate;
-composed export is still pending and the trim export range is unavailable
-once the clip workspace is active.
+the arranged export backend uses a separate immutable sequence request.
+The trim export range is unavailable once the clip workspace is active;
+the export UI is not connected yet.
 
 Next implementation gates:
 
@@ -213,14 +215,13 @@ Next implementation gates:
    ranges, very short clips, repeated seeks, output duration beyond source
    duration and performance on slow drives. Qt preview remains
    nonauthoritative for export timing.
-3. Introduce an immutable sequence export request and verify exact order,
-   joins, track preservation, cancellation and safe staged publication.
-   For gaps, the proposed filler is black video and silence for every
-   retained audio track (silence alone for audio-only files). Do not silently
-   compact a Free timeline. Use precise encoding for composed exports
-   initially; retain existing compatible copy mode for a single contiguous
-   source range. Validate timestamp/codec behavior using decoded synthetic
-   fixtures before offering any additional copy paths.
+3. Implemented: immutable sequence export requests and sequential composition,
+   precise encoding, explicit black/silent gaps, ordered stream preservation,
+   shared progress/cancellation and checked publication. Decoded synthetic
+   Linux fixtures verified reordered CFR/VFR video, nonzero source timestamps,
+   distinct audio tracks, leading/internal gaps and lossless PCM sample
+   counts. Native Windows execution and integrated export UI acceptance
+   remain required; no additional copy mode for arranged timelines.
 
 ## Operation matrix for review
 
@@ -354,8 +355,45 @@ not a claim of output quality or native encoder availability.
   elsewhere the test substitutes subprocess and Windows path syntax only.
   Integrated Windows and packaged acceptance remain required.
 
+### Implemented arranged export execution
+
+- `SequenceEditRequest` captures the immutable `ClipTrack` with source,
+  destination and confirmation settings. Reject empty tracks, mismatched
+  source durations, and stream copy in an arranged request. Results retain
+  the actual requested track rather than misreporting a single trim.
+- Adjacent source-contiguous clips coalesce without changing the request.
+  An arrangement equivalent to a single trim takes the existing precise
+  trim path. Otherwise, render one interval at a time into an owned local
+  NUT file (FFV1 video, uncompressed signed 32-bit PCM for each audio track).
+  Check the required muxer, demuxers and codecs before rendering. This
+  avoids opening every source decoder at once or building a command whose
+  length grows with the number of clips; intermediates can require
+  substantial temporary disk space in the destination directory.
+- For explicit gaps, use a verified real interval as the geometry and audio
+  format template. A black VFR frame holds until the next clip; every audio
+  stream receives silence for the full interval. Leading and internal gaps
+  are retained, including for audio-only/video-only sources. Render real
+  intervals before gaps, then assemble in timeline order.
+- The private safe concat manifest uses only generated basenames and exact
+  millisecond interval durations. Preserve stream order and reject
+  inconsistent intermediate stream geometry/parameters. Encode once into
+  the selected final profile, preserve variable timestamps at millisecond
+  resolution and verify the final container/streams/duration before commit.
+  Audio is padded/trimmed to the requested interval lengths with timestamp
+  correction. Video cut accuracy remains bounded by real frame spacing;
+  intervals with no decodable video frame or incompatible media may fail.
+  The final encoding is not necessarily lossless.
+- Reuse the existing output transaction. Check intermediate identities
+  before/after inspection and concatenation, cancellation between phases
+  and through the managed runner, and source/destination identity before
+  publication. Clean only known staged files; maintain monotonically
+  increasing estimated progress (render 0–50%, encode 50–95%, final
+  verification/publication). If a stage fails, preserve existing output
+  and source bytes. Check low-disk behavior during Windows acceptance.
+
 Pixel transforms and audio removal remain pending explicit review.
-The task service is implemented; its export action is not yet connected to the registered editor page.
+The task service accepts both request types; its export action is not yet
+connected to the registered editor page.
 
 ### Stream copy versus precise export
 

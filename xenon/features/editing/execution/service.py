@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from xenon.features.editing.domain.models import EditRequest, EditResult
+from xenon.features.editing.domain.models import ExportRequest, EditResult
 from xenon.features.editing.execution.engine import EditEngine
 from xenon.shared.tasks.context import TaskContext
 
@@ -18,12 +18,12 @@ class EditService:
         self._engine = engine
         self._task_manager = task_manager
 
-    def submit(self, request: EditRequest) -> Task:
+    def submit(self, request: ExportRequest) -> Task:
         return self._task_manager.submit(
             f"Edit {request.source.path.name}", self._execute, request,
         )
 
-    def _execute(self, context: TaskContext, request: EditRequest) -> EditResult:
+    def _execute(self, context: TaskContext, request: ExportRequest) -> EditResult:
         return self._engine.export(
             request, is_cancelled=lambda: context.is_cancelled,
             on_progress=context.report_progress, on_detail=context.report_detail,
