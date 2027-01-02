@@ -143,8 +143,15 @@ failures do not prevent independent valid jobs from finishing. Original
 files are never the output target; generated media is staged and verified
 before publishing using the existing transactional engine.
 
-Progress phase notices and error diagnostics are written to stderr;
-stdout contains only the terminal summary or one JSON document. After
+Progress phase notices, periodic conversion progress and error diagnostics
+are written to stderr; stdout contains only the terminal summary or one
+JSON document. The conversion heartbeat displays elapsed time, finished
+and queued counts, and active files' latest measured percentages (or
+"waiting for progress" before an estimate is available). It is refreshed
+at most once every two seconds, even when the percentage is unchanged.
+The heartbeat indicates an active scheduler task, not proof that FFmpeg
+is making progress. A task reporting 99% can still be encoding or
+finalizing/validating output; only the completed result confirms success. After
 conversion starts, the JSON report contains `results` in original
 input order and an `interrupted` flag. Each result has
 `input_path`, `output_path` (planned destination), `status`
@@ -157,5 +164,5 @@ failure; 3 means profile/runtime unavailable; 130 means cancellation
 (takes priority over failure). Ctrl+C cancels queued and running work
 as a group, waits for all resources, and retains files already committed.
 All submitted results remain visible in the summary even on partial
-success or cancellation. Progress currently consists of phase notices,
-not a continuously updating terminal progress meter.
+success or cancellation. No encoding quality or speed defaults are
+changed by progress reporting.

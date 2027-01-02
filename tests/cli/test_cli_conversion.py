@@ -205,3 +205,43 @@ def test_batch_cancel_releases_all_workers_without_admitting_queued_jobs(qt_app,
     engine.convert.assert_called_once()
     assert not (root / PROFILE_LOCK_NAME).exists()
     assert not tuple(tmp_path.glob("*.converted.mkv"))
+
+
+def test_monitor_receives_worker_progress_without_polluting_stdout(qt_app, tmp_path, monkeypatch):
+    from contextlib import redirect_stdout, redirect_stderr
+    from io import StringIO
+    from xenon.cli.progress import ConsoleProgress
+
+    root, _, source, _ = configure(qt_app, tmp_path, monkeypatch)
+    observed = Event()
+
+    def convert(request, *, on_progress, **kwargs):
+        on_progress(42.5)
+        # Keep the worker active until the owner-thread monitor observes it.
+        if not observed.wait(5):
+            raise OperationError("Progress was not observed.")
+        request.output_path.write_bytes(b"converted")
+        return ConversionResult(request.input_path, request.output_path, 9, 0.2)
+
+    fake_tools(monkeypatch, convert=convert)
+    def reporter_factory(labels, stream):
+        reporter = ConsoleProgress(labels, stream, interval=0)
+
+        def observe(tasks):
+            reporter(tasks)
+            if any(task.progress == 42.5 for task in tasks):
+                observed.set()
+
+        return observe
+
+    monkeypatch.setattr(conversion, "ConsoleProgress", reporter_factory)
+    out, err = StringIO(), StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        report = conversion.convert_media(ConversionCommand(
+            (str(source),), output=str(tmp_path / "out.mkv"),
+        ))
+    assert not report.failed
+    assert "42.5%" in err.getvalue()
+    assert "waiting for progress" in err.getvalue()
+    assert out.getvalue() == ""
+    assert not (root / PROFILE_LOCK_NAME).exists()

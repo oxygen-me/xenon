@@ -89,11 +89,17 @@ class ConsoleRuntime:
         """Run one scheduler task through worker/resource release."""
         return self._wait_for_tasks(submit)[0]
 
-    def run_batch(self, submit: Callable[[], TaskBatch]) -> tuple[Task, ...]:
+    def run_batch(
+        self, submit: Callable[[], TaskBatch], *,
+        progress: Callable[[tuple[Task, ...]], None] | None = None,
+    ) -> tuple[Task, ...]:
         """Run one atomic submission and collect results in input order."""
-        return self._wait_for_tasks(submit)
+        return self._wait_for_tasks(submit, progress=progress)
 
-    def _wait_for_tasks(self, submit: Callable[[], Task | TaskBatch]) -> tuple[Task, ...]:
+    def _wait_for_tasks(
+        self, submit: Callable[[], Task | TaskBatch], *,
+        progress: Callable[[tuple[Task, ...]], None] | None = None,
+    ) -> tuple[Task, ...]:
         self.interrupt.check()
         loop = QEventLoop()
         timer = QTimer()
@@ -120,6 +126,8 @@ class ConsoleRuntime:
                             self.tasks.request_cancellation(task.id)
             if ids and ids <= released:
                 loop.quit()
+            elif progress is not None and tasks:
+                progress(tasks)
 
         subscription = self.bus.subscribe(TaskWorkerReleased, worker_released)
         timer.timeout.connect(poll)

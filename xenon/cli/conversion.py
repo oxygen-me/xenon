@@ -7,6 +7,7 @@ import sys
 from xenon.application.services.media_probe import MediaProbeService
 from xenon.cli.contracts import ConversionCommand, ConversionOutcome, ConversionReport
 from xenon.cli.presentation import terminal_text
+from xenon.cli.progress import ConsoleProgress
 from xenon.cli.runtime import _review_source, console_interrupts, open_console_runtime
 from xenon.features.conversion.domain.models import ConversionResult
 from xenon.features.conversion.execution.engine import FFmpegEngine
@@ -162,6 +163,8 @@ def convert_media(command: ConversionCommand) -> ConversionReport:
             print(f"Converting {len(requests)} file(s)...", file=sys.stderr, flush=True)
             tasks = runtime.run_batch(lambda: service.submit_batch(
                 tuple(requests), reviewed_sources=sources, reviewed_destinations=destinations,
+            ), progress=ConsoleProgress(
+                tuple(source.requested.name for source in sources), sys.stderr,
             ))
             return ConversionReport(
                 tuple(_outcome(task, source, destination) for task, source, destination
