@@ -34,6 +34,7 @@ class ConversionService:
         *,
         is_cancelled: Callable[[], bool] | None = None,
         on_progress: Callable[[float], None] | None = None,
+        reviewed_destination: DestinationClaim | None = None,
     ) -> ConversionResult:
         """Convert media synchronously."""
 
@@ -41,6 +42,7 @@ class ConversionService:
             request,
             is_cancelled=is_cancelled,
             on_progress=on_progress,
+            **({"reviewed_destination": reviewed_destination} if reviewed_destination is not None else {}),
         )
 
     def submit(
@@ -76,11 +78,13 @@ class ConversionService:
             if not isinstance(request, ConversionRequest):
                 raise ValidationError("Invalid batch request.")
             validate_conversion_request(request)
+            reviewed = reviewed_destinations[index] if reviewed_destinations is not None else None
             submissions.append(TaskSubmission(
                 f"Convert {request.input_path.name}", self._execute, (request,),
+                kwargs={"reviewed_destination": reviewed} if request.overwrite and reviewed is not None else {},
                 category=TaskCategory.CONVERSION, destination=request.output_path,
                 sources=(request.input_path,), allow_existing=request.overwrite,
-                expected_destination=reviewed_destinations[index] if reviewed_destinations is not None else None,
+                expected_destination=reviewed,
                 expected_sources=(reviewed_sources[index],) if reviewed_sources is not None else None,
             ))
         return self._task_manager.submit_batch("Convert files", tuple(submissions))
@@ -89,9 +93,11 @@ class ConversionService:
         self,
         context: TaskContext,
         request: ConversionRequest,
+        *, reviewed_destination: DestinationClaim | None = None,
     ) -> ConversionResult:
         return self.convert(
             request,
             is_cancelled=lambda: context.is_cancelled,
             on_progress=context.report_progress,
+            **({"reviewed_destination": reviewed_destination} if reviewed_destination is not None else {}),
         )

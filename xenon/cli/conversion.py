@@ -4,8 +4,9 @@ from dataclasses import dataclass
 import sys
 
 from xenon.application.services.media_probe import MediaProbeService
+from xenon.cli.consent import confirm_replacements
 from xenon.cli.contracts import ConversionCommand, ConversionOutcome, ConversionReport
-from xenon.cli.paths import resolve_directory, resolve_output_path, review_new_destination
+from xenon.cli.paths import resolve_directory, resolve_output_path, review_destination
 from xenon.cli.presentation import terminal_text
 from xenon.cli.progress import ConsoleProgress
 from xenon.cli.runtime import _review_source, console_interrupts, open_console_runtime
@@ -56,7 +57,7 @@ def review(command: ConversionCommand) -> ReviewedConversion:
     sources = tuple(_review_source(value) for value in command.paths)
     if outputs is None:
         outputs = tuple(directory / suggest_batch_filename(source.requested, extension) for source in sources)
-    destinations = tuple(review_new_destination(path) for path in outputs)
+    destinations = tuple(review_destination(path, overwrite=command.overwrite) for path in outputs)
     source_keys = {key for source in sources for key in source.file.keys}
     output_keys = set()
     for claim in destinations:
@@ -90,9 +91,12 @@ def _outcome(task: Task, source: SourceClaim, destination: DestinationClaim) -> 
 
 
 def convert_media(command: ConversionCommand) -> ConversionReport:
+    reviewed = review(command)
+    sources, destinations = reviewed.sources, reviewed.destinations
+    # Keep the ordinary Ctrl+C behavior for a blocking terminal prompt.
+    # No profile lock is held while waiting for a human decision.
+    confirm_replacements(destinations, overwrite=command.overwrite, yes=command.yes)
     with console_interrupts() as interrupt:
-        reviewed = review(command)
-        sources, destinations = reviewed.sources, reviewed.destinations
         with open_console_runtime(interrupt) as runtime:
             locator = runtime.locator()
             probe = MediaProbeService(FFprobeEngine(locator), runtime.tasks)
@@ -121,7 +125,8 @@ def convert_media(command: ConversionCommand) -> ConversionReport:
                 entry = ConversionBatchEntry(source.requested, destination.requested.name, media=info, source=source)
                 try:
                     requests.append(build_batch_request(
-                        entry, destination.requested, reviewed.policy, capabilities, overwrite=False,
+                        entry, destination.requested, reviewed.policy, capabilities,
+                        overwrite=destination.file_signature is not None,
                     ))
                 except ValidationError as error:
                     raise ValidationError(f"{source.requested}: {error}") from error

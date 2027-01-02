@@ -13,6 +13,8 @@ class ConversionCommand:
     audio: str = "auto"
     subtitles: str = "auto"
     preserve_metadata: bool = True
+    overwrite: bool = False
+    yes: bool = False
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,8 @@ class DownloadCommand:
     output_directory: str | None = None
     allow_http: bool = False
     resume: bool = False
+    overwrite: bool = False
+    yes: bool = False
 
 
 @dataclass(frozen=True)

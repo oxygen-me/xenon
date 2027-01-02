@@ -249,3 +249,56 @@ def test_local_http_end_to_end_batch_and_resume(qt_app, tmp_path, monkeypatch):
         assert destination.read_bytes() == http_fixtures._LARGE_PAYLOAD
         assert server.requests[-1][1] == "bytes=262144-"
     assert not (root / PROFILE_LOCK_NAME).exists()
+
+
+def test_overwrite_resumable_download_preserves_original_until_success(qt_app, tmp_path, monkeypatch):
+    root, _, _, _ = configure(qt_app, tmp_path, monkeypatch)
+    dest = tmp_path / "replace.bin"
+    dest.write_bytes(b"original")
+    command = DownloadCommand((_URL,), output=str(dest), overwrite=True, yes=True)
+    transport = use_transport(monkeypatch, lambda url, **kwargs: Response(
+        url, [b"first", DirectTransportError("interrupted")],
+    ))
+    first = download.download_files(command)
+    assert first.failed and first.results[0].retained
+    assert dest.read_bytes() == b"original"
+    rejected(replace(command, resume=True, overwrite=False, yes=False), "already exists")
+    transport.open.side_effect = lambda url, **kwargs: Response(url, [b"second"])
+    second = download.download_files(replace(command, resume=True))
+    assert not second.failed
+    assert dest.read_bytes() == _PAYLOAD
+    assert transport.open.call_count == 2
+    assert not (root / PROFILE_LOCK_NAME).exists()
+
+
+def test_overwrite_refuses_url_list_as_destination(qt_app, tmp_path, monkeypatch):
+    root, _, _, recover = configure(qt_app, tmp_path, monkeypatch)
+    links = tmp_path / "links.txt"
+    links.write_text(_URL, encoding="utf-8")
+    rejected(DownloadCommand(urls_file=str(links), output=str(links), overwrite=True, yes=True),
+             "URL list itself")
+    assert links.read_text(encoding="utf-8") == _URL
+    recover.assert_not_called()
+    assert not root.exists()
+
+
+def test_download_decline_never_contacts_network(qt_app, tmp_path, monkeypatch):
+    from tests.cli.test_cli_consent import Terminal
+    import sys
+    root, _, _, recover = configure(qt_app, tmp_path, monkeypatch)
+    dest = tmp_path / "replace.bin"
+    dest.write_bytes(b"original")
+    transport = use_transport(monkeypatch, lambda *args, **kwargs: None)
+    monkeypatch.setattr(sys, "stdin", Terminal("\n"))
+    monkeypatch.setattr(sys, "stderr", Terminal())
+    from xenon.shared.errors import OperationCancelledError
+    try:
+        download.download_files(DownloadCommand((_URL,), output=str(dest), overwrite=True))
+    except OperationCancelledError:
+        pass
+    else:
+        raise AssertionError("Expected decline")
+    transport.open.assert_not_called()
+    recover.assert_not_called()
+    assert dest.read_bytes() == b"original"
+    assert not root.exists()

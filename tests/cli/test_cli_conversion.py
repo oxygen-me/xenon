@@ -245,3 +245,54 @@ def test_monitor_receives_worker_progress_without_polluting_stdout(qt_app, tmp_p
     assert "waiting for progress" in err.getvalue()
     assert out.getvalue() == ""
     assert not (root / PROFILE_LOCK_NAME).exists()
+
+
+def test_overwrite_batch_flags_only_reviewed_existing_outputs(qt_app, tmp_path, monkeypatch):
+    root, _, source, _ = configure(qt_app, tmp_path, monkeypatch)
+    second = tmp_path / "second.mp4"
+    second.write_bytes(b"second")
+    destination = tmp_path / (source.stem + ".converted.mkv")
+    destination.write_bytes(b"previous export")
+    _, converter, _ = fake_tools(monkeypatch)
+    report = conversion.convert_media(ConversionCommand(
+        (str(source), str(second)), output_directory=str(tmp_path), extension="mkv",
+        overwrite=True, yes=True,
+    ))
+    assert not report.failed
+    first, second_call = converter.convert.call_args_list
+    assert first.args[0].overwrite
+    reviewed = first.kwargs["reviewed_destination"]
+    assert reviewed.requested == destination.resolve()
+    assert reviewed.file_signature is not None
+    assert not second_call.args[0].overwrite
+    assert "reviewed_destination" not in second_call.kwargs
+    assert destination.read_bytes() == b"converted"
+    assert not (root / PROFILE_LOCK_NAME).exists()
+
+
+def test_overwrite_can_never_target_conversion_input(qt_app, tmp_path, monkeypatch):
+    root, _, source, _ = configure(qt_app, tmp_path, monkeypatch)
+    rejected = ConversionCommand((str(source),), output=str(source), overwrite=True, yes=True)
+    assert_rejected(rejected, "conversion input")
+    assert not root.exists()
+
+
+def test_overwrite_decline_never_opens_profile(qt_app, tmp_path, monkeypatch):
+    from tests.cli.test_cli_consent import Terminal
+    import sys
+    root, _, source, recover = configure(qt_app, tmp_path, monkeypatch)
+    output = tmp_path / "existing.mkv"
+    output.write_bytes(b"original")
+    _, converter, _ = fake_tools(monkeypatch)
+    monkeypatch.setattr(sys, "stdin", Terminal("n\n"))
+    monkeypatch.setattr(sys, "stderr", Terminal())
+    try:
+        conversion.convert_media(ConversionCommand((str(source),), output=str(output), overwrite=True))
+    except OperationCancelledError:
+        pass
+    else:
+        raise AssertionError("Expected decline")
+    converter.convert.assert_not_called()
+    recover.assert_not_called()
+    assert output.read_bytes() == b"original"
+    assert not root.exists()

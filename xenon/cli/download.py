@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 import re
 import sys
 
+from xenon.cli.consent import confirm_replacements
 from xenon.cli.contracts import DownloadCommand, DownloadOutcome, DownloadReport
 from xenon.cli.paths import resolve_directory, resolve_output_path
 from xenon.cli.presentation import terminal_text
@@ -20,7 +21,7 @@ from xenon.shared.errors import ConfigurationError, ValidationError, XenonError
 from xenon.shared.events.types import TaskDetailChanged
 from xenon.shared.files.validation import validate_absolute_local_path
 from xenon.shared.tasks.batches import MAX_BATCH_SIZE
-from xenon.shared.tasks.destinations import DestinationClaim
+from xenon.shared.tasks.destinations import DestinationClaim, SourceClaim
 from xenon.shared.tasks.models import Task, TaskStatus
 
 
@@ -35,7 +36,7 @@ class ReviewedDownload:
     destinations: tuple[DestinationClaim, ...]
 
 
-def _entries(command: DownloadCommand) -> tuple[DirectBatchEntry, ...]:
+def _entries(command: DownloadCommand) -> tuple[tuple[DirectBatchEntry, ...], SourceClaim | None]:
     if command.urls_file is not None:
         if command.urls:
             raise ValidationError("Use URL arguments or --urls-file, not both.")
@@ -46,7 +47,7 @@ def _entries(command: DownloadCommand) -> tuple[DirectBatchEntry, ...]:
             claim.verify()
             if len(raw) > _MAX_LIST_BYTES:
                 raise ValidationError("The link list is too large.")
-            return parse_batch_links(raw.decode("utf-8-sig"))
+            return parse_batch_links(raw.decode("utf-8-sig")), claim
         except (OSError, UnicodeError) as error:
             raise ValidationError("Unable to read the URL list as UTF-8 text.") from error
 
@@ -62,11 +63,11 @@ def _entries(command: DownloadCommand) -> tuple[DirectBatchEntry, ...]:
         except ValidationError as error:
             raise ValidationError(f"Link {index}: {error}") from None
         entries.append(DirectBatchEntry(index, url, filename))
-    return tuple(entries)
+    return tuple(entries), None
 
 
 def review(command: DownloadCommand) -> ReviewedDownload:
-    entries = _entries(command)
+    entries, list_source = _entries(command)
     if command.output is not None:
         if len(entries) != 1 or command.output_directory is not None:
             raise ValidationError("--output requires exactly one URL.")
@@ -81,11 +82,23 @@ def review(command: DownloadCommand) -> ReviewedDownload:
         raise ValidationError("--resume requires one URL and an explicit --output filename.")
 
     entries = tuple(replace(entry, allow_http=command.allow_http) for entry in entries)
-    reviews = review_batch(entries, directory)
+    first_review = review_batch(entries, directory)
+    # Bind provisional replacement permission to the first set of snapshots.
+    # Shared review rejects changed claims, duplicate outputs and invalid rows.
+    if command.overwrite:
+        entries = tuple(replace(row.entry, replacement=row.claim) if row.needs_replace else row.entry
+                        for row in first_review)
+        reviews = review_batch(entries, directory)
+    else:
+        reviews = first_review
     requests, destinations = [], []
-    for row in reviews:
-        if row.needs_replace:
-            raise ValidationError(f"Link {row.entry.line}: Output already exists; replacement is not supported.")
+    for first, row in zip(first_review, reviews):
+        if first.claim != row.claim:
+            raise ValidationError(f"Link {row.entry.line}: Output destination changed during review.")
+        if row.claim is not None and list_source is not None and row.claim.keys & list_source.file.keys:
+            raise ValidationError("A download destination cannot replace the URL list itself.")
+        if row.needs_replace and not command.overwrite:
+            raise ValidationError(f"Link {row.entry.line}: Output already exists; use --overwrite to review replacement.")
         if row.request is None or row.claim is None:
             if row.status == "Allow HTTP to continue.":
                 raise ValidationError(f"Link {row.entry.line}: Unencrypted HTTP requires --allow-http.")
@@ -124,9 +137,10 @@ def _outcome(task: Task, request: DirectDownloadRequest, service: DirectDownload
 
 
 def download_files(command: DownloadCommand) -> DownloadReport:
+    reviewed = review(command)
+    requests, destinations = reviewed.requests, reviewed.destinations
+    confirm_replacements(destinations, overwrite=command.overwrite, yes=command.yes)
     with console_interrupts() as interrupt:
-        reviewed = review(command)
-        requests, destinations = reviewed.requests, reviewed.destinations
         with open_console_runtime(interrupt) as runtime:
             service = DirectDownloadService(
                 DirectDownloadEngine(DirectHttpTransport(), DirectResumeStore(runtime.root / "direct-downloads")),

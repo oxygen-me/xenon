@@ -39,10 +39,10 @@ def resolve_output_path(value: str) -> Path:
     return output
 
 
-def review_new_destination(path: Path) -> DestinationClaim:
+def review_destination(path: Path, *, overwrite: bool = False) -> DestinationClaim:
     validate_absolute_local_path(path)
     claim = DestinationClaim.capture(path)
     validate_absolute_local_path(claim.canonical)
-    if claim.file_signature is not None:
-        raise ValidationError(f"Output already exists: {claim.canonical}")
+    if claim.file_signature is not None and not overwrite:
+        raise ValidationError(f"Output already exists: {claim.canonical}. Use --overwrite to review replacement.")
     return claim

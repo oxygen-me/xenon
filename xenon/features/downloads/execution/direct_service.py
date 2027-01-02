@@ -79,15 +79,18 @@ class DirectDownloadService:
             if not isinstance(request, DirectDownloadRequest):
                 raise ValidationError("Invalid batch request.")
             validate_direct_request(request)
+            reviewed = reviewed_destinations[index] if reviewed_destinations is not None else None
             submissions.append(TaskSubmission(
                 f"Download {request.output_path.name}", self._execute, (request,),
+                kwargs={"reviewed_destination": reviewed} if request.overwrite and reviewed is not None else {},
                 category=TaskCategory.DIRECT_DOWNLOAD, destination=request.output_path,
                 allow_existing=request.overwrite,
-                expected_destination=reviewed_destinations[index] if reviewed_destinations is not None else None,
+                expected_destination=reviewed,
             ))
         return self._task_manager.submit_batch("Download files", tuple(submissions))
 
-    def _execute(self, context: TaskContext, request: DirectDownloadRequest):
+    def _execute(self, context: TaskContext, request: DirectDownloadRequest,
+                 *, reviewed_destination: DestinationClaim | None = None):
         def report(snapshot: DirectTransferProgress) -> None:
             total = snapshot.total_bytes
             if total is not None:
@@ -99,6 +102,7 @@ class DirectDownloadService:
         context.report_detail("Preparing download…")
         return self._engine.download(
             request, is_cancelled=lambda: context.is_cancelled, on_progress=report,
+            **({"reviewed_destination": reviewed_destination} if reviewed_destination is not None else {}),
         )
 
     def retained(self, destination: Path) -> RetainedDirectDownload | None:

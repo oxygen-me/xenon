@@ -11,6 +11,7 @@ import tempfile
 
 from xenon.features.downloads.validation.direct import validate_direct_filename
 from xenon.shared.errors import FileOperationError, OperationCancelledError, ValidationError
+from xenon.shared.tasks.destinations import DestinationClaim
 from xenon.shared.files.validation import validate_local_path
 from xenon.shared.files.staging import DIRECT_STAGING_PREFIX, is_direct_staging_name, is_direct_staging_path
 
@@ -113,7 +114,8 @@ class DirectPartialFile:
     restored only if the observed staging identities still match.
     """
 
-    def __init__(self, destination: Path, *, overwrite: bool = False) -> None:
+    def __init__(self, destination: Path, *, overwrite: bool = False,
+                 reviewed_destination: DestinationClaim | None = None) -> None:
         validate_staging_destination(destination, overwrite=overwrite)
 
         self._destination = destination
@@ -129,6 +131,12 @@ class DirectPartialFile:
             self._original = _destination_signature(destination)
             if self._original is not None and not overwrite:
                 raise FileOperationError("The download destination already exists.")
+            if reviewed_destination is not None and (
+                reviewed_destination.requested != destination
+                or reviewed_destination.parent_identity != self._parent_identity
+                or reviewed_destination.file_signature != self._original
+            ):
+                raise FileOperationError("The reviewed download destination changed before staging.")
 
             self._directory = Path(tempfile.mkdtemp(
                 prefix=DIRECT_STAGING_PREFIX, dir=destination.parent,

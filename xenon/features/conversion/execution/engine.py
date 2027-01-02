@@ -51,6 +51,7 @@ from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 from xenon.features.conversion.execution.output_transaction import OutputTransaction
 
 from xenon.shared.media.models import MediaInfo
+from xenon.shared.tasks.destinations import DestinationClaim
 
 
 class FFmpegEngine:
@@ -81,6 +82,7 @@ class FFmpegEngine:
         duration: float | None = None,
         is_cancelled: Callable[[], bool] | None = None,
         on_progress: Callable[[float], None] | None = None,
+        reviewed_destination: DestinationClaim | None = None,
     ) -> ConversionResult:
         """Validate, execute and verify a media conversion."""
 
@@ -154,7 +156,9 @@ class FFmpegEngine:
 
             on_progress(percentage)
 
-        with OutputTransaction(request) as output:
+        transaction = (OutputTransaction(request, reviewed_destination=reviewed_destination)
+                       if reviewed_destination is not None else OutputTransaction(request))
+        with transaction as output:
             command = self._command_builder.build(
                 installation.ffmpeg_path,
                 output.execution_request,

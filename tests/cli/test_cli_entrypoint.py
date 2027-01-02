@@ -117,6 +117,7 @@ class TestConversionEntrypoint(unittest.TestCase):
             ["convert", "a.mp4", "--output-dir", ".", "--format", "exe"],
             ["convert", "a.mp4", "-o", "out.mkv", "--video", "encode:-i"],
             ["convert", "a.mp4", "-o", "out.mkv", "--audio", "invalid"],
+            ["convert", "a.mp4", "-o", "out.mkv", "--yes"],
         ):
             with self.subTest(arguments=arguments), \
                     patch.dict(sys.modules, {"xenon.cli.conversion": None}), \
@@ -142,7 +143,7 @@ class TestConversionEntrypoint(unittest.TestCase):
         code, out, err, convert = self.call([
             "convert", "こんにちは.mp4", "failed.mp4", "--output-dir", "My output", "--format", ".MKV",
             "--video", "encode:libx264", "--audio", "copy", "--subtitles", "discard",
-            "--strip-metadata", "--json",
+            "--strip-metadata", "--json", "--overwrite", "--yes",
         ], report)
         self.assertEqual(code, ExitCode.OPERATION_FAILED)
         self.assertEqual([item["status"] for item in json.loads(out)["results"]], ["completed", "failed"])
@@ -150,6 +151,7 @@ class TestConversionEntrypoint(unittest.TestCase):
         convert.assert_called_once_with(ConversionCommand(
             ("こんにちは.mp4", "failed.mp4"), output_directory="My output", extension="mkv",
             video="encode:libx264", audio="copy", subtitles="discard", preserve_metadata=False,
+            overwrite=True, yes=True,
         ))
 
     def test_conversion_human_output_and_cancellation(self):
@@ -176,6 +178,7 @@ class TestDownloadEntrypoint(unittest.TestCase):
             ["download", "https://example.invalid/file", "--urls-file", "urls.txt", "-o", "out.bin"],
             ["download", "https://example.invalid/a", "https://example.invalid/b", "-o", "out.bin"],
             ["download", "https://example.invalid/file", "--output-dir", ".", "--resume"],
+            ["download", "https://example.invalid/file", "-o", "out.bin", "--yes"],
         ):
             with self.subTest(arguments=arguments), patch.dict(sys.modules, {"xenon.cli.download": None}), \
                     redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
@@ -192,10 +195,11 @@ class TestDownloadEntrypoint(unittest.TestCase):
         download.download_files = Mock(return_value=report)
         stdout, stderr = io.StringIO(), io.StringIO()
         with patch.dict(sys.modules, {"xenon.cli.download": download}), redirect_stdout(stdout), redirect_stderr(stderr):
-            code = main(["download", "--urls-file", "links.txt", "--output-dir", "My folder", "--allow-http", "--json"])
+            code = main(["download", "--urls-file", "links.txt", "--output-dir", "My folder", "--allow-http", "--json",
+                         "--overwrite", "--yes"])
         self.assertEqual(code, ExitCode.CANCELLED)
         self.assertEqual([item["status"] for item in json.loads(stdout.getvalue())["results"]], ["completed", "cancelled"])
         self.assertIn("retained partial", stderr.getvalue())
         download.download_files.assert_called_once_with(DownloadCommand(
-            urls_file="links.txt", output_directory="My folder", allow_http=True,
+            urls_file="links.txt", output_directory="My folder", allow_http=True, overwrite=True, yes=True,
         ))

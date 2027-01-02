@@ -55,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("--json", action="store_true", help="Write structured media information as JSON.")
     convert = commands.add_parser(
         "convert", help="Convert one or more local media files.", allow_abbrev=False,
-        description="Convert using Xenon's supported containers and stream policies. Existing outputs are never replaced.",
+        description="Convert using Xenon's supported containers and stream policies. Existing outputs require explicit replacement consent.",
         epilog="Use --output with one input, or --output-dir and --format for a batch. "
                "Batch outputs use NAME.converted.EXT. Explicitly discard stream categories unsupported by your target format.",
     )
@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     convert.add_argument("--json", action="store_true", help="Write the conversion report as JSON.")
     download = commands.add_parser(
         "download", help="Download authorized files over HTTP(S).", allow_abbrev=False,
-        description="Download direct file URLs without replacing existing files.",
+        description="Download direct file URLs; replacement requires explicit consent.",
         epilog="Use --output for one URL, or --output-dir for filenames derived from URL paths. "
                "Use --urls-file for a UTF-8 list containing one URL per line.",
     )
@@ -85,6 +85,11 @@ def build_parser() -> argparse.ArgumentParser:
     download.add_argument("--resume", action="store_true",
                           help="Resume a retained partial using its original URL and explicit output.")
     download.add_argument("--json", action="store_true", help="Write the download report as JSON.")
+    for command in (convert, download):
+        command.add_argument("--overwrite", action="store_true",
+                             help="Allow existing destinations to be replaced after confirmation.")
+        command.add_argument("--yes", action="store_true",
+                             help="With --overwrite, explicitly confirm replacement noninteractively.")
     return parser
 
 
@@ -109,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
         _configure_streams()
     parser = build_parser()
     arguments = parser.parse_args(argv)
+    if arguments.command in {"convert", "download"} and arguments.yes and not arguments.overwrite:
+        parser.error("--yes requires --overwrite")
     if arguments.command == "convert":
         if arguments.output is not None and (len(arguments.paths) != 1 or arguments.format is not None):
             parser.error("--output requires exactly one input and cannot be combined with --format")
@@ -138,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
                 tuple(arguments.urls), urls_file=arguments.urls_file,
                 output=arguments.output, output_directory=arguments.output_dir,
                 allow_http=arguments.allow_http, resume=arguments.resume,
+                overwrite=arguments.overwrite, yes=arguments.yes,
             ))
             print(json.dumps(asdict(report), ensure_ascii=False, indent=2) if arguments.json
                   else format_download(report), flush=True)
@@ -157,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
             tuple(arguments.paths), output=arguments.output, output_directory=arguments.output_dir,
             extension=arguments.format, video=arguments.video, audio=arguments.audio,
             subtitles=arguments.subtitles, preserve_metadata=not arguments.strip_metadata,
+            overwrite=arguments.overwrite, yes=arguments.yes,
         ))
         print(json.dumps(asdict(report), ensure_ascii=False, indent=2) if arguments.json
               else format_conversion(report), flush=True)

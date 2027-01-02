@@ -12,7 +12,7 @@ from xenon.features.conversion.domain.models import ConversionRequest
 from xenon.features.conversion.validation.execution import (
     validate_output_destination,
 )
-from xenon.shared.errors import FileOperationError
+from xenon.shared.errors import FileOperationError, ValidationError
 from xenon.shared.tasks.destinations import DestinationClaim, SourceClaim
 
 
@@ -25,6 +25,7 @@ class OutputTransaction:
     def __init__(
         self,
         request: ConversionRequest,
+        *, reviewed_destination: DestinationClaim | None = None,
     ) -> None:
         if (
             not request.input_path.is_absolute()
@@ -35,6 +36,7 @@ class OutputTransaction:
             )
 
         self._request = request
+        self._reviewed_destination = reviewed_destination
 
         self._directory: (
             tempfile.TemporaryDirectory[str] | None
@@ -88,7 +90,15 @@ class OutputTransaction:
             overwrite=self._request.overwrite,
         )
 
-        self._destination_claim = DestinationClaim.capture(self.destination)
+        current = DestinationClaim.capture(self.destination)
+        if self._reviewed_destination is not None:
+            reviewed = self._reviewed_destination
+            reviewed.verify()
+            if (current.canonical != reviewed.canonical
+                    or current.parent_identity != reviewed.parent_identity
+                    or current.file_signature != reviewed.file_signature):
+                raise ValidationError("The reviewed output changed before conversion staging.")
+        self._destination_claim = current
         self._source_claim = SourceClaim.capture(self._request.input_path)
         try:
             self._directory = tempfile.TemporaryDirectory(

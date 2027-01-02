@@ -118,9 +118,10 @@ Use `--output` (`-o`) for exactly one input; use `--output-dir` plus
 of 1–256 inputs. Batch filenames follow the GUI's
 `NAME.converted.EXT` convention. Input order is preserved in the report.
 Output format is inferred from an explicit filename's extension.
-No directory creation, collision renaming or overwrite is performed.
-Duplicate paths, destination aliases, existing outputs, missing sources
-and incomplete staging files are rejected before execution.
+No directory creation or collision renaming is performed. Existing
+outputs are rejected unless the replacement consent described below
+is supplied. Duplicate destinations, destination aliases, missing
+sources and incomplete staging files are rejected before execution.
 
 The shared GUI conversion review policy chooses per-stream-category
 `auto` (copy compatible streams, otherwise use an available compatible
@@ -190,9 +191,9 @@ decode and validate each row before making any network request.
 existing directory, deriving names from the decoded final URL path
 segment using the GUI filename suggestion (with its safe fallback
 `download`). The server's response is never allowed to change the
-reviewed destination. There is no automatic directory creation,
-replacement, collision renaming, or acceptance of incomplete staging
-destinations. Plain HTTP requires the explicit `--allow-http` flag;
+reviewed destination. There is no automatic directory creation, replacement, collision renaming,
+or acceptance of incomplete staging destinations. Opt-in replacement
+follows the same consent contract as conversion. Plain HTTP requires the explicit `--allow-http` flag;
 HTTPS-to-HTTP redirects remain blocked, and credentials embedded in URLs
 are rejected.
 
@@ -209,9 +210,10 @@ Resume requires exactly one original URL and an explicit original output
 filename; `--allow-http` is required again if applicable. The existing
 range/validator, partial identity, digest and publication validation
 remain authoritative. A different URL, conflicting existing output,
-or unreviewed recovery state is refused. Recovery records that require
-replacement or explicit discard can be managed through the GUI;
-the CLI does not automatically delete them. Ctrl+C cancels queued and
+or unreviewed recovery state is refused. Resume of a prior replacement
+requires renewed replacement consent when the original output remains.
+Recovery records requiring explicit discard can be managed through the
+GUI; the CLI does not automatically delete them. Ctrl+C cancels queued and
 running jobs, waits for worker release, retains only valid recoverable
 partials and leaves completed files in place.
 
@@ -232,3 +234,39 @@ return 1 with all outcomes, cancellation returns 130 with all outcomes,
 and completed batches return 0. The other exit codes follow the
 existing CLI contract. Network I/O runs only through the shared bounded
 HTTP transport and existing transactional file publication.
+
+
+## Explicit replacement consent
+
+Both `convert` and `download` refuse existing files by default.
+`--overwrite` permits the command to review an existing destination,
+then displays every file that would be replaced and asks once:
+`Replace these files? [y/N]`. Only an affirmative `y` or `yes`
+authorizes replacement. Enter, EOF or any other answer declines it
+and exits 130, with no output changes or job submission. The prompt
+uses stderr and waits for input before taking the profile lock;
+JSON stdout stays clean. A noninteractive invocation is refused
+rather than reading a piped response as consent. For automation
+use both `--overwrite --yes` (the latter is invalid on its own).
+The reviewed list is still printed to stderr. If there are no existing
+outputs, no prompt is needed, and new destinations are not silently
+replaced if they appear later.
+
+```powershell
+python -m xenon.cli convert "C:\Media\input.mp4" -o "C:\Media\output.mkv" --overwrite
+python -m xenon.cli download "https://example.invalid/files/example.bin" -o "C:\Downloads\example.bin" --overwrite --yes --json
+```
+
+A batch is reviewed as a whole; duplicate destinations, aliases of
+conversion inputs and the download URL list itself cannot be replaced.
+Consent applies to the exact reviewed existing file signatures and
+parent directory identities, not every possible future collision.
+The shared task scheduler rechecks the claims at submission and
+worker start. Reviewed replacement claims also reach the conversion
+transaction and direct-download staging boundary so changes during
+dependency discovery, inspection or recovery lookup cannot be silently
+adopted. The existing transaction checks before publication remain in
+effect. Original outputs stay intact on failure or cancellation before
+publication. An interrupted direct-download replacement can be resumed
+with its original URL and output using `--resume --overwrite`, subject
+to the same fresh confirmation and retained-partial verification.

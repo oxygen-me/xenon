@@ -27,6 +27,7 @@ from xenon.features.downloads.execution.direct_resume import (
     destination_key,
 )
 from xenon.features.downloads.validation.direct import validate_direct_request
+from xenon.shared.tasks.destinations import DestinationClaim
 from xenon.shared.errors import (
     FileOperationError,
     OperationCancelledError,
@@ -98,13 +99,18 @@ class DirectDownloadEngine:
         *,
         is_cancelled: Callable[[], bool] | None = None,
         on_progress: Callable[[DirectTransferProgress], None] | None = None,
+        reviewed_destination: DestinationClaim | None = None,
     ) -> DirectDownloadResult:
         validate_direct_request(request)
         with self._claim(request.output_path):
             self._cancel_if_requested(is_cancelled)
-            return self._download_owned(request, is_cancelled, on_progress)
+            if reviewed_destination is not None:
+                if reviewed_destination.requested != request.output_path:
+                    raise FileOperationError("The reviewed download destination does not match.")
+                reviewed_destination.verify()
+            return self._download_owned(request, is_cancelled, on_progress, reviewed_destination)
 
-    def _download_owned(self, request, is_cancelled, on_progress) -> DirectDownloadResult:
+    def _download_owned(self, request, is_cancelled, on_progress, reviewed_destination) -> DirectDownloadResult:
         started = monotonic()
         destination = request.output_path
         request_key = resource_key(request.url)
@@ -114,6 +120,11 @@ class DirectDownloadEngine:
                 raise DirectResumeRejected("No retained download is available for this destination.")
             if record.request_key != request_key:
                 raise DirectResumeRejected("The URL does not match the retained download.")
+            if reviewed_destination is not None and (
+                record.checkpoint.parent_identity != reviewed_destination.parent_identity
+                or record.checkpoint.original_destination != reviewed_destination.file_signature
+            ):
+                raise DirectResumeRejected("The retained download destination does not match the reviewed output.")
             partial = DirectPartialFile.restore(destination, record.checkpoint)
             partial.validate_destination(overwrite=request.overwrite)
             digest = partial.hash_contents(is_cancelled=is_cancelled)
@@ -124,7 +135,8 @@ class DirectDownloadEngine:
         else:
             if record is not None:
                 raise DirectResumeRequired("Resume or discard the retained download first.")
-            partial = DirectPartialFile(destination, overwrite=request.overwrite)
+            partial = DirectPartialFile(destination, overwrite=request.overwrite,
+                                        reviewed_destination=reviewed_destination)
             digest = sha256()
             condition = None
             received = 0
