@@ -89,6 +89,22 @@ def _parse_format(data: dict[str, Any]) -> MediaFormat:
     )
 
 
+def _parse_rotation(data: dict[str, Any]) -> float | None:
+    side_data = data.get("side_data_list", [])
+    if not isinstance(side_data, list):
+        return None
+    matrices = [item for item in side_data if isinstance(item, dict)
+                and item.get("side_data_type") == "Display Matrix"]
+    if matrices:
+        return _parse_float(matrices[0].get("rotation")) if len(matrices) == 1 else None
+    # A legacy tag is not a reliable description of decoder orientation.
+    tags = _parse_tags(data.get("tags"))
+    if any(key.casefold() == "rotate" and _parse_float(value) != 0
+           for key, value in tags.items()):
+        return None
+    return 0.0
+
+
 def _parse_stream(data: dict[str, Any]) -> MediaStream:
     index = _parse_int(data.get("index"))
 
@@ -131,6 +147,7 @@ def _parse_stream(data: dict[str, Any]) -> MediaStream:
                 data.get("display_aspect_ratio")
             ),
             attached_pic=attached_pic,
+            rotation_degrees=_parse_rotation(data),
         )
 
     if codec_type == "audio":

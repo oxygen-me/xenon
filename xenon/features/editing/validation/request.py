@@ -3,6 +3,8 @@
 from pathlib import Path
 import stat
 
+from xenon.features.editing.domain.adjustments import validate_adjustments
+from xenon.features.editing.domain.export import output_source
 from xenon.features.editing.domain.models import (
     EditExportMode, EditRequest, EditSource, EditTrack, ExportRequest, SequenceEditRequest, TimelineEditRequest, MAX_DURATION_MS,
 )
@@ -52,6 +54,8 @@ def validate_edit_request(request: ExportRequest) -> None:
         validate_trim_range(request.trim, request.source.duration_ms)
 
     _validate_source_tracks(request.source)
+    validate_adjustments(output_source(request), request.adjustments,
+                         precise=request.mode is EditExportMode.PRECISE)
     validate_timeline_origin(request.source.start_time_seconds)
     if request.source.omitted_tracks and not request.acknowledge_omitted_tracks:
         raise ValidationError("Confirm that unsupported streams will be omitted from the export.")

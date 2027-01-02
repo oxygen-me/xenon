@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from xenon.features.editing.domain.adjustments import AudioAdjustment, CropRect, EditAdjustments, VideoAdjustment
 from xenon.features.editing.domain.models import EditExportMode, EditRequest, SequenceEditRequest, TimelineEditRequest, TrimRange
 from xenon.features.editing.domain.timeline import ClipTrack, TimelineClip
 from xenon.features.editing.domain.multitrack import EditTimeline, LaneKind
@@ -291,6 +292,84 @@ class TestActualTrim(unittest.TestCase):
             TimelineClip(TrimRange(start, end), placement) for start, end, placement in clips
         ))
         return SequenceEditRequest(source, track, output)
+
+    def test_adjustments_match_pixels_and_audio_on_all_render_paths(self):
+        self.require_sequence_tools()
+        # Four different constant luma regions, two identical calibration
+        # tones. A display-matrix rotation tests the crop coordinate contract.
+        base = self.root / "quadrants.mp4"
+        run([self.ffmpeg, "-v", "error", "-y",
+             "-f", "lavfi", "-i", "nullsrc=s=80x48:r=10:d=2,geq=lum='40+60*gte(X,40)+100*gte(Y,24)':cb=128:cr=128",
+             "-f", "lavfi", "-i", "aevalsrc=0.25*sin(2*PI*1000*t):s=48000:d=2",
+             "-map", "0:v", "-map", "1:a", "-map", "1:a",
+             "-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", base])
+        path = self.root / "rotated.mp4"
+        # New FFmpeg uses an input display_rotation option; older builds
+        # use the stream metadata option for the same display matrix.
+        help_text = run([self.ffmpeg, "-hide_banner", "-h", "full"]).decode()
+        rotation = ["-display_rotation:v:0", "90"] if "-display_rotation" in help_text else []
+        metadata = [] if rotation else ["-metadata:s:v:0", "rotate=90"]
+        run([self.ffmpeg, "-v", "error", *rotation, "-i", base, "-map", "0", "-c", "copy", *metadata, path])
+        original = path.read_bytes()
+        source = build_edit_source(capture_source_identity(path), self.inspect(path))
+        self.assertEqual(source.video_geometry.oriented_size, (48, 80))
+        adjustments = EditAdjustments(
+            VideoAdjustment(CropRect(4, 8, 40, 64), 90, True),
+            (AudioAdjustment(source.audio_tracks[0].index, muted=True),
+             AudioAdjustment(source.audio_tracks[1].index, 50)),
+        )
+        # Compute reference pixels independently by indexing the displayed
+        # source. Crop then clockwise rotate, then mirror horizontally.
+        raw = run([self.ffmpeg, "-v", "error", "-i", path, "-map", "0:v:0",
+                   "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+        self.assertEqual(len(raw), 48*80)
+        for name in ("trim", "linked", "sequence", "independent"):
+            with self.subTest(renderer=name):
+                output = self.root / f"adjusted-{name}.mp4"
+                if name == "trim":
+                    request = EditRequest(source, TrimRange(0, 1000), output, adjustments=adjustments)
+                elif name == "linked":
+                    request = TimelineEditRequest(source, EditTimeline.from_source(
+                        source, ClipTrack.from_trim(source.duration_ms, TrimRange(0, 1000))),
+                        output, adjustments=adjustments)
+                elif name == "sequence":
+                    track = ClipTrack(source.duration_ms, (
+                        TimelineClip(TrimRange(1000, 1500), 0),
+                        TimelineClip(TrimRange(0, 500), 500),
+                    ))
+                    request = SequenceEditRequest(source, track, output, adjustments=adjustments)
+                else:
+                    timeline = EditTimeline.from_source(source)
+                    video_id = timeline.lane(LaneKind.VIDEO).clips[0].clip_id
+                    audio_id = timeline.lane(LaneKind.AUDIO).clips[0].clip_id
+                    timeline = timeline.unlink(audio_id).trim(video_id, TrimRange(0, 1000))
+                    request = TimelineEditRequest(source, timeline, output, adjustments=adjustments)
+                result = self.engine.export(request)
+                self.assertEqual(result.requested_adjustments, adjustments)
+                media = self.inspect(output)
+                video = media.video_streams[0]
+                self.assertEqual((video.width, video.height, video.rotation_degrees), (64, 40, 0))
+                frame = run([self.ffmpeg, "-v", "error", "-i", output, "-map", "0:v:0",
+                             "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+                self.assertEqual(len(frame), 64*40)
+                for x, y in ((8, 8), (48, 8), (8, 30), (48, 30)):
+                    expected = raw[(8+x)*48 + 4+y]
+                    self.assertAlmostEqual(frame[y*64+x], expected, delta=8)
+                muted, gain = self.pcm(output, 0), self.pcm(output, 1)
+                self.assertLess(max(map(abs, muted)), 20)
+                self.assertGreater(max(map(abs, gain)), 2000)
+                original_gain = self.pcm(path, 1)
+                def rms(samples):
+                    chosen = samples[4800:19200]
+                    return (sum(value*value for value in chosen)/len(chosen)) ** 0.5
+                self.assertAlmostEqual(rms(gain)/rms(original_gain), 0.5, delta=0.06)
+                if name == "independent":
+                    gap = run([self.ffmpeg, "-v", "error", "-ss", "1.5", "-i", output,
+                               "-map", "0:v:0", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+                    self.assertEqual(len(gap), 64*40)
+                    self.assertLessEqual(max(gap), 4)
+                self.assertEqual(path.read_bytes(), original)
+                self.assertFalse(list(self.root.glob(".xenon-edit-*")))
 
     def require_sequence_tools(self):
         encoders = run([self.ffmpeg, "-hide_banner", "-encoders"]).decode()

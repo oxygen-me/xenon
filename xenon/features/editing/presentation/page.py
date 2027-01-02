@@ -646,7 +646,8 @@ class EditPage(WorkspacePage):
                      and result.mode is request.mode and result.output_duration_ms > 0 and result.output_size > 0
                      and result.requested_range == (request.trim if isinstance(request, EditRequest) else None)
                      and result.requested_track == (request.track if isinstance(request, SequenceEditRequest) else None)
-                     and result.requested_timeline == (request.timeline if isinstance(request, TimelineEditRequest) else None))
+                     and result.requested_timeline == (request.timeline if isinstance(request, TimelineEditRequest) else None)
+                     and result.requested_adjustments == request.adjustments)
             if valid:
                 self._export_result = result
                 self._export_feedback(f"Exported · {format_timecode(result.output_duration_ms)} · {result.output_path.name}",

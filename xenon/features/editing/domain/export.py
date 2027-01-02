@@ -47,7 +47,8 @@ def timeline_output_source(timeline: EditTimeline) -> EditSource:
         raise ValidationError("Add or retain at least one clip before exporting.")
     source = timeline.sources[0].media
     return replace(source, video_track=source.video_track if video and video.clips else None,
-                   audio_tracks=source.audio_tracks if audio and audio.clips else ())
+                   audio_tracks=source.audio_tracks if audio and audio.clips else (),
+                   video_geometry=source.video_geometry if video and video.clips else None)
 
 
 def output_source(request: ExportRequest) -> EditSource:

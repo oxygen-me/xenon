@@ -26,6 +26,8 @@ class VideoStream(MediaStream):
     pixel_format: str | None = None
     aspect_ratio: str | None = None
     attached_pic: bool = False
+    # FFprobe display-matrix rotation; None means an unknown orientation.
+    rotation_degrees: float | None = 0.0
 
 
 @dataclass(frozen=True)

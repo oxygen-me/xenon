@@ -11,7 +11,7 @@ from pathlib import Path
 from xenon.features.editing.domain.models import EditPlan, SequenceEditRequest, TrimRange
 from xenon.features.editing.domain.composition import plan_timeline
 from xenon.features.editing.domain.multitrack import EditTimeline
-from xenon.features.editing.execution.command import _base_command, _precise_encoders, _seconds
+from xenon.features.editing.execution.command import _adjustment_filters, _base_command, _precise_encoders, _seconds
 from xenon.shared.errors import FFmpegVerificationError, FileOperationError, ValidationError
 from xenon.shared.media.models import AudioStream, MediaInfo, VideoStream
 
@@ -92,8 +92,8 @@ def build_concat_command(executable: Path, plan: EditPlan, manifest: Path, desti
     ]
     command += _maps(range(len(request.source.retained_tracks)))
     command += ["-map_metadata", "0", "-map_chapters", "-1"]
-    if request.source.audio_tracks:
-        command += ["-af", _audio_filter(request.duration_ms)]
+    command += _adjustment_filters(plan, audio_base=_audio_filter(request.duration_ms)
+                                    if request.source.audio_tracks else None)
     command += _precise_encoders(plan, composed=True)
     return command + ["-f", plan.muxer, str(destination)]
 

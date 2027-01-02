@@ -11,7 +11,7 @@ from xenon.features.editing.domain.composition import LaneRenderInterval, plan_t
 from xenon.features.editing.domain.export import output_source
 from xenon.features.editing.domain.models import EditPlan, TimelineEditRequest
 from xenon.features.editing.domain.multitrack import LaneKind
-from xenon.features.editing.execution.command import _base_command, _precise_encoders, _seconds
+from xenon.features.editing.execution.command import _adjustment_filters, _base_command, _precise_encoders, _seconds
 from xenon.features.editing.execution.sequence import _audio_filter, stream_signature
 from xenon.shared.errors import FFmpegVerificationError, FileOperationError, ValidationError
 
@@ -89,8 +89,8 @@ def build_lane_concat_command(
         args += [part for index in range(len(_lane_tracks(plan, kind)))
                  for part in ("-map", f"{input_index}:{index}")]
     args += ["-map_metadata", "0", "-map_chapters", "-1"]
-    if source.audio_tracks:
-        args += ["-af", _audio_filter(plan.request.duration_ms)]
+    args += _adjustment_filters(plan, audio_base=_audio_filter(plan.request.duration_ms)
+                                    if source.audio_tracks else None)
     args += _precise_encoders(plan, composed=True)
     return args + ["-f", plan.muxer, str(destination)]
 

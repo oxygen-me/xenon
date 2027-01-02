@@ -1,5 +1,6 @@
 """Resolve explicit copy/precise export modes against installed FFmpeg capabilities."""
 
+from xenon.features.editing.domain.adjustments import EditAdjustments, validate_adjustments
 from xenon.features.editing.domain.export import EDIT_OUTPUT_PROFILES, output_source, timeline_output_source
 from xenon.features.editing.domain.models import EditExportMode, EditPlan, EditSource, ExportRequest, SequenceEditRequest, TimelineEditRequest, MAX_DURATION_MS
 from xenon.features.editing.domain.multitrack import EditTimeline
@@ -20,18 +21,19 @@ def resolve_edit_plan(request: ExportRequest, capabilities: FFmpegCapabilities) 
         composed = isinstance(request, SequenceEditRequest) and request.track.single_source_range() is None
     muxer, video, audio = resolve_output_profile(
         output_source(request), request.output_path.suffix.casefold(), request.mode, capabilities,
-        composed=composed,
+        composed=composed, adjustments=request.adjustments,
     )
     return EditPlan(request, muxer, video, audio)
 
 
 def resolve_output_profile(
     source: EditSource, extension: str, mode: EditExportMode, capabilities: FFmpegCapabilities,
-    *, composed: bool = False,
+    *, composed: bool = False, adjustments: EditAdjustments = EditAdjustments(),
 ) -> tuple[str, str | None, str | None]:
     """Resolve a format without touching the filesystem, also used by the UI."""
     if not isinstance(mode, EditExportMode):
         raise ValidationError("Unknown editor export mode.")
+    validate_adjustments(source, adjustments, precise=mode is EditExportMode.PRECISE)
     if composed and mode is EditExportMode.STREAM_COPY:
         raise ValidationError("Arranged timelines require precise export.")
     output = EDIT_OUTPUT_PROFILES.get(extension)
@@ -81,23 +83,26 @@ def resolve_output_profile(
 
 
 def available_edit_formats(source: EditSource, mode: EditExportMode, capabilities: FFmpegCapabilities,
-                           *, composed: bool = False) -> tuple[str, ...]:
+                           *, composed: bool = False,
+                           adjustments: EditAdjustments = EditAdjustments()) -> tuple[str, ...]:
     """Only expose formats that can preserve the retained streams."""
     result = []
     for extension in EDIT_OUTPUT_PROFILES:
         try:
-            resolve_output_profile(source, extension, mode, capabilities, composed=composed)
+            resolve_output_profile(source, extension, mode, capabilities, composed=composed, adjustments=adjustments)
         except ValidationError:
             continue
         result.append(extension)
     return tuple(result)
 
 
-def available_timeline_formats(timeline: EditTimeline, capabilities: FFmpegCapabilities) -> tuple[str, ...]:
+def available_timeline_formats(timeline: EditTimeline, capabilities: FFmpegCapabilities,
+                               *, adjustments: EditAdjustments = EditAdjustments()) -> tuple[str, ...]:
     """Formats for the actual retained lane set, including intentional omission."""
     source = timeline_output_source(timeline)
     if timeline.duration_ms > MAX_DURATION_MS // 1000:
         raise ValidationError("The arranged timeline exceeds FFmpeg's supported duration.")
     equivalent = timeline.equivalent_single_track()
     return available_edit_formats(source, EditExportMode.PRECISE, capabilities,
-                                  composed=equivalent is None or equivalent.single_source_range() is None)
+                                  composed=equivalent is None or equivalent.single_source_range() is None,
+                                  adjustments=adjustments)

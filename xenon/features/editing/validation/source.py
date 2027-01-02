@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import stat
 
+from xenon.features.editing.domain.adjustments import VideoGeometry
 from xenon.features.editing.domain.models import MAX_DURATION_MS, EditSource, EditTrack, SourceIdentity
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import inspect_ordinary_local_path
@@ -114,6 +115,11 @@ def build_edit_source(identity: SourceIdentity, media: MediaInfo) -> EditSource:
     if not videos and not audios:
         raise ValidationError("The source contains no editable audio or video streams.")
 
+    geometry = None
+    if videos:
+        stream = next(item for item in media.video_streams if item.index == videos[0].index)
+        geometry = VideoGeometry.from_inspection(stream.width, stream.height, stream.rotation_degrees)
+
     return EditSource(
         identity=identity,
         duration_ms=duration,
@@ -121,6 +127,7 @@ def build_edit_source(identity: SourceIdentity, media: MediaInfo) -> EditSource:
         video_track=videos[0] if videos else None,
         audio_tracks=tuple(sorted(audios, key=lambda track: track.index)),
         omitted_tracks=tuple(sorted(omitted, key=lambda track: track.index)),
+        video_geometry=geometry,
     )
 
 

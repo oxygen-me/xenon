@@ -105,7 +105,7 @@ class EditEngine:
                     render_plan = replace(plan, request=SequenceEditRequest(
                         request.source, track, request.output_path, request.mode,
                         request.overwrite, request.acknowledge_omitted_tracks,
-                        request.expected_destination_identity,
+                        request.expected_destination_identity, request.adjustments,
                     ))
             if independent:
                 render_independent(plan, transaction, installation, self._runner, self._probe,
@@ -126,7 +126,7 @@ class EditEngine:
                         render_plan, request=EditRequest(
                             request.source, single_range, request.output_path, request.mode,
                             request.overwrite, request.acknowledge_omitted_tracks,
-                            request.expected_destination_identity,
+                            request.expected_destination_identity, request.adjustments,
                         ),
                     )
                     detail("Copying selected range..." if plan.is_approximate else "Encoding selected range...")
@@ -148,4 +148,5 @@ class EditEngine:
                 request.mode, request.trim if isinstance(request, EditRequest) else None,
                 duration_ms, request.track if isinstance(request, SequenceEditRequest) else None,
                 request.timeline if isinstance(request, TimelineEditRequest) else None,
+                request.adjustments,
             )

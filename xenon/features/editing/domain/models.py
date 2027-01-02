@@ -5,6 +5,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from xenon.features.editing.domain.adjustments import EditAdjustments, VideoGeometry
+
 if TYPE_CHECKING:
     from xenon.features.editing.domain.timeline import ClipTrack
     from xenon.features.editing.domain.multitrack import EditTimeline
@@ -51,6 +53,7 @@ class EditSource:
     video_track: EditTrack | None
     audio_tracks: tuple[EditTrack, ...]
     omitted_tracks: tuple[EditTrack, ...]
+    video_geometry: VideoGeometry | None = None
 
     @property
     def path(self) -> Path:
@@ -84,6 +87,7 @@ class EditRequest:
     acknowledge_omitted_tracks: bool = False
     # Fingerprint of an existing destination explicitly confirmed by the UI.
     expected_destination_identity: tuple[int, int, int, int, int] | None = None
+    adjustments: EditAdjustments = EditAdjustments()
 
     @property
     def duration_ms(self) -> int:
@@ -102,6 +106,7 @@ class SequenceEditRequest:
     acknowledge_omitted_tracks: bool = False
     # Fingerprint of an existing destination explicitly confirmed by the UI.
     expected_destination_identity: tuple[int, int, int, int, int] | None = None
+    adjustments: EditAdjustments = EditAdjustments()
 
     @property
     def duration_ms(self) -> int:
@@ -123,6 +128,7 @@ class TimelineEditRequest:
     overwrite: bool = False
     acknowledge_omitted_tracks: bool = False
     expected_destination_identity: tuple[int, int, int, int, int] | None = None
+    adjustments: EditAdjustments = EditAdjustments()
 
     @property
     def duration_ms(self) -> int:
@@ -159,3 +165,4 @@ class EditResult:
     output_duration_ms: int
     requested_track: "ClipTrack | None" = None
     requested_timeline: "EditTimeline | None" = None
+    requested_adjustments: EditAdjustments = EditAdjustments()

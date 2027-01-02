@@ -222,9 +222,31 @@ The audio rail represents all retained source audio streams.
   the endpoint. The terminal screen is black, including audio-only
   content, and native output stops at the end of the timeline.
 
-Rotation, flip, crop, mute/gain (export-affecting) and external source
-insertion remain separate work; do not treat the complete Edit
-workstream as done.
+### Media adjustment backend checkpoint
+
+- Store an immutable adjustment snapshot alongside each trim, sequence or
+  independent-timeline export request. The current scope is one retained
+  video lane and gain/mute per retained source audio stream, not clip
+  effects or keyframes.
+- Crop coordinates are even integer pixels in the FFmpeg auto-oriented
+  source frame. Crop first, then rotate clockwise in quarter turns,
+  then flip in the resulting output axes. Spatial edits require known
+  dimensions and orthogonal display orientation. Reject crops outside
+  the frame; check the resulting encoded dimensions and orientation
+  before publishing.
+- Gain is linear amplitude (0–200%, default 100%); mute retains the
+  stream with zero amplitude. Gain above 100% can clip. Audio settings
+  bind to source stream indices, not the changing output map ordinals.
+  Active adjustments require precise export: never silently discard
+  them in stream-copy mode.
+- Apply adjustments once at the final encode step. Preserve independent
+  lane intervals, silence, black frames, timing and the original file.
+  The result identifies the exact adjustment snapshot.
+
+This checkpoint establishes the renderer and validation only. Controls
+and adjusted native preview must follow together before exposing the
+feature. External source insertion remains separate work; do not treat
+the complete Edit workstream as done.
 
 ## Stretch: external sources
 

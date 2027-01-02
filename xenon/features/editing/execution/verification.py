@@ -2,6 +2,7 @@
 
 import math
 
+from xenon.features.editing.domain.adjustments import transformed_size
 from xenon.features.editing.domain.export import output_source
 from xenon.features.editing.domain.models import EditPlan, TimelineEditRequest
 from xenon.features.editing.validation.source import duration_milliseconds
@@ -41,6 +42,12 @@ def verify_edit_output(plan: EditPlan, source: MediaInfo, output: MediaInfo) -> 
             raise FFmpegVerificationError("Unexpected stream in the exported media.")
     if actual != expected:
         raise FFmpegVerificationError("The exported tracks do not match the edit plan.")
+
+    if request.adjustments.video.active:
+        expected_size = transformed_size(request.source.video_geometry, request.adjustments.video)
+        video = output.video_streams[0]
+        if (video.width, video.height) != expected_size or video.rotation_degrees != 0:
+            raise FFmpegVerificationError("The exported video geometry does not match the adjustments.")
 
     try:
         duration = duration_milliseconds(output.format.duration)
