@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from xenon.features.editing.domain.adjustments import EditAdjustments, VideoGeometry
+from xenon.shared.files.identity import SourceIdentity
 
 if TYPE_CHECKING:
     from xenon.features.editing.domain.timeline import ClipTrack
@@ -19,21 +20,6 @@ MAX_DURATION_MS = (1 << 63) - 1
 class EditExportMode(StrEnum):
     PRECISE = "precise"
     STREAM_COPY = "stream_copy"
-
-
-@dataclass(frozen=True)
-class SourceIdentity:
-    """Filesystem fingerprint captured before inspection.
-
-    Used to detect changes across inspection and export; not a content hash.
-    """
-
-    path: Path
-    device: int
-    inode: int
-    size: int
-    modified_ns: int
-    changed_ns: int
 
 
 @dataclass(frozen=True)
