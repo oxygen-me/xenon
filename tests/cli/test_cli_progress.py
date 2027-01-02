@@ -57,3 +57,15 @@ class TestConsoleProgress(unittest.TestCase):
         stream.close()
         progress((task,))
         progress((task,))
+
+    def test_no_known_length_can_still_report_measured_bytes(self):
+        stream = StringIO()
+        task = Task("download")
+        task.start()
+        progress = ConsoleProgress(("file.bin",), stream, detail=lambda _: "256 B received · 1 KiB/s", interval=0)
+        progress((task,))
+        self.assertIn("256 B received", stream.getvalue())
+        self.assertNotIn("%", stream.getvalue())
+        task.set_progress(25)
+        progress((task,))
+        self.assertIn("25.0% · 256 B received", stream.getvalue())

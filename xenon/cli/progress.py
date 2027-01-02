@@ -14,11 +14,13 @@ class ConsoleProgress:
     def __init__(
         self, labels: tuple[str, ...], stream: TextIO, *,
         clock: Callable[[], float] = monotonic, interval: float = 2.0,
+        detail: Callable[[Task], str | None] | None = None,
     ) -> None:
         self._labels = tuple(terminal_text(label) for label in labels)
         self._stream = stream
         self._clock = clock
         self._interval = interval
+        self._detail = detail
         self._started = clock()
         self._last_report: float | None = None
         self._disabled = False
@@ -41,7 +43,13 @@ class ConsoleProgress:
         parts = []
         for label, task in zip(self._labels, tasks):
             if task.status is TaskStatus.RUNNING:
-                progress = "waiting for progress" if task.progress is None else f"{task.progress:.1f}%"
+                detail = self._detail(task) if self._detail is not None else None
+                if task.progress is None:
+                    progress = terminal_text(detail) if detail else "waiting for progress"
+                else:
+                    progress = f"{task.progress:.1f}%"
+                    if detail:
+                        progress += " · " + terminal_text(detail)
                 parts.append(f"{label}: {progress}")
             elif task.status is TaskStatus.CANCELLING:
                 parts.append(f"{label}: cancelling")

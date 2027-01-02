@@ -7,8 +7,8 @@ import re
 from enum import IntEnum
 import sys
 
-from xenon.cli.contracts import ConversionCommand
-from xenon.cli.presentation import format_conversion, format_inspection, terminal_text
+from xenon.cli.contracts import ConversionCommand, DownloadCommand
+from xenon.cli.presentation import format_conversion, format_download, format_inspection, terminal_text
 from xenon.metadata import APPLICATION_NAME, VERSION
 from xenon.shared.errors import (
     ConfigurationError, OperationCancelledError, OperationError, ValidationError,
@@ -41,7 +41,7 @@ def _format(value: str) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="xenon-cli",
-        description="Local media operations without the Xenon GUI.",
+        description="Media operations without the Xenon GUI.",
         epilog="Close the Xenon GUI and other Xenon CLI jobs before executing a media operation.",
         allow_abbrev=False,
     )
@@ -70,6 +70,21 @@ def build_parser() -> argparse.ArgumentParser:
                              metavar="POLICY", help="auto (default), copy, discard, or encode:ENCODER")
     convert.add_argument("--strip-metadata", action="store_true", help="Do not preserve source metadata.")
     convert.add_argument("--json", action="store_true", help="Write the conversion report as JSON.")
+    download = commands.add_parser(
+        "download", help="Download authorized files over HTTP(S).", allow_abbrev=False,
+        description="Download direct file URLs without replacing existing files.",
+        epilog="Use --output for one URL, or --output-dir for filenames derived from URL paths. "
+               "Use --urls-file for a UTF-8 list containing one URL per line.",
+    )
+    download.add_argument("urls", nargs="*", metavar="URL", help="One or more direct file URLs.")
+    download.add_argument("--urls-file", metavar="FILE", help="Read URLs from a UTF-8 text file instead of arguments.")
+    destination = download.add_mutually_exclusive_group(required=True)
+    destination.add_argument("-o", "--output", help="Explicit output filename for one URL.")
+    destination.add_argument("--output-dir", help="Existing directory for downloads.")
+    download.add_argument("--allow-http", action="store_true", help="Explicitly permit unencrypted HTTP transfers.")
+    download.add_argument("--resume", action="store_true",
+                          help="Resume a retained partial using its original URL and explicit output.")
+    download.add_argument("--json", action="store_true", help="Write the download report as JSON.")
     return parser
 
 
@@ -99,6 +114,13 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--output requires exactly one input and cannot be combined with --format")
         if arguments.output_dir is not None and arguments.format is None:
             parser.error("--output-dir requires --format")
+    elif arguments.command == "download":
+        if bool(arguments.urls) == (arguments.urls_file is not None):
+            parser.error("supply URL arguments or --urls-file, not both")
+        if arguments.output is not None and len(arguments.urls) > 1:
+            parser.error("--output requires exactly one URL")
+        if arguments.resume and arguments.output is None:
+            parser.error("--resume requires an explicit --output filename")
     try:
         # Help, version and syntax errors never import the runtime or Qt.
         if arguments.command == "inspect":
@@ -108,6 +130,26 @@ def main(argv: list[str] | None = None) -> int:
             result = serialize_media_info(media) if arguments.json else format_inspection(media)
             print(result, flush=True)
             return int(ExitCode.SUCCESS)
+
+        if arguments.command == "download":
+            from xenon.cli.download import download_files
+
+            report = download_files(DownloadCommand(
+                tuple(arguments.urls), urls_file=arguments.urls_file,
+                output=arguments.output, output_directory=arguments.output_dir,
+                allow_http=arguments.allow_http, resume=arguments.resume,
+            ))
+            print(json.dumps(asdict(report), ensure_ascii=False, indent=2) if arguments.json
+                  else format_download(report), flush=True)
+            for item in report.results:
+                if item.error:
+                    print(f"Error: Link {item.index}: {terminal_text(item.error)}", file=sys.stderr, flush=True)
+                if item.retained:
+                    print(f"Notice: Link {item.index}: retained partial; use --resume with the original URL and output.",
+                          file=sys.stderr, flush=True)
+            if report.cancelled:
+                return _diagnostic("Download cancelled; completed outputs are retained.", ExitCode.CANCELLED)
+            return int(ExitCode.OPERATION_FAILED if report.failed else ExitCode.SUCCESS)
 
         from xenon.cli.conversion import convert_media
 

@@ -1,6 +1,6 @@
 """Plain terminal output; JSON reuses Xenon's shared media serialization."""
 
-from xenon.cli.contracts import ConversionReport
+from xenon.cli.contracts import ConversionReport, DownloadReport
 from xenon.shared.media.models import AudioStream, MediaInfo, VideoStream
 
 
@@ -53,4 +53,20 @@ def format_conversion(report: ConversionReport) -> str:
         lines.append(line)
     completed = sum(item.status == "completed" for item in report.results)
     lines.append(f"{completed}/{len(report.results)} conversion(s) completed.")
+    return "\n".join(lines)
+
+
+def format_download(report: DownloadReport) -> str:
+    lines = []
+    for item in report.results:
+        line = f"{item.index}. {item.status.capitalize()}: {terminal_text(item.output_path)}"
+        if item.status == "completed":
+            line += f" ({item.output_size:,} bytes, {item.elapsed_time:.2f} s)"
+        elif item.retained:
+            line += " (retained partial; use --resume)"
+        elif item.retained is None:
+            line += " (recovery state unavailable)"
+        lines.append(line)
+    completed = sum(item.status == "completed" for item in report.results)
+    lines.append(f"{completed}/{len(report.results)} download(s) completed.")
     return "\n".join(lines)

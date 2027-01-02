@@ -1,8 +1,9 @@
 # Xenon 2.0 — command-line interface
 
 Status: headless entry point, exclusive profile ownership, local
-inspection and single/batch conversion implemented. Download commands
-and the frozen console executable remain. The GUI entry point and file
+inspection, single/batch conversion and single/batch direct HTTP(S)
+downloads implemented. Media URL selection/download commands and the
+frozen console executable remain. The GUI entry point and file
 association handling are unchanged.
 
 Provide a real console entry point (potentially a separate packaged
@@ -166,3 +167,68 @@ as a group, waits for all resources, and retains files already committed.
 All submitted results remain visible in the summary even on partial
 success or cancellation. No encoding quality or speed defaults are
 changed by progress reporting.
+
+
+## Direct download checkpoint
+
+Use direct HTTP(S) URLs for files you are authorized to download. The
+command does not require FFmpeg or yt-dlp and does not perform media-site
+extraction (that is a separate command contract).
+
+```powershell
+python -m xenon.cli download "https://example.invalid/files/example.bin" -o "C:\Downloads\example.bin" --json
+python -m xenon.cli download "https://example.invalid/files/a.bin" "https://example.invalid/files/b.bin" --output-dir "C:\Downloads"
+python -m xenon.cli download --urls-file "C:\Downloads\links.txt" --output-dir "C:\Downloads" --json
+```
+
+These are placeholder URLs; substitute actual authorized direct file
+URLs. Provide either URL arguments or `--urls-file` (UTF-8, optional BOM,
+one URL per nonblank line), not both. The same 256-entry and 256,000
+character limits as the GUI apply. Read the list with a bounded UTF-8
+decode and validate each row before making any network request.
+`--output` (`-o`) requires exactly one URL; `--output-dir` requires an
+existing directory, deriving names from the decoded final URL path
+segment using the GUI filename suggestion (with its safe fallback
+`download`). The server's response is never allowed to change the
+reviewed destination. There is no automatic directory creation,
+replacement, collision renaming, or acceptance of incomplete staging
+destinations. Plain HTTP requires the explicit `--allow-http` flag;
+HTTPS-to-HTTP redirects remain blocked, and credentials embedded in URLs
+are rejected.
+
+All entries must pass shared batch review and exact destination recovery
+checks before atomic submission. The GUI and CLI share
+`DirectResumeStore` under the same primary profile lock. Interrupted
+downloads with a verified, resumable partial can be resumed explicitly:
+
+```powershell
+python -m xenon.cli download "https://example.invalid/files/example.bin" -o "C:\Downloads\example.bin" --resume --json
+```
+
+Resume requires exactly one original URL and an explicit original output
+filename; `--allow-http` is required again if applicable. The existing
+range/validator, partial identity, digest and publication validation
+remain authoritative. A different URL, conflicting existing output,
+or unreviewed recovery state is refused. Recovery records that require
+replacement or explicit discard can be managed through the GUI;
+the CLI does not automatically delete them. Ctrl+C cancels queued and
+running jobs, waits for worker release, retains only valid recoverable
+partials and leaves completed files in place.
+
+The existing scheduler applies persisted download concurrency limits.
+The console heartbeat shows measured bytes, rate and estimated time
+remaining when the service can determine them; unknown totals do not
+produce a made-up percentage or ETA. Output remains stderr-only until
+the final stdout summary or JSON document, as with conversion. The JSON
+report has `results` (one entry per submitted URL, in original input
+order) and `interrupted`. Each entry has `index` (one-based),
+`output_path`, `status`, `output_size`, `elapsed_time`, `error` and
+`retained` (whether a recovery registration remains, null if that state
+could not be checked). Progress and result reports identify destinations
+rather than raw URLs; URL text is redacted from unexpected worker
+diagnostics. Explicit or URL-derived filenames are displayed normally.
+Preflight errors return no stdout. After submission partial failures
+return 1 with all outcomes, cancellation returns 130 with all outcomes,
+and completed batches return 0. The other exit codes follow the
+existing CLI contract. Network I/O runs only through the shared bounded
+HTTP transport and existing transactional file publication.

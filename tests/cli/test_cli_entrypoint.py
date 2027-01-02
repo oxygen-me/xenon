@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from tests._paths import REPOSITORY_ROOT
 from xenon.cli.entrypoint import ExitCode, main
-from xenon.cli.contracts import ConversionCommand, ConversionOutcome, ConversionReport
+from xenon.cli.contracts import ConversionCommand, ConversionOutcome, ConversionReport, DownloadCommand, DownloadOutcome, DownloadReport
 from xenon.metadata import APPLICATION_NAME, VERSION
 from xenon.shared.errors import ConfigurationError, OperationCancelledError, OperationError, ValidationError
 from xenon.shared.media.models import AudioStream, MediaFormat, MediaInfo, VideoStream
@@ -38,7 +38,7 @@ class TestCliEntrypoint(unittest.TestCase):
                 self.assertEqual(result.stderr, "")
 
     def test_information_commands_do_not_import_runtime(self):
-        for args in (["--help"], ["--version"], ["inspect", "--help"], ["convert", "--help"]):
+        for args in (["--help"], ["--version"], ["inspect", "--help"], ["convert", "--help"], ["download", "--help"]):
             with self.subTest(args=args), patch.dict(sys.modules, {"xenon.cli.runtime": None}), \
                     redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as error:
                 main(args)
@@ -167,3 +167,35 @@ class TestConversionEntrypoint(unittest.TestCase):
         self.assertEqual(code, ExitCode.CANCELLED)
         self.assertTrue(json.loads(out)["interrupted"])
         self.assertIn("completed outputs are retained", err)
+
+
+class TestDownloadEntrypoint(unittest.TestCase):
+    def test_invalid_arguments_do_not_import_download_runtime(self):
+        for arguments in (
+            ["download", "-o", "out.bin"],
+            ["download", "https://example.invalid/file", "--urls-file", "urls.txt", "-o", "out.bin"],
+            ["download", "https://example.invalid/a", "https://example.invalid/b", "-o", "out.bin"],
+            ["download", "https://example.invalid/file", "--output-dir", ".", "--resume"],
+        ):
+            with self.subTest(arguments=arguments), patch.dict(sys.modules, {"xenon.cli.download": None}), \
+                    redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                main(arguments)
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(out.getvalue(), "")
+
+    def test_download_report_and_argument_mapping(self):
+        download = types.ModuleType("xenon.cli.download")
+        report = DownloadReport((
+            DownloadOutcome(1, "first.bin", "completed", 123, .5),
+            DownloadOutcome(2, "second.bin", "cancelled", retained=True),
+        ), interrupted=True)
+        download.download_files = Mock(return_value=report)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(sys.modules, {"xenon.cli.download": download}), redirect_stdout(stdout), redirect_stderr(stderr):
+            code = main(["download", "--urls-file", "links.txt", "--output-dir", "My folder", "--allow-http", "--json"])
+        self.assertEqual(code, ExitCode.CANCELLED)
+        self.assertEqual([item["status"] for item in json.loads(stdout.getvalue())["results"]], ["completed", "cancelled"])
+        self.assertIn("retained partial", stderr.getvalue())
+        download.download_files.assert_called_once_with(DownloadCommand(
+            urls_file="links.txt", output_directory="My folder", allow_http=True,
+        ))

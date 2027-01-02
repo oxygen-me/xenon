@@ -1,11 +1,11 @@
 """Review and execute local conversion batches using the GUI's shared policy."""
 
 from dataclasses import dataclass
-from pathlib import Path
 import sys
 
 from xenon.application.services.media_probe import MediaProbeService
 from xenon.cli.contracts import ConversionCommand, ConversionOutcome, ConversionReport
+from xenon.cli.paths import resolve_directory, resolve_output_path, review_new_destination
 from xenon.cli.presentation import terminal_text
 from xenon.cli.progress import ConsoleProgress
 from xenon.cli.runtime import _review_source, console_interrupts, open_console_runtime
@@ -18,7 +18,6 @@ from xenon.features.conversion.validation.batch import (
 from xenon.infrastructure.media.ffmpeg.capability_discovery import FFmpegCapabilityDiscovery
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.shared.errors import OperationCancelledError, OperationError, ValidationError
-from xenon.shared.files.validation import validate_absolute_local_path, validate_local_path
 from xenon.shared.media.capabilities import FFmpegCapabilities
 from xenon.shared.media.compatibility import get_container_compatibility
 from xenon.shared.media.models import MediaInfo
@@ -35,32 +34,6 @@ class ReviewedConversion:
     policy: ConversionBatchPolicy
 
 
-def _resolve_directory(value: str) -> Path:
-    if not value.strip():
-        raise ValidationError("An output directory is required.")
-    try:
-        path = Path(value)
-        validate_local_path(path)
-        expanded = path.expanduser()
-        validate_local_path(expanded)
-        resolved = expanded.resolve(strict=True)
-        validate_absolute_local_path(resolved)
-        if not resolved.is_dir():
-            raise ValidationError("The output directory must already exist.")
-        return resolved
-    except (OSError, RuntimeError, ValueError) as error:
-        raise ValidationError(f"Unable to resolve output directory: {value}") from error
-
-
-def _review_destination(path: Path) -> DestinationClaim:
-    validate_absolute_local_path(path)
-    claim = DestinationClaim.capture(path)
-    validate_absolute_local_path(claim.canonical)
-    if claim.file_signature is not None:
-        raise ValidationError(f"Output already exists: {claim.canonical}")
-    return claim
-
-
 def review(command: ConversionCommand) -> ReviewedConversion:
     """Reject ambiguous paths and collisions before opening the profile."""
     if not 1 <= len(command.paths) <= MAX_BATCH_SIZE:
@@ -68,18 +41,12 @@ def review(command: ConversionCommand) -> ReviewedConversion:
     if command.output is not None:
         if len(command.paths) != 1 or command.output_directory is not None or command.extension is not None:
             raise ValidationError("--output requires one input and cannot be used with --output-dir or --format.")
-        path = Path(command.output)
-        validate_local_path(path)
-        try:
-            path = path.expanduser()
-        except (OSError, RuntimeError, ValueError) as error:
-            raise ValidationError("Unable to resolve output filename.") from error
-        validate_local_path(path)
-        extension = path.suffix.casefold()
-        outputs = (_resolve_directory(str(path.parent)) / path.name,)
+        output = resolve_output_path(command.output)
+        extension = output.suffix.casefold()
+        outputs = (output,)
     elif command.output_directory is not None and command.extension is not None:
         extension = "." + command.extension.removeprefix(".").casefold()
-        directory = _resolve_directory(command.output_directory)
+        directory = resolve_directory(command.output_directory)
         outputs = None
     else:
         raise ValidationError("Use --output or specify both --output-dir and --format.")
@@ -89,7 +56,7 @@ def review(command: ConversionCommand) -> ReviewedConversion:
     sources = tuple(_review_source(value) for value in command.paths)
     if outputs is None:
         outputs = tuple(directory / suggest_batch_filename(source.requested, extension) for source in sources)
-    destinations = tuple(_review_destination(path) for path in outputs)
+    destinations = tuple(review_new_destination(path) for path in outputs)
     source_keys = {key for source in sources for key in source.file.keys}
     output_keys = set()
     for claim in destinations:
