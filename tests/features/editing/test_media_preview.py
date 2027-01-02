@@ -134,7 +134,12 @@ def test_preview_releases_and_ignores_retired_player(qtbot, tmp_path, monkeypatc
     preview.set_gap_preview(True)
     assert preview._stack.currentWidget() is preview._gap_surface
     assert not preview.playing
+    assert old.audio.volume == 0.0
+    preview.set_volume(65)
+    assert old.audio.volume == 0.0
+    preview.set_volume(40)
     preview.set_gap_preview(False)
+    assert old.audio.volume == 0.4
     assert preview._stack.currentWidget() is preview._video
     preview.start_playback()
     assert preview.playing
@@ -144,6 +149,9 @@ def test_preview_releases_and_ignores_retired_player(qtbot, tmp_path, monkeypatc
     assert old.audio is None and old.video is None
     assert preview._player.video is None
     assert preview._player.audio.volume == 0.4
+    preview.set_gap_preview(False)
+    assert preview._stack.currentWidget() is preview._gap_surface
+    assert preview._player.audio.volume == 0.4  # black picture is not an audio gap
 
     # Simulate queued callbacks from the stopped/replaced backend.
     old.positionChanged.emit(1000)
@@ -156,3 +164,52 @@ def test_preview_releases_and_ignores_retired_player(qtbot, tmp_path, monkeypatc
     preview.release()
     assert preview._player is None
     assert not preview.can_play
+
+
+def test_independent_audio_routing_muting_and_retirement(qtbot, tmp_path, monkeypatch):
+    from xenon.features.editing.domain.models import EditSource, EditTrack, SourceIdentity
+
+    monkeypatch.setattr(module, "QMediaPlayer", FakePlayer)
+    monkeypatch.setattr(module, "QAudioOutput", FakeAudio)
+    monkeypatch.setattr(module, "QVideoWidget", QWidget)
+    preview = module.MediaPreview()
+    qtbot.addWidget(preview)
+    source = EditSource(SourceIdentity(tmp_path / "source.mkv", 1, 2, 3, 4, 5), 6000, None,
+                        EditTrack(0, "video", "h264"),
+                        (EditTrack(1, "audio", "aac"), EditTrack(2, "audio", "aac")), ())
+    preview.load(source)
+    video_player = preview._player
+    preview.set_audio_track(1)
+    preview.set_volume(60)
+    audio = preview.begin_independent(audio_required=True)
+    audio_player = audio._player
+    assert video_player.audio.volume == 0
+    assert audio_player.video is None
+    assert audio_player.audio.volume == 0
+    assert preview.active_audio_track == 1
+    assert not audio_player.url.isEmpty()
+    preview.set_gap_preview(False)
+    preview.start_playback()
+    assert video_player.audio.volume == 0
+    audio.set_gap_preview(False)
+    audio.start_playback()
+    assert audio_player.audio.volume == 0.6
+    preview.set_volume(20)
+    assert video_player.audio.volume == 0
+    assert audio_player.audio.volume == 0.2
+    preview.set_gap_preview(True)
+    assert not preview.playing and audio.playing
+    assert preview._stack.currentWidget() is preview._gap_surface
+    audio.set_gap_preview(True)
+    assert not audio.playing and audio_player.audio.volume == 0
+    preview.set_audio_track(0)
+    assert audio_player.track == 0
+    preview.end_independent()
+    assert audio_player.url.isEmpty() and audio_player.audio is None
+    assert video_player.track == 0
+    preview.set_gap_preview(False)
+    assert video_player.audio.volume == 0.2
+    audio_player.errorOccurred.emit(audio_player.Error.ResourceError, "old error")
+    assert not preview.has_error
+    preview.release()
+    assert video_player.url.isEmpty()

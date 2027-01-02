@@ -1,10 +1,11 @@
 # Xenon 2.0 — independent video/audio timelines
 
 Status: source-aware immutable timeline, independent lane planning and
-single-source independent export backend and multi-lane editing UI implemented.
-The existing synchronized renderer and preview consume equivalent arrangements
-through a lossless compatibility bridge. Independent playback is not yet
-integrated. External audio/video insertion is a stretch goal, not a release
+single-source independent export backend, multi-lane editing UI and
+timeline-aware native preview implemented. The synchronized renderer and
+preview consume equivalent arrangements through a lossless compatibility
+bridge. Independent playback uses separate native decoders and remains
+an approximate preview, not frame-exact export timing. External audio/video insertion is a stretch goal, not a release
 blocker.
 
 ## Required proof
@@ -189,17 +190,41 @@ The audio rail represents all retained source audio streams.
   compatible formats and is disclosed in the export dialog. Empty
   timelines cannot export. Reset restores the original single-track
   state only after consent.
-- For equivalent synchronized arrangements, the existing native
-  sequence preview remains usable, even when matching clips are unlinked.
-  For truly independent arrangements, the preview is currently blank
-  and playback is disabled with an explicit explanation. The timeline
-  remains editable and scrubbable and export is supported. Never play
-  an incorrect synchronized source preview for a detached arrangement.
+### Edited preview checkpoint
 
-The next checkpoint is independent playback integration with a shared
-output clock and lane-specific decoding. Rotation, flip, crop, mute/gain
-and external source insertion remain separate work; do not treat the
-complete Edit workstream as done.
+- Simple trims use the synchronized sequence transport against the full
+  source ruler. The retained in/out interval is the only playable media;
+  before In and from Out onward playback advances through black/silent
+  context. This does not add padding to the exported trim. Scrubbing and
+  playback use the transport clock rather than delayed raw source events.
+- Linked or temporally equivalent arrangements use the single native
+  player. At output EOF and in any gap the picture is black and audio
+  is muted. The native player never deliberately runs into an excluded
+  interval; resume only after seeking to the next retained clip.
+- Independent schedules consume the same coalesced lane intervals as the
+  export planner. The common output clock divides them at cut/gap
+  boundaries from either lane. The video endpoint's audio output is
+  muted throughout independent playback; a separate lazily loaded
+  audio-only endpoint follows the selected source audio stream. A gap,
+  an omitted lane or a completed lane remains paused and blank/muted
+  without stopping the other lane. Only a source audio stream selected
+  for listening is previewed; export still retains all included streams.
+- At a discontinuity, pause both endpoints, seek lane-specific source
+  positions and resume only when the required decoders report ready.
+  The clock freezes while seeking. Native positions are monitored for
+  excessive drift, with one bounded resynchronization attempt before
+  stopping safely. Native preview is approximate and may briefly pause
+  between intervals; it is not a sample- or frame-accurate realtime
+  compositor. Decoder errors do not prevent editing or export.
+- Returning to a synchronized view or replacing/closing the source
+  retires the separate audio endpoint and restores preview-only
+  volume/track selection. In a gap, changing volume cannot unmute
+  the endpoint. The terminal screen is black, including audio-only
+  content, and native output stops at the end of the timeline.
+
+Rotation, flip, crop, mute/gain (export-affecting) and external source
+insertion remain separate work; do not treat the complete Edit
+workstream as done.
 
 ## Stretch: external sources
 

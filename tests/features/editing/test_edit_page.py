@@ -41,8 +41,28 @@ class FakePreview(QWidget):
         self.setMinimumHeight(150)
         self.set_volume = Mock()
         self.set_audio_track = Mock()
-        self.set_gap_preview = Mock(side_effect=lambda active: self.pause() if active else None)
+        self.gap = False
+        self.independent_audio = None
+        self.set_gap_preview = Mock(side_effect=self._set_gap)
         self.seek = Mock(side_effect=self._set_position)
+
+    def _set_gap(self, active):
+        self.gap = active
+        if active:
+            self.pause()
+
+    def begin_independent(self, *, audio_required):
+        if audio_required and self.independent_audio is None:
+            self.independent_audio = FakePreview()
+            self.independent_audio.load(self.source)
+        elif not audio_required and self.independent_audio is not None:
+            self.end_independent()
+        return self.independent_audio
+
+    def end_independent(self):
+        if self.independent_audio is not None:
+            self.independent_audio.release()
+            self.independent_audio = None
 
     def _set_position(self, position):
         self.position_ms = position
@@ -58,6 +78,8 @@ class FakePreview(QWidget):
         self.changed.emit()
 
     def release(self):
+        self.end_independent()
+        self.gap = False
         self.source = None
         self.playing = self.can_play = self.can_seek = self.has_error = False
         self.status = ""
@@ -144,7 +166,7 @@ def test_open_audio_and_video_and_reset(editor):
     page._out_field.setText("00:00:05.000")
     page._commit_fields()
     assert page.trim_range == TrimRange(1125, 5000)
-    page._preview.position_changed.emit(2800)
+    page._seek(2800)
     assert page.trim_range == TrimRange(1125, 5000)
     page._reset.click()
     assert page.trim_range == TrimRange(0, 6000)
@@ -573,7 +595,7 @@ def test_sequence_gap_transport_and_edit_pause(editor, qtbot):
     page._play.click()
     open_source(page, manager, root / "new.mkv")
     assert not page._sequence_timer.isActive()
-    assert page._sequence.track is None
+    assert page._sequence.track.single_source_range() == TrimRange(0, 6000)
 
 
 def export_dialog(page, *, source=None, capabilities=None):
@@ -822,8 +844,8 @@ def test_independent_trim_split_move_and_lane_removal(editor):
     assert page.edit_timeline.lane(LaneKind.VIDEO) == video
     audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
     assert (audio.start_ms, audio.source_range) == (1000, TrimRange(2000, 4000))
-    assert not page._play.isEnabled()
-    assert "Independent-track preview" in page._preview_message.message
+    assert page._play.isEnabled()
+    assert page._independent is not None
     page._seek(2000)
     page._split.click()
     lane = page.edit_timeline.lane(LaneKind.AUDIO)
@@ -975,21 +997,21 @@ def test_lane_mode_gap_closure_preserves_link_contract(editor):
     assert "synchronized" in page._range_message.message
 
 
-def test_lane_controls_fit_minimum_workspace_and_scrub_without_wrong_playback(editor, qtbot):
+def test_lane_controls_fit_minimum_workspace_and_scrub_independently(editor, qtbot):
     page, manager, root = editor
     open_source(page, manager, root / "video.mkv")
     page._show_tracks.click()
     page._link_toggle.click()
     page._free.click()
     page._move_clip(page._selected_clip_id, 1000)
-    assert not page._play.isEnabled()
-    page._preview.seek.reset_mock()
-    page._preview.set_gap_preview.reset_mock()
+    assert page._play.isEnabled()
     page._seek(3500)
+    assert page._preview.position_ms == 2500
+    assert page._preview.independent_audio.position_ms == 3500
     page._toggle_playback()
-    assert not page._preview.playing
-    page._preview.seek.assert_not_called()
-    page._preview.set_gap_preview.assert_not_called()
+    assert page._preview.playing
+    assert page._preview.independent_audio.playing
+    page._pause_preview()
     page.resize(692, 522)
     qtbot.waitUntil(lambda: page.scroll.horizontalScrollBar().maximum() == 0)
     assert page._lane_timeline.rails[LaneKind.VIDEO].width() == page._lane_timeline.rails[LaneKind.AUDIO].width()
@@ -1173,3 +1195,65 @@ def test_keyboard_split_targets_focused_rail(editor, qtbot):
     assert len(page.edit_timeline.lane(LaneKind.AUDIO).clips) == 2
     assert len(page.edit_timeline.lane(LaneKind.VIDEO).clips) == 1
     assert page._lane_timeline._labels[LaneKind.AUDIO].property("textRole") == "primary"
+
+
+def test_basic_trim_preview_silences_excluded_source_regions(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    clock = [1000]
+    page._sequence._clock_ms = lambda: clock[0]
+    page._apply_range(1000, 3500)
+    assert page._preview.gap
+    page._play.click()
+    assert page._sequence.playing and not page._preview.playing
+    clock[0] += 1000
+    page._tick_sequence()
+    assert page._state.position_ms == 1000
+    assert page._preview.playing and not page._preview.gap
+    clock[0] += 2500
+    page._preview.position_ms = 3500
+    page._tick_sequence()
+    assert page._state.position_ms == 3500
+    assert page._preview.gap and not page._preview.playing
+    assert page._sequence.playing
+    clock[0] += 2500
+    page._tick_sequence()
+    assert page._state.position_ms == 6000
+    assert page._preview.gap and not page._sequence.playing
+    page._seek(2500)
+    assert not page._preview.gap and page._preview.position_ms == 2500
+    assert page.trim_range == TrimRange(1000, 3500)
+    page._seek(4000)
+    assert page._preview.gap
+
+
+def test_independent_preview_gaps_and_release_on_source_change(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
+    page._select_clip(audio.clip_id)
+    page._link_toggle.click()
+    page._free.click()
+    page._move_clip(audio.clip_id, 1000)
+    secondary = page._preview.independent_audio
+    clock = [1000]
+    page._independent._clock_ms = lambda: clock[0]
+    page._seek(0)
+    page._play.click()
+    assert page._preview.playing and secondary.gap and not secondary.playing
+    clock[0] += 1000
+    page._preview.position_ms = 1000
+    page._tick_sequence()
+    assert page._preview.playing and secondary.playing
+    assert secondary.position_ms == 0
+    clock[0] += 5000
+    page._preview.position_ms = 6000
+    secondary.position_ms = 5000
+    page._tick_sequence()
+    assert page._preview.gap and not page._preview.playing
+    assert secondary.playing
+    page.clear_source()
+    assert page._independent is None
+    assert not secondary.playing and secondary.source is None
+    assert not page._sequence_timer.isActive()

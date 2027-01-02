@@ -17,6 +17,7 @@ from xenon.features.editing.presentation.preview import MediaPreview
 from xenon.features.editing.presentation.lane_timeline import LaneTimeline
 from xenon.features.editing.presentation.export_dialog import EditExportDialog
 from xenon.features.editing.presentation.sequence_playback import SequencePlayback
+from xenon.features.editing.presentation.independent_playback import IndependentPlayback
 from xenon.features.editing.presentation.timeline import TrimTimeline
 from xenon.features.editing.presentation.volume import VolumeSlider
 from xenon.features.editing.presentation.timeline_state import (
@@ -144,6 +145,8 @@ class EditPage(WorkspacePage):
         self._clip_position = 0
         self._placement_mode = PlacementMode.INSERT
         self._sequence_seekable = False
+        self._independent = None
+        self._preview_syncing = False
         self._disposed = False
         self._last_directory = ""
         self._default_directory = default_directory
@@ -251,7 +254,6 @@ class EditPage(WorkspacePage):
         self._sequence_timer.setInterval(20)
         self._sequence_timer.timeout.connect(self._tick_sequence)
         self._preview.changed.connect(self._refresh_preview)
-        self._preview.position_changed.connect(self._on_position)
 
         self._transport_widget = QWidget()
         transport = QHBoxLayout(self._transport_widget)
@@ -333,8 +335,8 @@ class EditPage(WorkspacePage):
         header.addWidget(self._range_duration)
         timeline_layout.addLayout(header)
         self._timeline = TrimTimeline()
-        self._timeline.seek_started.connect(self._preview.pause)
-        self._timeline.boundary_drag_started.connect(self._preview.pause)
+        self._timeline.seek_started.connect(self._pause_preview)
+        self._timeline.boundary_drag_started.connect(self._pause_preview)
         self._timeline.seek_requested.connect(self._seek)
         self._timeline.boundary_requested.connect(self._drag_boundary)
         timeline_layout.addWidget(self._timeline)
@@ -760,8 +762,15 @@ class EditPage(WorkspacePage):
         self._sequence_seekable = False
         self._preview_load_error = ""
         self._sequence_timer.stop()
-        self._sequence.clear()
-        self._preview.release()
+        self._preview_syncing = True
+        try:
+            if self._independent is not None:
+                self._independent.clear()
+                self._independent = None
+            self._sequence.clear()
+            self._preview.release()
+        finally:
+            self._preview_syncing = False
         if task_id is not None:
             task = self._task_manager.get(task_id)
             if task is not None and task.status in (TaskStatus.PENDING, TaskStatus.QUEUED, TaskStatus.RUNNING):
@@ -802,6 +811,7 @@ class EditPage(WorkspacePage):
                 # A native playback failure is independent of the valid edit timeline.
                 try:
                     self._preview.load(self._source)
+                    self._sync_trim_preview()
                 except Exception as error:
                     self._preview.release()
                     self._preview_load_error = f"Preview unavailable: {error}"
@@ -826,47 +836,62 @@ class EditPage(WorkspacePage):
             self._set_source_message(str(error), FeedbackTone.ERROR)
             return False
 
+    @property
+    def _controller(self):
+        return self._independent if self._independent is not None else self._sequence
+
     def _pause_preview(self):
         self._sequence_timer.stop()
-        if self._arranged:
-            self._sequence.pause()
-            self._refresh_preview()
-        else:
-            self._preview.pause()
+        self._controller.pause()
+        self._refresh_preview()
 
     def _toggle_playback(self):
-        if self._arranged:
-            if self._preview_track is None:
-                return
-            if self._sequence.playing:
-                self._pause_preview()
-            elif self._verify_source():
-                self._sequence.play()
-                self._update_sequence_transport()
+        if self._source is None:
             return
-        if self._preview.playing or self._verify_source():
-            self._preview.toggle_playback()
+        if self._controller.playing:
+            self._pause_preview()
+        elif self._controller.can_play and self._verify_source():
+            self._controller.play()
+            self._update_sequence_transport()
 
     def _seek(self, position):
         if self._arranged:
             self._seek_sequence(position)
             return
-        if not self._preview.can_seek or self._source is None:
+        if self._source is None:
             return
-        # No filesystem stat or probe in the drag path.
+        self._sequence_timer.stop()
         self._state = self._state.seek(position)
-        self._preview.seek(self._state.position_ms)
-        self._refresh_position()
+        self._sequence.seek(self._state.position_ms)
+        self._refresh_preview()
 
-    def _on_position(self, position):
-        if self._source is not None and not self._arranged and not self._timeline.is_scrubbing:
-            self._state = self._state.seek(position)
-            self._refresh_position()
+    def _end_independent_preview(self):
+        if self._independent is not None:
+            self._independent.clear()
+            self._independent = None
+            self._preview.end_independent()
+
+    def _sync_trim_preview(self):
+        if self._source is None or self._arranged:
+            return
+        self._sequence_timer.stop()
+        self._preview_syncing = True
+        try:
+            self._end_independent_preview()
+            trim = self._state.trim
+            # Simple trim view keeps the original source ruler. Its excluded
+            # regions are gaps for preview only; export remains just the trim.
+            track = ClipTrack(self._source.duration_ms, (TimelineClip(trim, trim.start_ms),))
+            self._sequence.set_track(track, self._state.position_ms, duration_ms=self._state.duration_ms)
+        finally:
+            self._preview_syncing = False
+        self._refresh_preview()
 
     def _drag_boundary(self, boundary, position):
         if self._source is not None and not self._arranged:
             self._state = self._state.drag_boundary(boundary, position)
             self._set_range_message("")
+            self._sync_trim_preview()
             self._refresh_range()
 
     def _set_boundary_at_playhead(self, boundary):
@@ -902,11 +927,13 @@ class EditPage(WorkspacePage):
             self._set_range_message(str(error))
         else:
             self._set_range_message("")
+            self._sync_trim_preview()
         self._refresh_range()
 
     def _reset_range(self):
         self._state = self._state.reset_range()
         self._set_range_message("")
+        self._sync_trim_preview()
         self._refresh_range()
 
     def _toggle_lanes(self):
@@ -957,8 +984,7 @@ class EditPage(WorkspacePage):
             self._placement_mode = PlacementMode.INSERT
             self._state = TimelineState.for_duration(self._source.duration_ms).with_range(
                 trim.start_ms, trim.end_ms).seek(trim.start_ms + position)
-            self._preview.set_gap_preview(False)
-            self._preview.seek(self._state.position_ms)
+            self._sync_trim_preview()
             self._set_range_message("")
             self._refresh()
         else:
@@ -1328,8 +1354,7 @@ class EditPage(WorkspacePage):
         self._clip_position = 0
         self._placement_mode = PlacementMode.INSERT
         self._state = TimelineState.for_duration(self._source.duration_ms)
-        self._preview.set_gap_preview(False)
-        self._preview.seek(0)
+        self._sync_trim_preview()
         self._set_range_message("")
         self._refresh()
 
@@ -1338,23 +1363,38 @@ class EditPage(WorkspacePage):
             return
         self._sequence_timer.stop()
         self._clip_position = max(0, min(position, self._arranged_duration))
-        if self._preview_track is None:
-            self._refresh_position()
-            return
-        self._sync_sequence_preview()
+        self._controller.seek(self._clip_position)
         self._refresh_preview()
 
     def _sync_sequence_preview(self):
-        if self._preview_track is not None:
-            self._sequence.set_track(self._preview_track, self._clip_position)
-        elif self._edit_timeline is not None:
-            self._sequence.clear()
-            # Never play the original synchronized audio for an independent edit.
-            self._preview.set_gap_preview(True)
+        self._sequence_timer.stop()
+        self._preview_syncing = True
+        try:
+            if self._preview_track is not None:
+                self._end_independent_preview()
+                self._sequence.set_track(self._preview_track, self._clip_position)
+            elif self._edit_timeline is not None:
+                self._sequence.clear()
+                audio_lane = self._edit_timeline.lane(LaneKind.AUDIO)
+                if self._independent is not None:
+                    self._independent.clear()
+                audio = self._preview.begin_independent(audio_required=bool(audio_lane and audio_lane.clips))
+                # Reuse native players but bind a fresh controller to the
+                # immutable arrangement, including intentionally empty lanes.
+                self._independent = IndependentPlayback(self._preview, audio)
+                self._independent.set_timeline(self._edit_timeline, self._clip_position)
+        finally:
+            self._preview_syncing = False
+
+    def _update_transport_position(self):
+        if self._arranged:
+            self._clip_position = self._controller.position_ms
+        elif self._source is not None:
+            self._state = self._state.seek(self._controller.position_ms)
 
     def _update_sequence_transport(self):
-        self._clip_position = self._sequence.position_ms
-        if self._sequence.playing:
+        self._update_transport_position()
+        if self._controller.playing:
             if not self._sequence_timer.isActive():
                 self._sequence_timer.start()
         else:
@@ -1362,16 +1402,15 @@ class EditPage(WorkspacePage):
         self._refresh_preview()
 
     def _tick_sequence(self):
-        if not self._sequence.playing:
+        if not self._controller.playing:
             self._sequence_timer.stop()
             return
-        was_playing = self._sequence.playing
-        previous = self._clip_position
-        self._sequence.tick()
-        self._clip_position = self._sequence.position_ms
-        if was_playing != self._sequence.playing:
+        previous = self._controller.position_ms
+        self._controller.tick()
+        self._update_transport_position()
+        if not self._controller.playing:
             self._update_sequence_transport()
-        elif previous != self._clip_position:
+        elif previous != self._controller.position_ms:
             self._refresh_position()
 
     def _refresh_clip_controls(self):
@@ -1453,7 +1492,7 @@ class EditPage(WorkspacePage):
         self._position.setText(
             f"{format_timecode(self._state.position_ms)} / {format_timecode(self._state.duration_ms)}"
         )
-        self._timeline.set_state(self._state, seekable=self._preview.can_seek)
+        self._timeline.set_state(self._state, seekable=self._source is not None)
         self._refresh_split()
 
     def _refresh_range(self):
@@ -1463,41 +1502,44 @@ class EditPage(WorkspacePage):
         self._refresh_position()
 
     def _refresh_preview(self):
-        # This signal may fire while the page is being disposed.
-        in_sequence = self._arranged
-        preview_track = self._preview_track
-        independent = self._edit_timeline is not None and preview_track is None
-        playing = self._sequence.playing if in_sequence else self._preview.playing
-        playable = (preview_track is not None and bool(preview_track.clips) and self._preview.can_seek
-                    if in_sequence else self._preview.can_play)
+        # Native playback signals may fire synchronously during a decoder
+        # switch or seek. Do not reenter a partially installed transport.
+        if self._preview_syncing:
+            return
+        controller = self._controller
+        playing = controller.playing
+        playable = self._source is not None and controller.can_play
         self._play.setEnabled(playing or playable)
-        self._play.setToolTip("Play or pause the arranged timeline" if in_sequence else "")
+        self._play.setToolTip("Play or pause the edited timeline")
         self._play.setText("Pause" if playing else "Play")
         set_themed_icon(self._play, "pause" if playing else "play")
-        self._back.setEnabled(self._arranged_duration > 0 if in_sequence else self._preview.can_seek)
-        self._volume.setEnabled(self._preview.can_play and not independent)
+        self._back.setEnabled(self._source is not None and (
+            self._arranged_duration > 0 if self._arranged else self._state.duration_ms > 0))
         count = self._preview.audio_track_count
+        self._volume.setEnabled(count > 0 and playable)
         with QSignalBlocker(self._audio_tracks):
             if self._audio_tracks.count() != count:
                 self._audio_tracks.clear()
                 self._audio_tracks.addItems([f"Track {index + 1}" for index in range(count)])
             self._audio_tracks.setCurrentIndex(self._preview.active_audio_track)
-        self._audio_tracks.setVisible(count > 1 and not independent)
-        self._audio_tracks.setEnabled(self._preview.can_play and not independent)
-        message = self._preview_load_error or self._preview.status
-        sequence_message = ("Independent-track preview is not available yet. You can still edit and export."
-                            if independent else self._sequence.message if in_sequence else "")
-        message = (sequence_message or message) if independent else (message or sequence_message)
+        self._audio_tracks.setVisible(count > 1)
+        self._audio_tracks.setEnabled(playable)
+        status = controller.status if self._independent is not None else self._preview.status
+        message = self._preview_load_error or controller.message or status
         self._preview_message.set_feedback(
-            message, FeedbackTone.WARNING if self._preview.has_error or self._preview_load_error or sequence_message
+            message, FeedbackTone.WARNING if self._preview_load_error or controller.message or self._preview.has_error
             else FeedbackTone.NEUTRAL,
         )
         self._preview_message.setVisible(bool(message))
-        seekable = self._preview.can_seek
-        became_seekable = seekable and not self._sequence_seekable
-        self._sequence_seekable = seekable
-        if in_sequence and became_seekable and not self._sequence.playing:
-            self._sync_sequence_preview()
+        ready = playable
+        became_ready = ready and not self._sequence_seekable
+        self._sequence_seekable = ready
+        if became_ready and not playing:
+            self._preview_syncing = True
+            try:
+                controller.sync_preview()
+            finally:
+                self._preview_syncing = False
         self._refresh_position()
 
     def _refresh(self):

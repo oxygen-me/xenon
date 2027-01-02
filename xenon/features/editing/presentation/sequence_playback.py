@@ -37,6 +37,7 @@ class SequencePlayback:
         self._clock_ms = clock_ms
         self.track: ClipTrack | None = None
         self.position_ms = 0
+        self.duration_ms = 0
         self.message = ""
         self._phase = _Phase.IDLE
         self._index = 0
@@ -54,10 +55,16 @@ class SequencePlayback:
         # A seek or a silent gap is still part of the requested playback.
         return self._phase is not _Phase.IDLE
 
-    def set_track(self, track, position_ms):
+    @property
+    def can_play(self):
+        return (self.track is not None and bool(self.track.clips) and self._preview.can_seek
+                and not self._preview.has_error)
+
+    def set_track(self, track, position_ms, *, duration_ms=None):
         self.pause()
         self.track = track
-        self.position_ms = min(max(position_ms, 0), track.duration_ms)
+        self.duration_ms = max(track.duration_ms, duration_ms or 0)
+        self.position_ms = min(max(position_ms, 0), self.duration_ms)
         self.message = ""
         self.sync_preview()
 
@@ -65,22 +72,22 @@ class SequencePlayback:
         self.pause()
         self.track = None
         self.position_ms = 0
+        self.duration_ms = 0
         self.message = ""
 
     def seek(self, position_ms):
         if self.track is not None:
-            self.set_track(self.track, position_ms)
+            self.set_track(self.track, position_ms, duration_ms=self.duration_ms)
 
     def sync_preview(self):
         if self.track is None or self.playing:
             return
         location = self.track.source_at(self.position_ms)
         source_ms = location.source_ms if location is not None else None
-        if source_ms is None and self.track.clips and self.position_ms == self.track.duration_ms:
-            source_ms = self.track.clips[-1].source_range.end_ms - 1
         self._preview.set_gap_preview(source_ms is None)
         if source_ms is not None and self._preview.can_seek:
-            self._preview.seek(source_ms)
+            if self._preview.position_ms != source_ms or self._preview.at_end:
+                self._preview.seek(source_ms)
 
     def pause(self):
         # Set state before entering the native player (signals can be synchronous).
@@ -88,44 +95,48 @@ class SequencePlayback:
         self._preview.pause()
 
     def play(self):
-        if self.playing or self.track is None or not self.track.clips or not self._preview.can_seek:
+        if self.playing or not self.can_play:
             return
         self.message = ""
-        if self.position_ms >= self.track.duration_ms:
+        if self.position_ms >= self.duration_ms:
             self.position_ms = 0
         self._begin_interval()
 
     def _fail(self, message):
         self.message = message
         self.pause()
+        self._preview.set_gap_preview(True)
 
     def _finish(self):
-        self.position_ms = self.track.duration_ms
+        self.position_ms = self.duration_ms
         self.pause()
         self.sync_preview()
 
     def _begin_interval(self):
-        if self.position_ms >= self.track.duration_ms:
+        if self.position_ms >= self.duration_ms:
             self._finish()
             return
         for index, clip in enumerate(self.track.clips):
             if self.position_ms < clip.start_ms:
-                self._phase = _Phase.GAP
-                self._gap_origin = self.position_ms
-                self._gap_started = self._clock_ms()
-                self._gap_end = clip.start_ms
-                self._preview.set_gap_preview(True)
+                self._begin_gap(clip.start_ms)
                 return
             if self.position_ms < clip.end_ms:
                 self._index = index
                 self._target = clip.source_range.start_ms + self.position_ms - clip.start_ms
                 self._deadline = self._clock_ms() + self.SEEK_TIMEOUT_MS
                 self._phase = _Phase.SEEKING
-                self._preview.pause()
-                self._preview.set_gap_preview(False)
+                self._preview.set_gap_preview(True)
                 self._preview.seek(self._target)
                 self._poll_seek()
                 return
+        self._begin_gap(self.duration_ms)
+
+    def _begin_gap(self, end):
+        self._phase = _Phase.GAP
+        self._gap_origin = self.position_ms
+        self._gap_started = self._clock_ms()
+        self._gap_end = end
+        self._preview.set_gap_preview(True)
 
     def _poll_seek(self):
         if self._preview.can_seek:
@@ -144,6 +155,7 @@ class SequencePlayback:
                 self._last_progress = self._clock_ms()
                 self._invalid_since = None
                 self.position_ms = clip.start_ms + position - clip.source_range.start_ms
+                self._preview.set_gap_preview(False)
                 self._preview.start_playback()
                 return
         if self._clock_ms() >= self._deadline:
@@ -180,7 +192,7 @@ class SequencePlayback:
                 self.position_ms = clip.end_ms
                 next_index = self._index + 1
                 if next_index == len(self.track.clips):
-                    self._finish()
+                    self._begin_interval()
                     return
                 following = self.track.clips[next_index]
                 if (following.start_ms == clip.end_ms

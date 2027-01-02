@@ -1,5 +1,7 @@
 """Local Qt Multimedia playback, isolated from authoritative edit timing."""
 
+from dataclasses import replace
+
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -25,6 +27,10 @@ class MediaPreview(QWidget):
         self._source = None
         self._error = ""
         self._gap = False
+        self._independent = False
+        self._independent_audio = None
+        self._preferred_audio_track = 0
+        self._pending_audio_track = None
         self.setProperty("workspacePanel", True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setMinimumHeight(150)
@@ -111,11 +117,72 @@ class MediaPreview(QWidget):
 
     @property
     def audio_track_count(self):
+        if self._independent:
+            return self._independent_audio.audio_track_count if self._independent_audio is not None else 0
         return len(self._player.audioTracks()) if self._player is not None else 0
 
     @property
     def active_audio_track(self):
+        if self._independent:
+            return self._independent_audio.active_audio_track if self._independent_audio is not None else -1
         return self._player.activeAudioTrack() if self._player is not None else -1
+
+    def _apply_volume(self):
+        if self._audio is not None:
+            self._audio.setVolume(0.0 if self._gap or self._independent else self._volume / 100)
+
+    def begin_independent(self, *, audio_required):
+        """Use this player only for video and lazily load a second audio endpoint."""
+        if not self._independent:
+            self._preferred_audio_track = max(0, self.active_audio_track)
+            self._independent = True
+            self._apply_volume()
+            self.pause()
+        if audio_required and self._independent_audio is None and self._source is not None:
+            audio = MediaPreview(self)
+            audio.hide()
+            self._independent_audio = audio
+            self._pending_audio_track = self._preferred_audio_track
+            audio.set_volume(self._volume)
+
+            def changed():
+                if self._independent_audio is audio:
+                    requested = self._pending_audio_track
+                    if requested is not None and 0 <= requested < audio.audio_track_count:
+                        # Clear before entering Qt: activeTracksChanged can
+                        # be synchronous, or the backend may refuse a track.
+                        self._pending_audio_track = None
+                        if audio.active_audio_track != requested:
+                            audio.set_audio_track(requested)
+                    self.changed.emit()
+
+            audio.changed.connect(changed)
+            try:
+                audio.load(replace(self._source, video_track=None))
+            except Exception as error:
+                audio.release()
+                audio._error = str(error) or "Unable to load independent audio."
+            audio.set_gap_preview(True)
+        elif not audio_required and self._independent_audio is not None:
+            self._retire_independent_audio()
+        return self._independent_audio
+
+    def _retire_independent_audio(self):
+        audio, self._independent_audio = self._independent_audio, None
+        self._pending_audio_track = None
+        if audio is not None:
+            audio.release()
+            audio.deleteLater()
+
+    def end_independent(self):
+        if not self._independent:
+            return
+        self.pause()
+        self._retire_independent_audio()
+        self._independent = False
+        if self._player is not None and 0 <= self._preferred_audio_track < self.audio_track_count:
+            self._player.setActiveAudioTrack(self._preferred_audio_track)
+        self._apply_volume()
 
     def load(self, source):
         self.release()
@@ -123,7 +190,7 @@ class MediaPreview(QWidget):
         player = QMediaPlayer(self)
         self._player = player
         self._audio = QAudioOutput(player)
-        self._audio.setVolume(self._volume / 100)
+        self._apply_volume()
         player.setAudioOutput(self._audio)
 
         if source.video_track is not None:
@@ -161,24 +228,27 @@ class MediaPreview(QWidget):
         self._sync()
 
     def _sync(self):
-        if self.has_error:
-            self._show_placeholder("Preview unavailable", "video")
-        elif self._gap:
+        if self._gap:
             self._stack.setCurrentWidget(self._gap_surface)
+        elif self.has_error:
+            self._show_placeholder("Preview unavailable", "video")
         self.changed.emit()
 
     def set_gap_preview(self, active: bool):
         """Show a blank interval without retiring the already loaded player."""
         self._gap = active
-        if self.has_error:
-            self._show_placeholder("Preview unavailable", "video")
-        elif active:
+        self._apply_volume()
+        if active:
             self.pause()
             self._stack.setCurrentWidget(self._gap_surface)
+        elif self.has_error:
+            self._show_placeholder("Preview unavailable", "video")
         elif self._video is not None:
             self._stack.setCurrentWidget(self._video)
         elif self._source is not None:
-            self._show_placeholder("Audio preview", "audio")
+            # Audio-only media has no visual content. Keep the screen black
+            # without treating the audio interval as a muted gap.
+            self._stack.setCurrentWidget(self._gap_surface)
         else:
             self._show_placeholder("Open a local media file", "video")
 
@@ -205,11 +275,17 @@ class MediaPreview(QWidget):
 
     def set_volume(self, value):
         self._volume = max(0, min(100, value))
-        if self._audio is not None:
-            self._audio.setVolume(self._volume / 100)
+        self._apply_volume()
+        if self._independent_audio is not None:
+            self._independent_audio.set_volume(self._volume)
 
     def set_audio_track(self, index):
-        if self._player is not None and 0 <= index < self.audio_track_count:
+        if self._independent:
+            if self._independent_audio is not None and 0 <= index < self.audio_track_count:
+                self._preferred_audio_track = index
+                self._pending_audio_track = None
+                self._independent_audio.set_audio_track(index)
+        elif self._player is not None and 0 <= index < self.audio_track_count:
             self._player.setActiveAudioTrack(index)
 
     def release(self):
@@ -217,6 +293,9 @@ class MediaPreview(QWidget):
         # clear the URL. The old player's callbacks cannot affect the new source.
         player, video = self._player, self._video
         self._player = self._video = self._audio = self._source = None
+        self._retire_independent_audio()
+        self._independent = False
+        self._preferred_audio_track = 0
         self._error = ""
         self._gap = False
         if player is not None:
