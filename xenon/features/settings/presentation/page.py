@@ -1,6 +1,6 @@
 """Application and media tool settings workspace."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from html import escape
 from pathlib import Path
 
@@ -39,6 +39,17 @@ from xenon.features.settings.presentation.formatting import (
 from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 
 
+@dataclass
+class ManagedToolControls:
+    status: FeedbackLabel
+    install: QPushButton
+    update: QPushButton
+    remove: QPushButton
+    archive_row: QWidget
+    archive: QComboBox
+    restore: QPushButton
+
+
 class SettingsPage(WorkspacePage):
     appearance_changed = Signal(object)
 
@@ -59,7 +70,7 @@ class SettingsPage(WorkspacePage):
         self._install_buttons = []
         self._managed_controls = {}
         self._application_updates = None
-        self._replacement = False
+        self._install_operation = ManagedOperation.INSTALL
         self._pending_replacement = False
         self._sections = []
         self._category_buttons = {}
@@ -469,14 +480,14 @@ class SettingsPage(WorkspacePage):
                     for key, spec in DEPENDENCIES.items()}
         self._ffmpeg_status = statuses["ffmpeg"]
         self._ytdlp_status = statuses["yt-dlp"]
-        self._install_section = WorkspaceSection("Tool installation")
+        self._install_section = WorkspaceSection("Dependency operation")
         self._install_target = workspace_label("", "secondary")
         self._install_section.header.addWidget(self._install_target)
         self._install_detail_label = self._feedback_label()
         self._install_progress_bar = QProgressBar()
-        self._install_progress_bar.setAccessibleName("Tool installation progress")
+        self._install_progress_bar.setAccessibleName("Dependency operation progress")
         self._install_progress_bar.setFormat("%p% overall")
-        self._cancel_install_button = QPushButton("Cancel installation")
+        self._cancel_install_button = QPushButton("Cancel")
         self._cancel_install_button.clicked.connect(self._cancel_install)
         self._install_section.header.addWidget(self._cancel_install_button)
         for widget in (self._install_detail_label, self._install_progress_bar):
@@ -525,8 +536,9 @@ class SettingsPage(WorkspacePage):
             section.body.addWidget(self._capability_label)
         if self._catalogue is not None:
             label = self._feedback_label()
+            section.body.addWidget(label)
             row = QHBoxLayout()
-            row.addWidget(label, 1)
+            row.addStretch()
             button = QPushButton("Install")
             button.setProperty("primaryAction", True)
             button.setAccessibleName("Install managed " + tool)
@@ -534,12 +546,34 @@ class SettingsPage(WorkspacePage):
             update = QPushButton("Update / repair")
             update.setAccessibleName("Update or repair managed " + tool)
             update.clicked.connect(lambda checked=False, tool=tool: self._install(tool, replacement=True))
+            remove = QPushButton("Remove")
+            remove.setAccessibleName("Remove managed " + tool)
+            remove.setToolTip("Remove at restart; retain the files as a recovery copy.")
+            remove.clicked.connect(lambda checked=False, tool=tool: self._run_managed_operation(tool, ManagedOperation.REMOVE))
             for action in (button, update):
                 action.setToolTip(spec.verification)
+            for action in (button, update, remove):
                 row.addWidget(action)
             section.body.addLayout(row)
-            self._install_buttons.extend((button, update))
-            self._managed_controls[tool] = (label, button, update)
+
+            archive_row = QWidget()
+            archive_layout = QHBoxLayout(archive_row)
+            archive_layout.setContentsMargins(0, 0, 0, 0)
+            archive_layout.addWidget(workspace_label("Recovery copy", "secondary"))
+            archive = QComboBox()
+            archive.setAccessibleName("Retained " + tool + " recovery copy")
+            archive.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            archive.setMinimumContentsLength(12)
+            archive.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            archive_layout.addWidget(archive, 1)
+            restore = QPushButton("Restore")
+            restore.setAccessibleName("Restore retained " + tool)
+            restore.setToolTip("Verify and stage this copy for activation at restart.")
+            restore.clicked.connect(lambda checked=False, tool=tool: self._restore_managed(tool))
+            archive_layout.addWidget(restore)
+            section.body.addWidget(archive_row)
+            self._install_buttons.extend((button, update, remove, archive, restore))
+            self._managed_controls[tool] = ManagedToolControls(label, button, update, remove, archive_row, archive, restore)
         tools.body.addWidget(section)
         self._tool_sections[spec.search_key] = section
         return status
@@ -678,37 +712,74 @@ class SettingsPage(WorkspacePage):
 
     def _refresh_managed(self):
         self._pending_replacement = False
-        for tool, (label, install_button, update_button) in self._managed_controls.items():
+        for tool, controls in self._managed_controls.items():
             spec = DEPENDENCIES[tool]
             state = self._catalogue.snapshot(tool)
             self._pending_replacement |= state.restart_required
-            label.set_feedback(*format_managed_state(state))
+            controls.status.set_feedback(*format_managed_state(state))
             idle = not self._disposed and self._install_id is None
-            for button, operation in ((install_button, ManagedOperation.INSTALL),
-                                      (update_button, ManagedOperation.UPDATE_REPAIR)):
+            for button, operation in (
+                (controls.install, ManagedOperation.INSTALL),
+                (controls.update, ManagedOperation.UPDATE_REPAIR),
+                (controls.remove, ManagedOperation.REMOVE),
+            ):
                 allowed = state.allows(spec, operation)
                 button.setVisible(allowed)
                 button.setEnabled(idle and allowed)
+            selection = controls.archive.currentData()
+            with QSignalBlocker(controls.archive):
+                controls.archive.clear()
+                for copy in state.archives:
+                    version = copy.recorded_version or "Version not recorded"
+                    controls.archive.addItem(f"{version} · {copy.archive_id[-8:]}", copy)
+                    if copy == selection:
+                        controls.archive.setCurrentIndex(controls.archive.count() - 1)
+            allowed = state.allows(spec, ManagedOperation.ROLLBACK)
+            controls.archive_row.setVisible(allowed)
+            controls.archive.setEnabled(idle and allowed)
+            controls.restore.setEnabled(idle and allowed)
         self._update_check_button()
 
     def _install(self, tool, *, replacement=False):
+        operation = ManagedOperation.UPDATE_REPAIR if replacement else ManagedOperation.INSTALL
+        self._run_managed_operation(tool, operation)
+
+    def _restore_managed(self, tool):
+        if tool in self._managed_controls:
+            archive = self._managed_controls[tool].archive.currentData()
+            self._run_managed_operation(tool, ManagedOperation.ROLLBACK, archive=archive)
+
+    def _run_managed_operation(self, tool, operation, *, archive=None):
         if self._disposed or not self.isEnabled() or self._install_id is not None:
             return
         if tool not in self._managed_controls:
             return
         spec = DEPENDENCIES[tool]
-        operation = ManagedOperation.UPDATE_REPAIR if replacement else ManagedOperation.INSTALL
-        if not self._catalogue.snapshot(tool).allows(spec, operation):
+        state = self._catalogue.snapshot(tool)
+        if (not state.allows(spec, operation)
+                or (operation is ManagedOperation.ROLLBACK and archive not in state.archives)):
             self._refresh_managed()
             self._update_notice()
             return
-        action = "Update / repair" if replacement else "Install"
-        message = (
-            f"Download and verify {spec.title} from {spec.provider}? "
-            + ("The replacement will activate on restart. Previous managed files will be retained."
-               if replacement else "Install into Xenon's managed directory. Restart to use it.")
-            + " Configured paths are not changed."
-        )
+        if operation is ManagedOperation.REMOVE:
+            action = "Remove"
+            message = (f"Remove Xenon's managed {spec.title} on restart? "
+                       "The files will be retained as a recovery copy, so this does not reclaim disk space. "
+                       "Features requiring this tool may become unavailable.")
+        elif operation is ManagedOperation.ROLLBACK:
+            action = "Restore"
+            version = archive.recorded_version or "version not recorded"
+            message = (f"Verify and restore {spec.title} ({version}, copy {archive.archive_id[-8:]})? "
+                       "The copy will activate on restart; current managed files will be retained.")
+        else:
+            replacement = operation is ManagedOperation.UPDATE_REPAIR
+            action = "Update / repair" if replacement else "Install"
+            message = (
+                f"Download and verify {spec.title} from {spec.provider}? "
+                + ("The replacement will activate on restart. Previous managed files will be retained."
+                   if replacement else "Install into Xenon's managed directory. Restart to use it.")
+            )
+        message += " Configured paths are not changed."
         if QMessageBox.question(self, action + ' dependency', message,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
@@ -716,7 +787,7 @@ class SettingsPage(WorkspacePage):
         if self._disposed or not self.isEnabled() or self._install_id is not None:
             return
         try:
-            task = self._catalogue.submit(tool, operation)
+            task = self._catalogue.submit(tool, operation, archive=archive)
         except (XenonError, RuntimeError) as error:
             self._install_target.setText(spec.title)
             self._install_feedback.set_feedback(str(error), FeedbackTone.ERROR)
@@ -725,7 +796,7 @@ class SettingsPage(WorkspacePage):
             self._refresh_managed()
             self._update_notice()
             return
-        self._replacement = replacement
+        self._install_operation = operation
         self._install_id = task.id
         self._refresh_managed()
         self._update_notice()
@@ -756,14 +827,14 @@ class SettingsPage(WorkspacePage):
     def _install_state_changed(self, event):
         if self._matches_install(event) and event.current_status == 'CANCELLING':
             self._cancel_install_button.setEnabled(False)
-            self._install_detail_label.set_feedback("Cancelling installation…", FeedbackTone.INFO)
+            self._install_detail_label.set_feedback("Cancelling dependency operation…", FeedbackTone.INFO)
 
     def _cancel_install(self):
         if (self._disposed or self._install_id is None
                 or not self._cancel_install_button.isEnabled()):
             return
         self._cancel_install_button.setEnabled(False)
-        self._install_detail_label.set_feedback("Cancelling installation…", FeedbackTone.INFO)
+        self._install_detail_label.set_feedback("Cancelling dependency operation…", FeedbackTone.INFO)
         self._task_manager.request_cancellation(self._install_id)
 
     def _install_finished(self, event):
@@ -775,15 +846,17 @@ class SettingsPage(WorkspacePage):
             widget.hide()
         if event.status == 'COMPLETED':
             self._installed = True
-            self._install_feedback.set_feedback(
-                "Replacement verified and staged. Restart to activate it."
-                if self._replacement else "Installation complete. Restart to use it.",
-                FeedbackTone.SUCCESS,
-            )
+            message = {
+                ManagedOperation.INSTALL: "Installation complete. Restart to use it.",
+                ManagedOperation.UPDATE_REPAIR: "Replacement verified and staged. Restart to activate it.",
+                ManagedOperation.REMOVE: "Removal staged. Restart to retire the managed installation.",
+                ManagedOperation.ROLLBACK: "Recovery copy verified and staged. Restart to activate it.",
+            }[self._install_operation]
+            self._install_feedback.set_feedback(message, FeedbackTone.SUCCESS)
         elif event.status == 'CANCELLED':
-            self._install_feedback.set_feedback("Installation cancelled.")
+            self._install_feedback.set_feedback("Installation cancelled." if self._install_operation in (ManagedOperation.INSTALL, ManagedOperation.UPDATE_REPAIR) else "Dependency operation cancelled.")
         else:
-            self._install_feedback.set_feedback(event.error or "Installation failed.", FeedbackTone.ERROR)
+            self._install_feedback.set_feedback(event.error or "Dependency operation failed.", FeedbackTone.ERROR)
         self._install_feedback.show()
         self._refresh_managed()
         self._update_notice()

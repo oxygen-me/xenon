@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from xenon.application.dependencies.catalogue import ManagedDependencyCatalogue
 from xenon.infrastructure.dependencies import installer
-from xenon.shared.dependencies import DEPENDENCIES, ManagedOperation, ManagedRecordState, dependency_spec
+from xenon.shared.dependencies import ArchivedDependency, DEPENDENCIES, ManagedOperation, ManagedRecordState, dependency_spec
 from xenon.shared.errors import OperationError
 
 
@@ -97,3 +97,22 @@ class TestDependencyCatalogue(TestCase):
         self.assertEqual(state.record, ManagedRecordState.UNRECORDED)
         self.assertTrue(state.files_complete)
         self.assertTrue(state.allows(dependency_spec("yt-dlp"), ManagedOperation.UPDATE_REPAIR))
+
+    def test_remove_and_rollback_are_curated_tasks(self):
+        target = self.root / "yt-dlp"
+        self.record(target, "yt-dlp", "new")
+        self.catalogue.submit("yt-dlp", ManagedOperation.REMOVE)
+        self.manager.submit.assert_called_once_with("Remove yt-dlp", installer.stage_remove, self.root, "yt-dlp")
+        self.manager.reset_mock()
+        archive_id = "a" * 32
+        archive = self.root / f".previous-yt-dlp-{archive_id}"
+        self.record(archive, "yt-dlp", "old")
+        choice, = self.catalogue.snapshot("yt-dlp").archives
+        self.catalogue.submit("yt-dlp", ManagedOperation.ROLLBACK, archive=choice)
+        self.manager.submit.assert_called_once_with("Restore yt-dlp", installer.stage_rollback, self.root, "yt-dlp", choice)
+        self.manager.reset_mock()
+        with self.assertRaises(OperationError):
+            self.catalogue.submit("yt-dlp", ManagedOperation.ROLLBACK, archive=ArchivedDependency(archive_id, "changed"))
+        with self.assertRaises(OperationError):
+            self.catalogue.submit("yt-dlp", ManagedOperation.REMOVE, archive=choice)
+        self.manager.submit.assert_not_called()

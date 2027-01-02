@@ -1,4 +1,4 @@
-"""Verified installation, deferred replacement and startup recovery."""
+"""Verified installation, deferred lifecycle operations and startup recovery."""
 import hashlib
 import json
 import os
@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from xenon.shared.errors import OperationError, XenonError
 from xenon.shared.dependencies import (
-    DEPENDENCIES, ManagedDependencyState, ManagedRecordState, dependency_spec,
+    ArchivedDependency, DEPENDENCIES, ManagedDependencyState, ManagedRecordState, dependency_spec,
 )
 
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegInstallation, FFmpegLocator
@@ -161,6 +161,7 @@ def _check_path(path, *, directory):
             or not (stat.S_ISDIR(info.st_mode) if directory
                     else stat.S_ISREG(info.st_mode))):
         raise OperationError(f'Unsafe managed path: {path}')
+    return info
 
 
 def _paths(root, tool):
@@ -251,15 +252,17 @@ def _read_record(directory, tool):
     return info
 
 
-def _verify(directory, tool):
+def _verify(directory, tool, context=None):
     info = _read_record(directory, tool)
     if tool == 'ffmpeg':
         _check_path(directory / 'bin', directory=True)
     for name, expected in info['sha256'].items():
         path = directory / name
         _check_path(path, directory=False)
-        if _digest(path) != expected:
+        if _digest(path, context) != expected:
             raise OperationError(f'{tool} staged executable checksum mismatch.')
+    if context is not None:
+        context.raise_if_cancelled()
     return _validate(directory, tool)
 
 
@@ -424,12 +427,11 @@ def _publish_staged(context, staged, destination):
 
 
 def _stage(context, root, tool, *, replacement):
-    target, pending, backup = _paths(root, tool)
+    target, pending, _ = _paths(root, tool)
     with _LOCK:
         root.mkdir(parents=True, exist_ok=True)
         _check_path(root, directory=True)
-        if _present(pending) or _present(backup):
-            raise OperationError('Managed dependency recovery or replacement is pending. Restart first.')
+        _require_idle(root, tool)
         if replacement:
             if not _present(target):
                 raise OperationError('No managed installation to replace.')
@@ -457,14 +459,199 @@ def stage_update(context, root: Path, tool: str):
     return _stage(context, root, tool, replacement=True)
 
 
+def _removal_marker(root, tool):
+    return root / ('.remove-' + dependency_spec(tool).key + '.json')
+
+
+def _require_idle(root, tool):
+    _, pending, backup = _paths(root, tool)
+    if any(_present(path) for path in (pending, backup, _removal_marker(root, tool))):
+        raise OperationError('Managed dependency recovery, replacement or removal is pending. Restart first.')
+
+
+def _previous_path(root, tool, archive_id):
+    if not isinstance(archive_id, str) or not re.fullmatch(r'[a-f0-9]{32}', archive_id):
+        raise OperationError('Invalid managed recovery copy identity.')
+    return root / f'.previous-{dependency_spec(tool).key}-{archive_id}'
+
+
 def _archive(path, kind, tool):
     destination = path.parent / f'.{kind}-{tool}-{uuid4().hex}'
     path.rename(destination)
     return destination
 
 
+def _directory_identity(directory):
+    info = _check_path(directory, directory=True)
+    return [info.st_dev, info.st_ino]
+
+
+def _write_json(path, value):
+    with path.open('x', encoding='utf-8') as stream:
+        json.dump(value, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _read_removal(root, tool):
+    marker = _removal_marker(root, tool)
+    _check_path(marker, directory=False)
+    with marker.open('rb') as stream:
+        raw = stream.read(4097)
+    try:
+        if len(raw) > 4096:
+            raise ValueError
+        value = json.loads(raw)
+        if not isinstance(value, dict) or value.get('tool') != tool:
+            raise ValueError
+        identity = value.get('identity')
+        if (not isinstance(identity, list) or len(identity) != 2
+                or any(type(part) is not int or part < 0 for part in identity)
+                or identity[1] == 0):
+            raise ValueError
+        archive = _previous_path(root, tool, value.get('archive_id'))
+    except (ValueError, UnicodeError, RecursionError, OperationError) as error:
+        raise OperationError('Invalid managed removal record.') from error
+    return marker, archive, identity
+
+
+def stage_remove(context, root: Path, tool: str):
+    """Record removal intent without moving files accessible to active jobs."""
+    target, _, _ = _paths(root, tool)
+    with _LOCK:
+        _check_path(root, directory=True)
+        _require_idle(root, tool)
+        if not _present(target):
+            raise OperationError('No managed installation to remove.')
+        identity = _directory_identity(target)
+        if identity[1] == 0:
+            raise OperationError('Unable to identify the managed installation safely.')
+        archive_id = uuid4().hex
+        if _present(_previous_path(root, tool, archive_id)):
+            raise OperationError('Managed recovery copy already exists.')
+        marker = _removal_marker(root, tool)
+        with tempfile.TemporaryDirectory(prefix='.install-', dir=root) as temporary:
+            staged = Path(temporary) / 'removal.json'
+            context.report_detail('Staging managed removal for next launch...')
+            _write_json(staged, {'tool': tool, 'identity': identity, 'archive_id': archive_id})
+            _publish_staged(context, staged, marker)
+    context.report_progress(100)
+    return marker
+
+
+def _recover_removal(root, tool):
+    target, pending, backup = _paths(root, tool)
+    marker = _removal_marker(root, tool)
+    if _present(pending) or _present(backup):
+        raise OperationError('Conflicting managed removal and replacement; left intact.')
+    try:
+        _, archive, identity = _read_removal(root, tool)
+    except OperationError as error:
+        _archive(marker, 'rejected-removal', tool)
+        return [f'{tool}: rejected managed removal record; files left intact: {error}']
+    if _present(archive):
+        if _directory_identity(archive) != identity or _present(target):
+            _archive(marker, 'rejected-removal', tool)
+            return [f'{tool}: conflicting removal recovery copy; managed files left intact.']
+        # The directory was already renamed, but the marker had not been cleared.
+    elif _present(target):
+        if _directory_identity(target) != identity:
+            _archive(marker, 'rejected-removal', tool)
+            return [f'{tool}: managed installation changed after removal was staged; left intact.']
+        target.rename(archive)
+    else:
+        # Another process already removed it; no further files need to move.
+        marker.unlink()
+        return [f'{tool}: managed installation already absent; removal cleared.']
+    marker.unlink()
+    return [f'{tool}: managed installation removed; files retained as a recovery copy.']
+
+
+def _check_executable_paths(directory, tool):
+    if tool == 'ffmpeg':
+        _check_path(directory / 'bin', directory=True)
+    for name in _executables(tool):
+        _check_path(directory / name, directory=False)
+
+
+def _archive_candidates(root, tool):
+    prefix = f'.previous-{tool}-'
+    entries = []
+    for directory in root.glob(prefix + '*'):
+        archive_id = directory.name[len(prefix):]
+        if not re.fullmatch(r'[a-f0-9]{32}', archive_id):
+            continue
+        try:
+            info = _read_record(directory, tool)
+            _check_executable_paths(directory, tool)
+            recorded = _check_path(directory / MANIFEST, directory=False).st_mtime_ns
+        except (OperationError, OSError):
+            # Legacy, damaged or unsafe retained copies are never executable
+            # rollback candidates. Leave them intact.
+            continue
+        entries.append((recorded, archive_id, ArchivedDependency(archive_id, info.get('version'))))
+    entries.sort(reverse=True)
+    return tuple(entry[2] for entry in entries)
+
+
+def _copy_retained_executable(context, source, destination):
+    info = _check_path(source, directory=False)
+    if not 0 < info.st_size <= LIMIT:
+        raise OperationError('Invalid retained executable size.')
+    total = 0
+    with source.open('rb') as stream, destination.open('xb') as output:
+        while chunk := stream.read(65536):
+            context.raise_if_cancelled()
+            total += len(chunk)
+            if total > LIMIT:
+                raise OperationError('Retained executable exceeds size limit.')
+            output.write(chunk)
+    if total != info.st_size:
+        raise OperationError('Retained executable changed while copying.')
+
+
+def stage_rollback(context, root: Path, tool: str, selection: ArchivedDependency):
+    """Copy a recorded archive to a verified pending installation.
+
+    Never execute a retained copy directly or mutate the current installation.
+    The normal startup replacement/recovery path also supports an absent target.
+    """
+    target, pending, _ = _paths(root, tool)
+    if not isinstance(selection, ArchivedDependency):
+        raise OperationError('Invalid managed recovery copy selection.')
+    archive = _previous_path(root, tool, selection.archive_id)
+    with _LOCK:
+        _check_path(root, directory=True)
+        _require_idle(root, tool)
+        if _present(target):
+            _check_path(target, directory=True)
+        info = _read_record(archive, tool)
+        if info.get('version') != selection.recorded_version:
+            raise OperationError('Managed recovery copy changed. Check current tools.')
+        _check_executable_paths(archive, tool)
+        with tempfile.TemporaryDirectory(prefix='.install-', dir=root) as temporary:
+            staged = Path(temporary) / 'staged'
+            staged.mkdir()
+            context.report_detail('Copying retained managed executables...')
+            for name in _executables(tool):
+                context.raise_if_cancelled()
+                destination = staged / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                _copy_retained_executable(context, archive / name, destination)
+            _write_json(staged / MANIFEST, info)
+            context.report_progress(60)
+            context.report_detail('Verifying retained executable checksums and versions...')
+            _verify(staged, tool, context)
+            context.report_progress(95)
+            _publish_staged(context, staged, pending)
+    context.report_progress(100)
+    return pending
+
+
 def _recover_tool(root, tool):
     target, pending, backup = _paths(root, tool)
+    if _present(_removal_marker(root, tool)):
+        return _recover_removal(root, tool)
     messages = []
     if _present(backup):
         _check_path(backup, directory=True)
@@ -542,7 +729,8 @@ def recover_updates(root: Path) -> tuple[str, ...]:
 def managed_snapshot(root: Path, tool: str) -> ManagedDependencyState:
     """Observe managed files and recorded versions without running or hashing them."""
     target, pending, backup = _paths(root, tool)
-    installed = queued = recovery = complete = False
+    installed = queued = recovery = complete = removal = False
+    archives = ()
     record = ManagedRecordState.ABSENT
     version = staged_version = None
     try:
@@ -551,6 +739,9 @@ def managed_snapshot(root: Path, tool: str) -> ManagedDependencyState:
         installed = _present(target)
         queued = _present(pending)
         recovery = _present(backup)
+        removal = _present(_removal_marker(root, tool))
+        if removal:
+            _read_removal(root, tool)
         if installed:
             _check_path(target, directory=True)
             record = ManagedRecordState.UNRECORDED
@@ -563,10 +754,7 @@ def managed_snapshot(root: Path, tool: str) -> ManagedDependencyState:
             # Only inspect the known executable paths; missing/damaged files
             # are repairable by staging a replacement, never by deleting them.
             try:
-                if tool == 'ffmpeg':
-                    _check_path(target / 'bin', directory=True)
-                for name in _executables(tool):
-                    _check_path(target / name, directory=False)
+                _check_executable_paths(target, tool)
                 complete = True
             except (OperationError, OSError):
                 complete = False
@@ -574,6 +762,8 @@ def managed_snapshot(root: Path, tool: str) -> ManagedDependencyState:
             staged_version = _read_record(pending, tool).get('version')
         if recovery:
             _check_path(backup, directory=True)
+        if _present(root):
+            archives = _archive_candidates(root, tool)
     except (OperationError, OSError) as error:
         problem = str(error)
     else:
@@ -582,6 +772,7 @@ def managed_snapshot(root: Path, tool: str) -> ManagedDependencyState:
         installed=installed, record=record, recorded_version=version,
         files_complete=complete, replacement_pending=queued,
         staged_version=staged_version, recovery_pending=recovery, error=problem,
+        removal_pending=removal, archives=archives,
     )
 
 
@@ -599,6 +790,8 @@ def managed_status(root: Path, tool: str) -> tuple[bool, bool, str]:
             status = 'installed: ' + state.recorded_version
     if state.replacement_pending:
         status += '; replacement pending' + (': ' + state.staged_version if state.staged_version else '')
+    if state.removal_pending:
+        status += '; removal pending'
     if state.recovery_pending:
         status += '; recovery pending'
     return state.installed, state.blocked, status

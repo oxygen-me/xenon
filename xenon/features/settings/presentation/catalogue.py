@@ -89,7 +89,7 @@ ENTRIES = {entry.key: entry for entry in (
     *(SettingEntry(
         spec.search_key, SettingsCategory.DEPENDENCIES, spec.title, spec.purpose,
         " ".join((spec.provider, *spec.features, spec.key.replace("-", ""),
-                  "check install repair managed dependencies version status source notices catalogue")),
+                  "check install repair remove restore rollback recovery managed dependencies version status source notices catalogue")),
     ) for spec in DEPENDENCIES.values()),
     SettingEntry("ffmpeg_path", SettingsCategory.DEPENDENCIES, "FFmpeg / FFprobe directory",
                  "Custom tool path or automatic discovery; requires restart.",

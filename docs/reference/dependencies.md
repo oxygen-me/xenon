@@ -55,7 +55,9 @@ and distribution review even if its Python package is already installed.
 The [curated dependency catalogue](../versions/2.0/dependency-catalogue.md)
 is exposed in Settings → Dependencies in 2.0. Managed installation and
 update/repair are user-authorized, use the existing verified release
-workflow, and do not overwrite a user-provided installation.
+workflow, and do not overwrite a user-provided installation. Removal and
+restoring a recorded recovery copy take effect on restart. Removed files are
+retained; removal is not a disk-space cleanup operation.
 
 ## Development and distribution
 

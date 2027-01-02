@@ -14,6 +14,8 @@ from xenon.shared.errors import OperationError
 class ManagedOperation(StrEnum):
     INSTALL = "install"
     UPDATE_REPAIR = "update_repair"
+    REMOVE = "remove"
+    ROLLBACK = "rollback"
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,7 @@ class DependencySpec:
     release_policy: str = "Current stable release"
     operations: tuple[ManagedOperation, ...] = (
         ManagedOperation.INSTALL, ManagedOperation.UPDATE_REPAIR,
+        ManagedOperation.REMOVE, ManagedOperation.ROLLBACK,
     )
 
 
@@ -89,6 +92,14 @@ class ManagedRecordState(StrEnum):
 
 
 @dataclass(frozen=True)
+class ArchivedDependency:
+    """A retained managed copy with a readable record; not yet reverified."""
+
+    archive_id: str
+    recorded_version: str | None
+
+
+@dataclass(frozen=True)
 class ManagedDependencyState:
     """Local observation only; recorded metadata is not a live validation."""
 
@@ -100,10 +111,12 @@ class ManagedDependencyState:
     staged_version: str | None = None
     recovery_pending: bool = False
     error: str | None = None
+    removal_pending: bool = False
+    archives: tuple[ArchivedDependency, ...] = ()
 
     @property
     def restart_required(self) -> bool:
-        return self.replacement_pending or self.recovery_pending
+        return self.replacement_pending or self.recovery_pending or self.removal_pending
 
     @property
     def blocked(self) -> bool:
@@ -114,6 +127,8 @@ class ManagedDependencyState:
             return False
         if operation is ManagedOperation.INSTALL:
             return not self.installed
-        if operation is ManagedOperation.UPDATE_REPAIR:
+        if operation in (ManagedOperation.UPDATE_REPAIR, ManagedOperation.REMOVE):
             return self.installed
+        if operation is ManagedOperation.ROLLBACK:
+            return bool(self.archives)
         return False

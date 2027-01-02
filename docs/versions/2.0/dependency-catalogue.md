@@ -1,6 +1,6 @@
 # Xenon 2.0 — managed dependency catalogue
 
-Status: initial catalogue implemented in Settings → Dependencies. Final
+Status: catalogue and restart-bound lifecycle operations implemented in Settings → Dependencies. Final
 visual treatment and placement remain part of the 2.0 UI polish pass.
 
 Create a curated registry of tools and capabilities rather than hardcoded
@@ -54,8 +54,36 @@ these operations. The catalogue rechecks managed state after user confirmation
 and the installer retains its own final transaction checks. Unrecorded legacy
 installations remain supported. No new managed tool is introduced.
 
-Explicit removal and user-initiated rollback remain separate lifecycle work:
-they must be restart-bound, verified, and account for active jobs and older
-unrecorded recovery copies. Existing automatic rollback after failed activation
-remains intact. Do not expose a destructive operation until its transaction and
-recovery behavior is implemented.
+## Restart-bound removal and rollback
+
+Remove retires only the selected managed installation at the next startup,
+before any locator or worker is created and under the existing exclusive
+profile lock. A durable removal record identifies the exact managed directory
+and a generated recovery-copy identity. Startup moves that directory to a
+retained previous-installation location; interrupted moves are recoverable and
+stale or malformed requests never retire replacement files. Conflicting
+transactions are left intact and reported. A Windows sharing violation leaves
+the operation pending for a subsequent launch. Removing a managed tool does
+not change configured paths or uninstall external tools.
+
+Removal deliberately retains the retired files, so it does not reclaim disk
+space. Permanent cleanup of recovery copies is not part of this operation.
+Unrecorded legacy copies and rejected installations are preserved, but are not
+available for rollback.
+
+Users can restore a specific retained copy with a readable installation
+record and the expected executable paths. The list is a metadata observation,
+not proof of integrity. After confirmation, rollback copies only known
+executables and their record to a temporary staging directory, checks hashes
+against the retained record, validates the copied tools and publishes them as
+a pending replacement. Startup verifies again before activation. The existing
+automatic recovery path preserves the current managed installation if
+activation fails. The selected retained copy is not modified or executed
+directly, and no download is required. A recorded copy can also be restored
+after removal. In either case, a configured external tool retains discovery
+priority over the managed installation.
+
+The catalogue disables conflicting actions until restart, reports pending
+removal and replacement independently, and rechecks the chosen archive after
+confirmation and at task execution. No new dependency or arbitrary package
+operation is introduced.

@@ -83,6 +83,9 @@ def format_managed_state(state: ManagedDependencyState) -> tuple[str, FeedbackTo
         if state.staged_version:
             status += ": " + state.staged_version
         tone = FeedbackTone.WARNING
+    if state.removal_pending:
+        status += "; removal pending"
+        tone = FeedbackTone.WARNING
     if state.recovery_pending:
         status += "; recovery pending"
         tone = FeedbackTone.WARNING

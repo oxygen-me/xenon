@@ -131,7 +131,8 @@ def test_update_uses_managed_replacement_task(context, tmp_path, monkeypatch, qt
     page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()), task_manager=manager, tools_root=root)
     qtbot.addWidget(page)
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
-    _, install_button, update_button = page._managed_controls["yt-dlp"]
+    controls = page._managed_controls["yt-dlp"]
+    install_button, update_button = controls.install, controls.update
     assert not install_button.isEnabled()
     assert install_button.isHidden()
     assert update_button.isEnabled()
@@ -165,7 +166,8 @@ def test_managed_install_progress_and_terminal_state(
     )
     qtbot.addWidget(page)
     monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Yes)
-    _, install_button, update_button = page._managed_controls['ffmpeg']
+    controls = page._managed_controls['ffmpeg']
+    install_button, update_button = controls.install, controls.update
     install_button.click()
     assert not page._install_progress_bar.isHidden()
     assert page._install_progress_bar.maximum() == 0
@@ -334,7 +336,8 @@ def test_pending_replacement_has_no_install_action(context, qtbot, tmp_path, mon
         request_restart=Mock(),
     )
     qtbot.addWidget(page)
-    label, install_button, update_button = page._managed_controls["yt-dlp"]
+    controls = page._managed_controls["yt-dlp"]
+    label, install_button, update_button = controls.status, controls.install, controls.update
     assert "recorded version 2026.11.01" in label.text()
     assert "replacement pending: 2026.12.31" in label.text()
     details = page._tool_rows["yt-dlp"][2].text()
@@ -342,6 +345,7 @@ def test_pending_replacement_has_no_install_action(context, qtbot, tmp_path, mon
     assert str(active.executable_path) in details
     assert label.property("textRole") == "warning"
     assert install_button.isHidden() and update_button.isHidden()
+    assert controls.remove.isHidden() and controls.archive_row.isHidden()
     assert not install_button.isEnabled() and not update_button.isEnabled()
     assert "Restart required" in page._notice.text()
     assert not page._restart_button.isHidden()
@@ -696,10 +700,119 @@ def test_install_revalidates_managed_state_after_confirmation(context, qtbot, tm
         return QMessageBox.StandardButton.Yes
 
     monkeypatch.setattr(QMessageBox, "question", confirm)
-    _, install, repair = page._managed_controls["ffmpeg"]
+    controls = page._managed_controls["ffmpeg"]
+    install, repair = controls.install, controls.update
     install.click()
     manager.submit.assert_not_called()
     assert "state changed" in page._install_feedback.text()
     assert install.isHidden()
     assert repair.isEnabled()
+    page.dispose()
+
+
+
+def test_managed_removal_confirmation_and_restart_state(context, qtbot, tmp_path, monkeypatch):
+    from xenon.infrastructure.dependencies.installer import stage_remove
+    from xenon.shared.events.types import TaskFinished
+    from xenon.shared.tasks.context import TaskContext
+    from xenon.shared.tasks.models import Task
+    from threading import Event
+
+    _, service, _ = context
+    manager = Mock()
+    bus = EventBus()
+    task = Task("Remove yt-dlp")
+    manager.submit.return_value = task
+    root = tmp_path / "tools"
+    managed = root / "yt-dlp"
+    managed.mkdir(parents=True)
+    (managed / "yt-dlp.exe").write_bytes(b"managed")
+    page = SettingsPage(service, bus, Mock(availability=FFmpegAvailability()),
+                        Mock(availability=YtDlpAvailability()), task_manager=manager, tools_root=root,
+                        request_restart=Mock())
+    qtbot.addWidget(page)
+    controls = page._managed_controls["yt-dlp"]
+    assert controls.remove.isEnabled()
+    assert controls.archive_row.isHidden()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.No)
+    controls.remove.click()
+    manager.submit.assert_not_called()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    controls.remove.click()
+    manager.submit.assert_called_once_with("Remove yt-dlp", stage_remove, root, "yt-dlp")
+    assert not controls.remove.isEnabled()
+    stage_remove(TaskContext(Event(), Mock()), root, "yt-dlp")
+    bus.publish(TaskFinished(task.id, "COMPLETED", None))
+    assert "removal pending" in controls.status.text()
+    assert controls.remove.isHidden()
+    assert controls.install.isHidden()
+    assert controls.update.isHidden()
+    assert controls.archive_row.isHidden()
+    assert "Removal staged" in page._install_feedback.text()
+    assert "Restart required" in page._notice.text()
+    assert (managed / "yt-dlp.exe").read_bytes() == b"managed"
+    page.dispose()
+
+
+def test_managed_rollback_selects_and_revalidates_copy(context, qtbot, tmp_path, monkeypatch):
+    from xenon.infrastructure.dependencies import installer
+    from xenon.shared.dependencies import ArchivedDependency
+    from xenon.shared.tasks.context import TaskContext
+    from threading import Event
+
+    _, service, _ = context
+    manager = Mock()
+    root = tmp_path / "tools"
+    for archive_id, version in (("a" * 32, "v1"), ("b" * 32, "v2")):
+        archive = root / f".previous-yt-dlp-{archive_id}"
+        archive.mkdir(parents=True)
+        (archive / "yt-dlp.exe").write_bytes(version.encode())
+        installer._record(archive, "yt-dlp", version, TaskContext(Event(), Mock()))
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()),
+                        Mock(availability=YtDlpAvailability()), task_manager=manager, tools_root=root)
+    qtbot.addWidget(page)
+    controls = page._managed_controls["yt-dlp"]
+    assert not controls.archive_row.isHidden()
+    assert controls.archive.count() == 2
+    assert not controls.install.isHidden()
+    assert controls.remove.isHidden()
+    selection = ArchivedDependency("a" * 32, "v1")
+    controls.archive.setCurrentIndex(next(i for i in range(controls.archive.count()) if controls.archive.itemData(i) == selection))
+    page._refresh_managed()
+    assert controls.archive.currentData() == selection
+    def confirm(*args):
+        assert "v1" in args[2]
+        return QMessageBox.StandardButton.Yes
+    monkeypatch.setattr(QMessageBox, "question", confirm)
+    controls.restore.click()
+    manager.submit.assert_called_once_with("Restore yt-dlp", installer.stage_rollback, root, "yt-dlp", selection)
+    assert not controls.restore.isEnabled()
+    assert not controls.archive.isEnabled()
+    page.dispose()
+
+
+def test_rollback_rejects_copy_disappearing_during_confirmation(context, qtbot, tmp_path, monkeypatch):
+    from xenon.infrastructure.dependencies import installer
+    from xenon.shared.tasks.context import TaskContext
+    from threading import Event
+
+    _, service, _ = context
+    manager = Mock()
+    root = tmp_path / "tools"
+    archive = root / (".previous-yt-dlp-" + "a" * 32)
+    archive.mkdir(parents=True)
+    (archive / "yt-dlp.exe").write_bytes(b"old")
+    installer._record(archive, "yt-dlp", "v1", TaskContext(Event(), Mock()))
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()),
+                        Mock(availability=YtDlpAvailability()), task_manager=manager, tools_root=root)
+    qtbot.addWidget(page)
+    controls = page._managed_controls["yt-dlp"]
+    def confirm(*args):
+        archive.rename(root / "unrelated")
+        return QMessageBox.StandardButton.Yes
+    monkeypatch.setattr(QMessageBox, "question", confirm)
+    controls.restore.click()
+    manager.submit.assert_not_called()
+    assert "state changed" in page._install_feedback.text() or "no longer available" in page._install_feedback.text()
+    assert controls.archive_row.isHidden()
     page.dispose()
