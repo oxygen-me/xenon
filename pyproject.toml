@@ -26,6 +26,9 @@ classifiers = [
 [project.gui-scripts]
 xenon = "xenon.__main__:main"
 
+[project.scripts]
+xenon-cli = "xenon.cli.entrypoint:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest==9.2.0",

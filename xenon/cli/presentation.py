@@ -1,0 +1,43 @@
+"""Plain terminal output; JSON reuses Xenon's shared media serialization."""
+
+from xenon.shared.media.models import AudioStream, MediaInfo, VideoStream
+
+
+def terminal_text(value: object) -> str:
+    """Do not let media metadata or tool diagnostics inject terminal controls."""
+    return "".join(
+        character if character.isprintable() else " "
+        for character in str(value)
+    )
+
+
+def _display(value: object | None) -> str:
+    return "Unknown" if value is None or value == "" else terminal_text(value)
+
+
+def format_inspection(media: MediaInfo) -> str:
+    container = media.format
+    lines = [
+        f"File: {_display(container.filename)}",
+        f"Format: {_display(container.format_name)}",
+        "Duration: " + (f"{container.duration:.3f} s" if container.duration is not None else "Unknown"),
+        "Size: " + (f"{container.size:,} bytes" if container.size is not None else "Unknown"),
+        "Bit rate: " + (f"{container.bit_rate:,} bps" if container.bit_rate is not None else "Unknown"),
+        "Streams:",
+    ]
+    for stream in media.streams:
+        fields = [f"#{stream.index} {_display(stream.codec_type)}", _display(stream.codec_name)]
+        if isinstance(stream, VideoStream):
+            if stream.width is not None and stream.height is not None:
+                fields.append(f"{stream.width}x{stream.height}")
+            if stream.frame_rate is not None:
+                fields.append(f"{stream.frame_rate:.3f}".rstrip("0").rstrip(".") + " fps")
+        elif isinstance(stream, AudioStream):
+            if stream.sample_rate is not None:
+                fields.append(f"{stream.sample_rate:,} Hz")
+            if stream.channels is not None:
+                fields.append(f"{stream.channels} channels")
+        lines.append("  " + " | ".join(fields))
+    if not media.streams:
+        lines.append("  None")
+    return "\n".join(lines)
