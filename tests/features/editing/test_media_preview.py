@@ -213,3 +213,135 @@ def test_independent_audio_routing_muting_and_retirement(qtbot, tmp_path, monkey
     assert not preview.has_error
     preview.release()
     assert video_player.url.isEmpty()
+
+
+def test_adjusted_stream_gain_mute_and_gaps(qtbot, tmp_path, monkeypatch):
+    from xenon.features.editing.domain.adjustments import AudioAdjustment, EditAdjustments
+    from xenon.features.editing.domain.models import EditSource, EditTrack, SourceIdentity
+
+    monkeypatch.setattr(module, "QMediaPlayer", FakePlayer)
+    monkeypatch.setattr(module, "QAudioOutput", FakeAudio)
+    monkeypatch.setattr(module, "QVideoWidget", QWidget)
+    preview = module.MediaPreview()
+    qtbot.addWidget(preview)
+    source = EditSource(SourceIdentity(tmp_path / "source.mkv", 1, 2, 3, 4, 5), 6000, None,
+                        EditTrack(0, "video", "h264"),
+                        (EditTrack(3, "audio", "aac"), EditTrack(7, "audio", "aac")), ())
+    preview.load(source)
+    player = preview._player
+    preview.set_volume(80)
+    settings = EditAdjustments(audio=(AudioAdjustment(3, 200), AudioAdjustment(7, 50, True)))
+    preview.set_adjustments(settings)
+    assert player.audio.volume == 1.0  # native output cap
+    preview.set_audio_track(1)
+    assert player.audio.volume == 0.0
+    preview.set_audio_track(0)
+    preview.set_volume(30)
+    assert player.audio.volume == 0.6
+    # If Qt exposes an incomplete track inventory, don't guess which
+    # source stream controls the active native output.
+    native_tracks = player.audioTracks
+    player.audioTracks = lambda: [{}]
+    preview._sync()
+    assert player.audio.volume == 0.0
+    assert "do not match" in preview.adjustment_status
+    player.audioTracks = native_tracks
+    preview._sync()
+    assert player.audio.volume == 0.6
+    endpoint = preview.begin_independent(audio_required=True)
+    assert player.audio.volume == 0.0
+    endpoint.set_gap_preview(False)
+    assert endpoint._audio.volume == 0.6
+    preview.set_audio_track(1)
+    assert endpoint._audio.volume == 0.0
+    preview.set_adjustments(EditAdjustments(audio=(AudioAdjustment(7, 50),)))
+    assert endpoint._audio.volume == 0.15
+    endpoint.set_gap_preview(True)
+    preview.set_volume(60)
+    assert endpoint._audio.volume == 0
+    preview.end_independent()
+    preview.set_gap_preview(False)
+    assert player.audio.volume == 0.3
+    preview.load(source)
+    assert preview._audio.volume == 0.6
+    preview.release()
+
+
+def test_adjusted_video_pixels_gap_and_retired_sink(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtGui import QColor, QImage
+    from xenon.features.editing.domain.adjustments import CropRect, EditAdjustments, VideoAdjustment, VideoGeometry
+    from xenon.features.editing.domain.models import EditSource, EditTrack, SourceIdentity
+
+    class Frame:
+        def __init__(self, image):
+            self.image = image
+        def isValid(self):
+            return True
+        def toImage(self):
+            return self.image
+        def rotation(self):
+            return 0
+        def mirrored(self):
+            return False
+
+    class Sink(QObject):
+        videoFrameChanged = Signal(object)
+        def __init__(self, parent):
+            super().__init__(parent)
+            self.frame = SimpleNamespace(isValid=lambda: False)
+        def videoFrame(self):
+            return self.frame
+        def publish(self, frame):
+            self.frame = frame
+            self.videoFrameChanged.emit(frame)
+
+    class Video(QWidget):
+        def __init__(self, parent):
+            super().__init__(parent)
+            self.sink = Sink(self)
+        def videoSink(self):
+            return self.sink
+
+    monkeypatch.setattr(module, "QMediaPlayer", FakePlayer)
+    monkeypatch.setattr(module, "QAudioOutput", FakeAudio)
+    monkeypatch.setattr(module, "QVideoWidget", Video)
+    preview = module.MediaPreview()
+    qtbot.addWidget(preview)
+    source = EditSource(SourceIdentity(tmp_path / "source.mkv", 1, 2, 3, 4, 5), 6000, None,
+                        EditTrack(0, "video", "h264"), (), (), VideoGeometry(8, 6))
+    preview.load(source)
+    sink = preview._video_sink
+    image = QImage(8, 6, QImage.Format.Format_RGB32)
+    for x in range(8):
+        for y in range(6):
+            image.setPixelColor(x, y, QColor(x * 20, y * 30, 0))
+    sink.publish(Frame(image))
+    adjustment = EditAdjustments(VideoAdjustment(CropRect(2, 0, 4, 6), 90, True))
+    preview.set_adjustments(adjustment)
+    frame = preview._adjusted_surface._image
+    assert (frame.width(), frame.height()) == (6, 4)
+    for x, y in ((0, 0), (5, 3), (1, 2)):
+        # Clockwise rotation followed by horizontal flip is a transpose.
+        assert frame.pixelColor(x, y) == image.pixelColor(2 + y, x)
+    assert preview._stack.currentWidget() is preview._adjusted_surface
+    preview.set_gap_preview(True)
+    sink.publish(Frame(image))
+    preview._render_adjusted_frame()
+    assert preview._adjusted_surface._image.isNull()
+    assert preview._stack.currentWidget() is preview._gap_surface
+    preview.set_gap_preview(False)
+    assert not preview._adjusted_surface._image.isNull()
+    sink.publish(Frame(QImage(2, 2, QImage.Format.Format_RGB32)))
+    preview._render_adjusted_frame()
+    assert preview._adjusted_surface._image.isNull()
+    assert "geometry" in preview.adjustment_status
+    sink.publish(Frame(image))
+    preview._render_adjusted_frame()
+    assert not preview.adjustment_status
+    preview.set_adjustments(EditAdjustments())
+    assert preview._stack.currentWidget() is preview._video
+    assert preview._adjusted_surface._image.isNull()
+    preview.load(source)
+    sink.publish(Frame(image))
+    assert preview._adjusted_surface._image.isNull()
+    preview.release()

@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
+from xenon.features.editing.domain.adjustments import EditAdjustments
 from xenon.features.editing.domain.models import EditExportMode, EditRequest, SequenceEditRequest, TimelineEditRequest
 from xenon.features.editing.domain.export import timeline_output_source
 from xenon.features.editing.presentation.timeline_state import format_timecode
@@ -29,7 +30,8 @@ def _destination_identity(path):
 class EditExportDialog(ActionPopup):
     """Configure an immutable range or track, using cached capabilities."""
 
-    def __init__(self, parent, source, trim, track, capabilities, *, default_directory: Path | None = None, timeline=None):
+    def __init__(self, parent, source, trim, track, capabilities, *, default_directory: Path | None = None, timeline=None,
+                 adjustments: EditAdjustments = EditAdjustments()):
         super().__init__(parent)
         self.setFixedWidth(520)
         self._source = source
@@ -37,17 +39,18 @@ class EditExportDialog(ActionPopup):
         self._trim = trim
         self._track = track
         self._timeline = timeline
+        self._adjustments = adjustments
         self._output_source = timeline_output_source(timeline) if timeline is not None else source
         self._capabilities = capabilities
         self.request = None
         if timeline is not None:
             equivalent = timeline.equivalent_single_track()
             self._composed = equivalent is None or equivalent.single_source_range() is None
-            self._formats = {EditExportMode.PRECISE: available_timeline_formats(timeline, capabilities)}
+            self._formats = {EditExportMode.PRECISE: available_timeline_formats(timeline, capabilities, adjustments=adjustments)}
         else:
             self._composed = track is not None and track.single_source_range() is None
             self._formats = {
-                mode: available_edit_formats(source, mode, capabilities, composed=self._composed)
+                mode: available_edit_formats(source, mode, capabilities, composed=self._composed, adjustments=adjustments)
                 for mode in EditExportMode if track is None or mode is EditExportMode.PRECISE
             }
 
@@ -151,13 +154,15 @@ class EditExportDialog(ActionPopup):
             note = "Copies streams without encoding. Cut points may shift to available packet/keyframe boundaries."
         elif mode is EditExportMode.PRECISE and formats:
             note = "Re-encodes the retained streams."
+            if self._adjustments.active:
+                note += " Media adjustments require precise export."
             if self._composed:
                 note += " Arranged clips and gaps may require substantial temporary disk space."
         else:
             note = "No compatible export format is available."
             try:
                 resolve_output_profile(self._output_source, self._preferred_extension(), EditExportMode.PRECISE,
-                                       self._capabilities, composed=self._composed)
+                                       self._capabilities, composed=self._composed, adjustments=self._adjustments)
             except ValidationError as error:
                 note = str(error)
         self._mode_note.setText(note)
@@ -215,7 +220,7 @@ class EditExportDialog(ActionPopup):
             mode = EditExportMode(self._mode.currentData())
             common = dict(source=self._source, output_path=path, mode=mode,
                           overwrite=existing is not None, expected_destination_identity=existing,
-                          acknowledge_omitted_tracks=self._acknowledge.isChecked())
+                          acknowledge_omitted_tracks=self._acknowledge.isChecked(), adjustments=self._adjustments)
             if self._timeline is not None:
                 request = TimelineEditRequest(timeline=self._timeline, **common)
             elif self._track is not None:

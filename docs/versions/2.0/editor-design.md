@@ -243,10 +243,47 @@ The audio rail represents all retained source audio streams.
   lane intervals, silence, black frames, timing and the original file.
   The result identifies the exact adjustment snapshot.
 
-This checkpoint establishes the renderer and validation only. Controls
-and adjusted native preview must follow together before exposing the
-feature. External source insertion remains separate work; do not treat
-the complete Edit workstream as done.
+### Adjustment controls and preview
+
+- The source row opens a collapsible, independently scrollable panel
+  next to the preview. Video and Crop controls describe the single
+  retained source video lane. Rotation and flips update immediately;
+  crop coordinates use even source pixels and require an explicit
+  valid Apply crop. Clear removes only cropping. Unknown geometry
+  disables spatial controls without disabling trim/export.
+- Audio controls select one retained source stream by its inspected
+  ordinal/index. Gain and mute affect that stream in the rendered
+  output; the preview track selector and monitor volume remain
+  listening-only. A muted stream remains present on export.
+- Non-destructive adjustments follow the source across splits, trims
+  and track mode changes. When an entire lane is removed, its stored
+  adjustments become dormant and are excluded from preview/export; if
+  the lane is restored its adjustments return. Reset adjustments
+  clears all settings without changing the timeline; Reset edit
+  discards both after confirmation when adjustments are active.
+  Closing or replacing a source clears its adjustments. Export binds
+  the effective retained adjustment snapshot, disables stream copy
+  for active settings and locks the panel until the task completes.
+- Normal/native preview stays on the existing video surface when
+  spatial adjustments are off. With adjustments enabled, the latest
+  decoded frame is converted and presented in source display
+  orientation, then cropped/rotated/flipped using the same ordering
+  as FFmpeg; preserve the inspected sample aspect ratio. Coalesce
+  frame updates to approximately 30 fps. No extra video decode or
+  temporary render. Gaps remain black, including when the user changes
+  adjustments while in a gap. If the backend cannot supply a usable
+  frame with matching geometry, show black with a preview warning;
+  verified export is still available.
+- Apply selected-stream gain to monitor volume, cap native volume at
+  100%, and keep gap muting and the independent video endpoint's
+  silence authoritative. If the native track inventory differs from
+  inspection with active audio adjustments, silence the preview and
+  report the mismatch rather than applying gain to an unknown track.
+  Preview remains approximate (native frame/seek timing, software
+  conversion, and native volume cap); FFmpeg owns the rendered result.
+
+External source insertion remains separate work; do not treat the
+complete Edit workstream as done.
 
 ## Stretch: external sources
 

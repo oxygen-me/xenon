@@ -9,9 +9,11 @@ from PySide6.QtWidgets import (
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
+from xenon.features.editing.domain.adjustments import EditAdjustments, VideoAdjustment, validate_adjustments
 from xenon.features.editing.domain.models import EditRequest, EditResult, SequenceEditRequest, TimelineEditRequest, TrimRange
 from xenon.features.editing.domain.multitrack import EditTimeline, LaneKind
 from xenon.features.editing.domain.timeline import ClipTrack, TimelineClip
+from xenon.features.editing.presentation.adjustment_panel import AdjustmentPanel
 from xenon.features.editing.presentation.clip_timeline import ClipTimeline, PlacementMode
 from xenon.features.editing.presentation.preview import MediaPreview
 from xenon.features.editing.presentation.lane_timeline import LaneTimeline
@@ -136,6 +138,8 @@ class EditPage(WorkspacePage):
         self._probe_id = None
         self._identity = None
         self._source = None
+        self._adjustments = EditAdjustments()
+        self._applied_preview_adjustments = EditAdjustments()
         self._state = TimelineState()
         self._clip_track = None
         self._edit_timeline = None
@@ -240,6 +244,10 @@ class EditPage(WorkspacePage):
         source_row.setSpacing(Spacing.SM)
         source_row.addWidget(self._file_label, 1)
         source_row.addWidget(self._source_details)
+        self._adjustment_toggle = _button("Adjustments", self._toggle_adjustments, icon="settings")
+        self._adjustment_toggle.setCheckable(True)
+        self._adjustment_toggle.setToolTip("Video and audio adjustments for the edited media")
+        source_row.addWidget(self._adjustment_toggle)
         self.body.addLayout(source_row)
         self._source_message = FeedbackLabel(elide=True)
         self.body.addWidget(self._source_message)
@@ -247,7 +255,14 @@ class EditPage(WorkspacePage):
 
         self._preview = preview_factory()
         self._preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.body.addWidget(self._preview, 1)
+        preview_row = QHBoxLayout()
+        preview_row.setSpacing(Spacing.SM)
+        preview_row.addWidget(self._preview, 1)
+        self._adjustment_panel = AdjustmentPanel()
+        self._adjustment_panel.proposed.connect(self._commit_adjustments)
+        self._adjustment_panel.hide()
+        preview_row.addWidget(self._adjustment_panel)
+        self.body.addLayout(preview_row, 1)
         self._sequence = SequencePlayback(self._preview)
         self._sequence_timer = QTimer(self)
         self._sequence_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -478,6 +493,8 @@ class EditPage(WorkspacePage):
         self._release.setEnabled(self._identity is not None and not locked and not self._disposed)
         self._timeline_panel.setEnabled(not locked)
         self._transport_widget.setEnabled(not locked)
+        self._adjustment_panel.setEnabled(not locked)
+        self._refresh_adjustments(locked=locked)
         availability = self._capability_service.availability if self._capability_service is not None else None
         checking = availability is not None and availability.is_checking
         self._export.setEnabled(self._export_ready() and not locked and not checking)
@@ -536,7 +553,7 @@ class EditPage(WorkspacePage):
         dialog = None
         request = None
         try:
-            options = {"default_directory": self._default_directory}
+            options = {"default_directory": self._default_directory, "adjustments": self._effective_adjustments()}
             if self._edit_timeline is not None:
                 options["timeline"] = self._edit_timeline
             dialog = EditExportDialog(self, self._source, self.trim_range, self._clip_track,
@@ -559,6 +576,8 @@ class EditPage(WorkspacePage):
         try:
             if request.source != self._source:
                 raise ValidationError("The source changed. Configure export again.")
+            if request.adjustments != self._effective_adjustments():
+                raise ValidationError("The media adjustments changed. Configure export again.")
             if isinstance(request, TimelineEditRequest):
                 if request.timeline != self._edit_timeline:
                     raise ValidationError("The track arrangement changed. Configure export again.")
@@ -752,6 +771,10 @@ class EditPage(WorkspacePage):
         self._export_message.set_feedback("")
         task_id, self._probe_id = self._probe_id, None
         self._source = self._identity = None
+        self._adjustments = EditAdjustments()
+        self._applied_preview_adjustments = EditAdjustments()
+        self._adjustment_toggle.setChecked(False)
+        self._adjustment_panel.hide()
         self._state = TimelineState()
         self._clip_track = None
         self._edit_timeline = None
@@ -818,6 +841,54 @@ class EditPage(WorkspacePage):
                     self._preview_load_error = f"Preview unavailable: {error}"
         self._refresh()
 
+    def _retained_adjustment_lanes(self):
+        if self._source is None:
+            return False, False
+        if self._edit_timeline is not None:
+            video = self._edit_timeline.lane(LaneKind.VIDEO)
+            audio = self._edit_timeline.lane(LaneKind.AUDIO)
+            return bool(video and video.clips), bool(audio and audio.clips)
+        if self._clip_track is not None and not self._clip_track.clips:
+            return False, False
+        return self._source.video_track is not None, bool(self._source.audio_tracks)
+
+    def _effective_adjustments(self):
+        video, audio = self._retained_adjustment_lanes()
+        return EditAdjustments(self._adjustments.video if video else VideoAdjustment(),
+                               self._adjustments.audio if audio else ())
+
+    def _toggle_adjustments(self):
+        show = self._adjustment_toggle.isChecked() and self._source is not None
+        self._adjustment_panel.setVisible(show)
+        if show:
+            self._refresh_adjustments()
+
+    def _commit_adjustments(self, adjustments):
+        if self._source is None or self.is_exporting or self._configuring_export or self._disposed:
+            return
+        try:
+            validate_adjustments(self._source, adjustments, precise=True)
+        except ValidationError as error:
+            self._set_range_message(str(error))
+            return
+        if adjustments == self._adjustments:
+            return
+        self._adjustments = adjustments
+        self._set_range_message("")
+        self._refresh_adjustments()
+
+    def _refresh_adjustments(self, *, locked=None):
+        if locked is None:
+            locked = self.is_exporting or self._configuring_export
+        video, audio = self._retained_adjustment_lanes()
+        self._adjustment_toggle.setEnabled(not locked and self._source is not None and not self._disposed)
+        self._adjustment_toggle.setText("Adjustments •" if self._adjustments.active else "Adjustments")
+        self._adjustment_panel.set_context(self._source, self._adjustments, video=video, audio=audio)
+        effective = self._effective_adjustments()
+        if effective != self._applied_preview_adjustments:
+            self._applied_preview_adjustments = effective
+            self._preview.set_adjustments(effective)
+
     def _set_source_message(self, message, tone=FeedbackTone.NEUTRAL):
         self._source_message.set_feedback(message, tone)
         self._source_message.setVisible(bool(message))
@@ -878,6 +949,7 @@ class EditPage(WorkspacePage):
         self._sequence_timer.stop()
         self._preview_syncing = True
         try:
+            self._refresh_adjustments()
             self._end_independent_preview()
             trim = self._state.trim
             # Simple trim view keeps the original source ruler. Its excluded
@@ -1336,17 +1408,22 @@ class EditPage(WorkspacePage):
     def _reset_edit(self):
         if self.is_exporting or self._configuring_export:
             return
-        if not self._arranged:
+        if not self._arranged and not self._adjustments.active:
             self._reset_range()
             return
         self._pause_preview()
+        source = self._source
+        adjustments = self._adjustments
         current = self._edit_timeline if self._edit_timeline is not None else self._clip_track
-        if not ask_action(
-            self, "Reset edit?",
-            "Restore the full original source and discard the current clip arrangement.",
-            primary="Reset edit", secondary="Cancel",
-        ) or (self._edit_timeline if self._edit_timeline is not None else self._clip_track) is not current:
+        message = "Restore the full original source and discard the current edit."
+        if adjustments.active:
+            message += " Video and audio adjustments will also be reset."
+        if not ask_action(self, "Reset edit?", message, primary="Reset edit", secondary="Cancel"):
             return
+        if (self._source is not source or self._adjustments != adjustments
+                or (self._edit_timeline if self._edit_timeline is not None else self._clip_track) is not current):
+            return
+        self._adjustments = EditAdjustments()
         self._edit_timeline = self._equivalent_track = None
         self._active_lane = LaneKind.VIDEO
         self._clip_track = None
@@ -1371,6 +1448,7 @@ class EditPage(WorkspacePage):
         self._sequence_timer.stop()
         self._preview_syncing = True
         try:
+            self._refresh_adjustments()
             if self._preview_track is not None:
                 self._end_independent_preview()
                 self._sequence.set_track(self._preview_track, self._clip_position)
@@ -1526,9 +1604,10 @@ class EditPage(WorkspacePage):
         self._audio_tracks.setVisible(count > 1)
         self._audio_tracks.setEnabled(playable)
         status = controller.status if self._independent is not None else self._preview.status
-        message = self._preview_load_error or controller.message or status
+        adjustment_status = self._preview.adjustment_status
+        message = self._preview_load_error or controller.message or status or adjustment_status
         self._preview_message.set_feedback(
-            message, FeedbackTone.WARNING if self._preview_load_error or controller.message or self._preview.has_error
+            message, FeedbackTone.WARNING if self._preview_load_error or controller.message or self._preview.has_error or adjustment_status
             else FeedbackTone.NEUTRAL,
         )
         self._preview_message.setVisible(bool(message))

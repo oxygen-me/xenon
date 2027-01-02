@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QWidget
 
 from xenon.application.dependencies.availability import ToolAvailabilityStatus
 from xenon.application.dependencies.capability_availability import FFmpegCapabilityAvailability
+from xenon.features.editing.domain.adjustments import AudioAdjustment, CropRect, EditAdjustments, VideoAdjustment
 from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditResult, EditTrack, SequenceEditRequest, TimelineEditRequest, TrimRange
 from xenon.features.editing.domain.multitrack import LaneKind
 from xenon.features.editing.presentation.clip_timeline import PlacementMode
@@ -39,6 +40,8 @@ class FakePreview(QWidget):
         self.position_ms = self.duration_ms = 0
         self.at_end = False
         self.setMinimumHeight(150)
+        self.set_adjustments = Mock()
+        self.adjustment_status = ""
         self.set_volume = Mock()
         self.set_audio_track = Mock()
         self.gap = False
@@ -139,13 +142,13 @@ def editor(qtbot, tmp_path):
         manager.shutdown()
 
 
-def open_source(page, manager, path: Path, *, audio_only=False, duration=6.0):
+def open_source(page, manager, path: Path, *, audio_only=False, duration=6.0, geometry=False):
     path.write_bytes(b"synthetic")
     assert page.select_file(path)
     task = manager.get(page._probe_id)
     streams = (AudioStream(1, "audio", "aac"), AudioStream(2, "audio", "aac"))
     if not audio_only:
-        streams = (VideoStream(0, "video", "h264"), *streams)
+        streams = (VideoStream(0, "video", "h264", width=80 if geometry else None, height=48 if geometry else None), *streams)
     task.result = MediaInfo(MediaFormat(str(path), "matroska", duration=duration), streams)
     manager.complete(task.id)
     return task
@@ -601,7 +604,7 @@ def test_sequence_gap_transport_and_edit_pause(editor, qtbot):
 def export_dialog(page, *, source=None, capabilities=None):
     return EditExportDialog(page, source or page.source, page.trim_range, page.clip_track,
                             capabilities or page._capability_service.availability.capabilities,
-                            timeline=page.edit_timeline)
+                            timeline=page.edit_timeline, adjustments=page._effective_adjustments())
 
 
 def test_export_dialog_range_and_copy(editor):
@@ -1257,3 +1260,108 @@ def test_independent_preview_gaps_and_release_on_source_change(editor):
     assert page._independent is None
     assert not secondary.playing and secondary.source is None
     assert not page._sequence_timer.isActive()
+
+
+def test_adjustment_controls_and_export_snapshot(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "geometry.mkv", geometry=True)
+    assert page._adjustment_panel.isHidden()
+    page._adjustment_toggle.click()
+    panel = page._adjustment_panel
+    assert panel.isVisible()
+    panel._rotation.setCurrentIndex(panel._rotation.findData(90))
+    panel._horizontal.setChecked(True)
+    assert page._adjustments.video == VideoAdjustment(rotation=90, flip_horizontal=True)
+    panel._kind.setCurrentIndex(panel._kind.findData("crop"))
+    # Applying an out-of-bounds crop does not modify the snapshot.
+    panel._crop_fields[0].setValue(8)
+    panel._apply_crop.click()
+    assert page._adjustments.video.crop is None
+    assert panel._crop_error.isVisible()
+    for field, value in zip(panel._crop_fields, (8, 4, 64, 40)):
+        field.setValue(value)
+    panel._apply_crop.click()
+    assert page._adjustments.video.crop == CropRect(8, 4, 64, 40)
+    assert "40 × 64" in panel._geometry.text()
+
+    panel._kind.setCurrentIndex(panel._kind.findData("audio"))
+    panel._stream.setCurrentIndex(1)
+    panel._gain.setValue(50)
+    panel._mute.setChecked(True)
+    assert page._adjustments.audio == (AudioAdjustment(2, 50, True),)
+    panel._stream.setCurrentIndex(0)
+    assert panel._gain.value() == 100 and not panel._mute.isChecked()
+    assert page._preview.set_adjustments.call_args.args[0] == page._adjustments
+    dialog = export_dialog(page)
+    try:
+        assert dialog._mode.count() == 1
+        assert "adjustments require precise export" in dialog._mode_note.text()
+        dialog.primary.click()
+        request = dialog.request
+        assert request.adjustments == page._adjustments
+        assert request.mode is EditExportMode.PRECISE
+    finally:
+        dialog.deleteLater()
+    # A previously configured export must not submit a different adjustment snapshot.
+    panel._reset.click()
+    assert page._adjustments == EditAdjustments()
+    assert page._preview.set_adjustments.call_args.args[0] == EditAdjustments()
+    page._start_export(request)
+    page._export_service.submit.assert_not_called()
+    assert "adjustments changed" in page._export_message.message
+    panel._kind.setCurrentIndex(panel._kind.findData("video"))
+    panel._rotation.setCurrentIndex(panel._rotation.findData(180))
+    open_source(page, manager, root / "another.mkv", geometry=True)
+    assert page._adjustments == EditAdjustments()
+    assert page._adjustment_panel.isHidden()
+
+
+def test_adjustments_follow_retained_lanes_and_lock_during_export(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "geometry.mkv", geometry=True)
+    adjustments = EditAdjustments(VideoAdjustment(rotation=270), (AudioAdjustment(1, 75),))
+    page._commit_adjustments(adjustments)
+    page._show_tracks.click()
+    timeline = page.edit_timeline
+    video_id = timeline.lane(LaneKind.VIDEO).clips[0].clip_id
+    audio_id = timeline.lane(LaneKind.AUDIO).clips[0].clip_id
+    unlinked = timeline.unlink(audio_id)
+    page._commit_lanes(unlinked.remove(video_id, ripple=False), audio_id)
+    assert page._effective_adjustments() == EditAdjustments(audio=adjustments.audio)
+    assert page._adjustments == adjustments  # retained if the user later restores that lane
+    assert page._adjustment_panel._kind.currentData() == "audio"
+    dialog = export_dialog(page)
+    try:
+        assert dialog._format.currentData() == ".mka"
+        dialog.primary.click()
+        request = dialog.request
+        assert request.adjustments == EditAdjustments(audio=adjustments.audio)
+    finally:
+        dialog.deleteLater()
+    page._start_export(request)
+    assert page.is_exporting
+    assert not page._adjustment_toggle.isEnabled()
+    assert not page._adjustment_panel.isEnabled()
+    page._commit_adjustments(EditAdjustments())
+    assert page._adjustments == adjustments
+    task = manager.get(page._export_id)
+    task.result = EditResult(request.source.path, request.output_path, 50, 0.1, request.mode,
+                             None, request.duration_ms, requested_timeline=request.timeline,
+                             requested_adjustments=request.adjustments)
+    manager.complete(task.id)
+    assert page.export_result == task.result
+    assert page._adjustment_toggle.isEnabled()
+
+
+def test_adjustment_panel_without_video_geometry_or_audio_only(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "unknown.mkv")
+    page._adjustment_toggle.click()
+    panel = page._adjustment_panel
+    assert not panel._video_controls.isEnabled()
+    assert "unavailable" in panel._geometry.text()
+    open_source(page, manager, root / "audio.mka", audio_only=True)
+    page._adjustment_toggle.click()
+    assert panel._kind.count() == 1 and panel._kind.currentData() == "audio"
+    panel._gain.setValue(125)
+    assert page._adjustments.audio == (AudioAdjustment(1, 125),)

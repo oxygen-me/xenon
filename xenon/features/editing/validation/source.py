@@ -118,7 +118,8 @@ def build_edit_source(identity: SourceIdentity, media: MediaInfo) -> EditSource:
     geometry = None
     if videos:
         stream = next(item for item in media.video_streams if item.index == videos[0].index)
-        geometry = VideoGeometry.from_inspection(stream.width, stream.height, stream.rotation_degrees)
+        geometry = VideoGeometry.from_inspection(stream.width, stream.height, stream.rotation_degrees,
+                                                 stream.aspect_ratio)
 
     return EditSource(
         identity=identity,

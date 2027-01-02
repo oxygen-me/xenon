@@ -1,6 +1,7 @@
 """Immutable, source-relative spatial and per-stream audio adjustments."""
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 
 from xenon.shared.errors import ValidationError
@@ -13,27 +14,50 @@ class VideoGeometry:
     width: int
     height: int
     rotation_degrees: int = 0
+    sample_aspect_ratio: tuple[int, int] = (1, 1)
 
     def __post_init__(self):
         if (type(self.width) is not int or type(self.height) is not int
                 or min(self.width, self.height) <= 0
                 or type(self.rotation_degrees) is not int
-                or self.rotation_degrees not in (0, 90, 180, 270)):
+                or self.rotation_degrees not in (0, 90, 180, 270)
+                or not isinstance(self.sample_aspect_ratio, tuple)
+                or len(self.sample_aspect_ratio) != 2
+                or any(type(value) is not int or not 1 <= value <= 2**63-1
+                       for value in self.sample_aspect_ratio)):
             raise ValidationError("Invalid source video geometry.")
 
     @classmethod
-    def from_inspection(cls, width, height, rotation):
+    def from_inspection(cls, width, height, rotation, display_aspect_ratio=None):
         if (type(width) is not int or type(height) is not int or min(width, height) <= 0
                 or type(rotation) not in (int, float) or not math.isfinite(rotation)
                 or rotation % 90 != 0):
             return None
-        return cls(width, height, int(rotation % 360))
+        # FFprobe gives the encoded display aspect; derive sample aspect.
+        # Missing/invalid metadata cannot establish non-square pixels.
+        aspect = (1, 1)
+        if isinstance(display_aspect_ratio, str) and len(display_aspect_ratio) <= 39:
+            parts = display_aspect_ratio.split(":")
+            if len(parts) == 2 and all(part.isascii() and part.isdecimal() and len(part) <= 19 for part in parts):
+                numerator, denominator = map(int, parts)
+                if numerator and denominator:
+                    ratio = Fraction(numerator * height, denominator * width)
+                    if max(ratio.numerator, ratio.denominator) <= 2**63-1:
+                        aspect = ratio.numerator, ratio.denominator
+        return cls(width, height, int(rotation % 360), aspect)
 
     @property
     def oriented_size(self) -> tuple[int, int]:
         if self.rotation_degrees in (90, 270):
             return self.height, self.width
         return self.width, self.height
+
+    def output_sample_aspect(self, rotation: int) -> float:
+        # Source autorotation and the user's quarter-turn both invert SAR.
+        numerator, denominator = self.sample_aspect_ratio
+        if (self.rotation_degrees + rotation) % 180:
+            numerator, denominator = denominator, numerator
+        return numerator / denominator
 
 
 @dataclass(frozen=True)

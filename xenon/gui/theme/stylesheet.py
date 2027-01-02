@@ -234,14 +234,17 @@ def create_stylesheet(theme: Theme = Theme.DARK, accent: str | None = None) -> s
         }}
 
         QColorDialog QSpinBox,
-        QSpinBox[schedulingLimit="true"] {{
+        QSpinBox[schedulingLimit="true"],
+        QSpinBox[editorAdjustment="true"] {{
             padding-right: 26px;
         }}
 
         QColorDialog QSpinBox::up-button,
         QSpinBox[schedulingLimit="true"]::up-button,
+        QSpinBox[editorAdjustment="true"]::up-button,
         QColorDialog QSpinBox::down-button,
-        QSpinBox[schedulingLimit="true"]::down-button {{
+        QSpinBox[schedulingLimit="true"]::down-button,
+        QSpinBox[editorAdjustment="true"]::down-button {{
             subcontrol-origin: border;
             width: 24px;
             border: none;
@@ -249,33 +252,39 @@ def create_stylesheet(theme: Theme = Theme.DARK, accent: str | None = None) -> s
         }}
 
         QColorDialog QSpinBox::up-button,
-        QSpinBox[schedulingLimit="true"]::up-button {{
+        QSpinBox[schedulingLimit="true"]::up-button,
+        QSpinBox[editorAdjustment="true"]::up-button {{
             subcontrol-position: top right;
             border-top-right-radius: {Radius.CONTROL}px;
         }}
 
         QColorDialog QSpinBox::down-button,
-        QSpinBox[schedulingLimit="true"]::down-button {{
+        QSpinBox[schedulingLimit="true"]::down-button,
+        QSpinBox[editorAdjustment="true"]::down-button {{
             subcontrol-position: bottom right;
             border-bottom-right-radius: {Radius.CONTROL}px;
         }}
 
         QColorDialog QSpinBox::up-button:hover,
         QSpinBox[schedulingLimit="true"]::up-button:hover,
+        QSpinBox[editorAdjustment="true"]::up-button:hover,
         QColorDialog QSpinBox::down-button:hover,
-        QSpinBox[schedulingLimit="true"]::down-button:hover {{
+        QSpinBox[schedulingLimit="true"]::down-button:hover,
+        QSpinBox[editorAdjustment="true"]::down-button:hover {{
             background: {colors.HOVER};
         }}
 
         QColorDialog QSpinBox::up-arrow,
-        QSpinBox[schedulingLimit="true"]::up-arrow {{
+        QSpinBox[schedulingLimit="true"]::up-arrow,
+        QSpinBox[editorAdjustment="true"]::up-arrow {{
             image: url("{chevron_up}");
             width: 16px;
             height: 16px;
         }}
 
         QColorDialog QSpinBox::down-arrow,
-        QSpinBox[schedulingLimit="true"]::down-arrow {{
+        QSpinBox[schedulingLimit="true"]::down-arrow,
+        QSpinBox[editorAdjustment="true"]::down-arrow {{
             image: url("{chevron}");
             width: 16px;
             height: 16px;
@@ -283,15 +292,19 @@ def create_stylesheet(theme: Theme = Theme.DARK, accent: str | None = None) -> s
 
         QColorDialog QSpinBox::up-arrow:disabled,
         QSpinBox[schedulingLimit="true"]::up-arrow:disabled,
+        QSpinBox[editorAdjustment="true"]::up-arrow:disabled,
         QColorDialog QSpinBox::up-arrow:off,
-        QSpinBox[schedulingLimit="true"]::up-arrow:off {{
+        QSpinBox[schedulingLimit="true"]::up-arrow:off,
+        QSpinBox[editorAdjustment="true"]::up-arrow:off {{
             image: url("{chevron_up_disabled}");
         }}
 
         QColorDialog QSpinBox::down-arrow:disabled,
         QSpinBox[schedulingLimit="true"]::down-arrow:disabled,
+        QSpinBox[editorAdjustment="true"]::down-arrow:disabled,
         QColorDialog QSpinBox::down-arrow:off,
-        QSpinBox[schedulingLimit="true"]::down-arrow:off {{
+        QSpinBox[schedulingLimit="true"]::down-arrow:off,
+        QSpinBox[editorAdjustment="true"]::down-arrow:off {{
             image: url("{chevron_disabled}");
         }}
 
@@ -764,6 +777,12 @@ def create_stylesheet(theme: Theme = Theme.DARK, accent: str | None = None) -> s
             background-color: {colors.SURFACE};
             border: 1px solid {colors.BORDER};
             border-radius: {Radius.PANEL}px;
+        }}
+
+        QScrollArea#editorAdjustmentScroll, QScrollArea#editorAdjustmentScroll > QWidget,
+        QStackedWidget#editorAdjustmentPages {{
+            background-color: {colors.SURFACE};
+            border: none;
         }}
 
         QWidget#workspaceContent, QScrollArea#workspaceScrollArea {{

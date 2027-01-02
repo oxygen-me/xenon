@@ -2,14 +2,17 @@
 
 from dataclasses import replace
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import QLabel, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
 
+from xenon.features.editing.domain.adjustments import EditAdjustments
+from xenon.features.editing.presentation.adjusted_video import AdjustedVideoSurface, oriented_frame_image, transform_image
 from xenon.gui.icons import set_themed_icon
 from xenon.gui.components.workspace_page import workspace_label
 from xenon.gui.theme.tokens import Spacing
+from xenon.shared.errors import ValidationError
 
 
 class MediaPreview(QWidget):
@@ -31,6 +34,14 @@ class MediaPreview(QWidget):
         self._independent_audio = None
         self._preferred_audio_track = 0
         self._pending_audio_track = None
+        self._adjustments = EditAdjustments()
+        self._video_sink = None
+        self._await_adjusted_frame = False
+        self._frame_warning = ""
+        self._frame_timer = QTimer(self)
+        self._frame_timer.setSingleShot(True)
+        self._frame_timer.setInterval(33)  # Coalesce to the latest frame, approximately 30 fps.
+        self._frame_timer.timeout.connect(self._render_adjusted_frame)
         self.setProperty("workspacePanel", True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setMinimumHeight(150)
@@ -54,6 +65,8 @@ class MediaPreview(QWidget):
         self._gap_surface.setStyleSheet("background-color: #000000;")
         self._gap_surface.setAccessibleName("Empty timeline interval")
         self._stack.addWidget(self._gap_surface)
+        self._adjusted_surface = AdjustedVideoSurface(self._stack)
+        self._stack.addWidget(self._adjusted_surface)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(Spacing.XS, Spacing.XS, Spacing.XS, Spacing.XS)
         outer.addWidget(self._stack)
@@ -106,7 +119,7 @@ class MediaPreview(QWidget):
             return "Preview unavailable for this file."
         if self.can_play and not self.can_seek:
             return "This preview does not support seeking."
-        return ""
+        return self.adjustment_status
 
     @property
     def has_error(self):
@@ -127,9 +140,88 @@ class MediaPreview(QWidget):
             return self._independent_audio.active_audio_track if self._independent_audio is not None else -1
         return self._player.activeAudioTrack() if self._player is not None else -1
 
+    def _audio_multiplier(self):
+        active = tuple(item for item in self._adjustments.audio if item.active)
+        if not active:
+            return 1.0, ""
+        tracks = getattr(self._source, "audio_tracks", ())
+        count = len(self._player.audioTracks()) if self._player is not None else 0
+        ordinal = self._player.activeAudioTrack() if self._player is not None else -1
+        if count != len(tracks) or not 0 <= ordinal < count:
+            # Never apply one stream's mute/gain to an unidentified stream.
+            return 0.0, "Adjusted audio preview unavailable: native tracks do not match inspection."
+        stream = tracks[ordinal]
+        adjustment = next((item for item in active if item.stream_index == stream.index), None)
+        return (0.0 if adjustment.muted else adjustment.gain_percent / 100, "") if adjustment else (1.0, "")
+
+    @property
+    def adjustment_status(self):
+        endpoint = self._independent_audio if self._independent else self
+        audio_warning = endpoint._audio_multiplier()[1] if endpoint is not None else ""
+        return self._frame_warning or audio_warning
+
     def _apply_volume(self):
         if self._audio is not None:
-            self._audio.setVolume(0.0 if self._gap or self._independent else self._volume / 100)
+            multiplier, _ = self._audio_multiplier()
+            value = 0.0 if self._gap or self._independent else min(1.0, self._volume / 100 * multiplier)
+            self._audio.setVolume(value)
+
+    def set_adjustments(self, adjustments):
+        if adjustments == self._adjustments:
+            return
+        self._adjustments = adjustments
+        self._apply_volume()
+        if self._independent_audio is not None:
+            self._independent_audio.set_adjustments(EditAdjustments(audio=adjustments.audio))
+        self._frame_timer.stop()
+        if not adjustments.video.active:
+            self._adjusted_surface.set_image()
+            self._set_frame_warning("")
+        self._show_active_surface()
+        self._render_adjusted_frame()
+        self.changed.emit()
+
+    def _set_frame_warning(self, message):
+        if message != self._frame_warning:
+            self._frame_warning = message
+            self.changed.emit()
+
+    def _show_active_surface(self):
+        if self._gap:
+            self._stack.setCurrentWidget(self._gap_surface)
+        elif self.has_error:
+            self._show_placeholder("Preview unavailable", "video")
+        elif self._video is not None:
+            self._stack.setCurrentWidget(
+                self._adjusted_surface if self._adjustments.video.active else self._video
+            )
+        elif self._source is not None:
+            self._stack.setCurrentWidget(self._gap_surface)
+
+    def _queue_adjusted_frame(self):
+        self._await_adjusted_frame = False
+        if self._adjustments.video.active and not self._gap and not self._frame_timer.isActive():
+            self._frame_timer.start()
+
+    def _render_adjusted_frame(self):
+        if not self._adjustments.video.active or self._gap or self._await_adjusted_frame:
+            return
+        if self._video_sink is None:
+            self._set_frame_warning("Adjusted video preview unavailable on this backend. Export still applies adjustments.")
+            return
+        try:
+            frame = self._video_sink.videoFrame()
+            if not frame.isValid():
+                self._adjusted_surface.set_image()
+                return
+            image = transform_image(oriented_frame_image(frame), self._source.video_geometry, self._adjustments.video)
+        except (RuntimeError, TypeError, AttributeError, ValueError, ValidationError) as error:
+            self._adjusted_surface.set_image()
+            self._set_frame_warning(f"Adjusted video preview unavailable: {error}")
+            return
+        aspect = self._source.video_geometry.output_sample_aspect(self._adjustments.video.rotation)
+        self._adjusted_surface.set_image(image, sample_aspect=aspect)
+        self._set_frame_warning("")
 
     def begin_independent(self, *, audio_required):
         """Use this player only for video and lazily load a second audio endpoint."""
@@ -159,6 +251,7 @@ class MediaPreview(QWidget):
             audio.changed.connect(changed)
             try:
                 audio.load(replace(self._source, video_track=None))
+                audio.set_adjustments(EditAdjustments(audio=self._adjustments.audio))
             except Exception as error:
                 audio.release()
                 audio._error = str(error) or "Unable to load independent audio."
@@ -201,6 +294,15 @@ class MediaPreview(QWidget):
             self._stack.addWidget(video)
             self._stack.setCurrentWidget(video)
             player.setVideoOutput(video)
+            # The existing native widget remains the decoder sink. Only
+            # adjusted video uses software rendering of its latest frame.
+            sink_factory = getattr(video, "videoSink", None)
+            if sink_factory is not None:
+                sink = self._video_sink = sink_factory()
+                def frame_changed(_frame):
+                    if self._player is player and self._video_sink is sink:
+                        self._queue_adjusted_frame()
+                sink.videoFrameChanged.connect(frame_changed, Qt.ConnectionType.QueuedConnection)
         else:
             self._show_placeholder("Audio preview", "audio")
 
@@ -228,6 +330,7 @@ class MediaPreview(QWidget):
         self._sync()
 
     def _sync(self):
+        self._apply_volume()
         if self._gap:
             self._stack.setCurrentWidget(self._gap_surface)
         elif self.has_error:
@@ -239,16 +342,13 @@ class MediaPreview(QWidget):
         self._gap = active
         self._apply_volume()
         if active:
+            self._frame_timer.stop()
+            self._adjusted_surface.set_image()
             self.pause()
             self._stack.setCurrentWidget(self._gap_surface)
-        elif self.has_error:
-            self._show_placeholder("Preview unavailable", "video")
-        elif self._video is not None:
-            self._stack.setCurrentWidget(self._video)
         elif self._source is not None:
-            # Audio-only media has no visual content. Keep the screen black
-            # without treating the audio interval as a muted gap.
-            self._stack.setCurrentWidget(self._gap_surface)
+            self._show_active_surface()
+            self._render_adjusted_frame()
         else:
             self._show_placeholder("Open a local media file", "video")
 
@@ -271,7 +371,12 @@ class MediaPreview(QWidget):
 
     def seek(self, position_ms):
         if self.can_seek:
-            self._player.setPosition(max(0, min(position_ms, self._player.duration())))
+            target = max(0, min(position_ms, self._player.duration()))
+            if self._video_sink is not None and target != self._player.position():
+                self._await_adjusted_frame = True
+                self._frame_timer.stop()
+                self._adjusted_surface.set_image()
+            self._player.setPosition(target)
 
     def set_volume(self, value):
         self._volume = max(0, min(100, value))
@@ -293,6 +398,12 @@ class MediaPreview(QWidget):
         # clear the URL. The old player's callbacks cannot affect the new source.
         player, video = self._player, self._video
         self._player = self._video = self._audio = self._source = None
+        self._video_sink = None
+        self._frame_timer.stop()
+        self._await_adjusted_frame = False
+        self._frame_warning = ""
+        self._adjustments = EditAdjustments()
+        self._adjusted_surface.set_image()
         self._retire_independent_audio()
         self._independent = False
         self._preferred_audio_track = 0

@@ -58,6 +58,13 @@ class TestAdjustments(unittest.TestCase):
             with self.subTest(create=create), self.assertRaises(ValidationError):
                 create()
 
+    def test_display_aspect_tracks_source_and_user_quarter_turns(self):
+        geometry = VideoGeometry.from_inspection(720, 480, 90, "16:9")
+        self.assertEqual(geometry.sample_aspect_ratio, (32, 27))
+        self.assertAlmostEqual(geometry.output_sample_aspect(0), 27/32)
+        self.assertAlmostEqual(geometry.output_sample_aspect(90), 32/27)
+        self.assertEqual(VideoGeometry.from_inspection(720, 480, 0, "1e999999999").sample_aspect_ratio, (1, 1))
+
     def test_stream_indices_are_mapped_to_output_ordinals(self):
         request = EditRequest(self.source, TrimRange(0, 1000), Path("out.mkv"), adjustments=self.adjustments)
         plan = EditPlan(request, "matroska", "libx264", "aac")
