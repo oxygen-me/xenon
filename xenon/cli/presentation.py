@@ -1,6 +1,6 @@
 """Plain terminal output; JSON reuses Xenon's shared media serialization."""
 
-from xenon.cli.contracts import ConversionReport, DownloadReport
+from xenon.cli.contracts import ConversionReport, DownloadReport, RemoteInspection
 from xenon.shared.media.models import AudioStream, MediaInfo, VideoStream
 
 
@@ -69,4 +69,31 @@ def format_download(report: DownloadReport) -> str:
         lines.append(line)
     completed = sum(item.status == "completed" for item in report.results)
     lines.append(f"{completed}/{len(report.results)} download(s) completed.")
+    return "\n".join(lines)
+
+
+def format_remote_inspection(report: RemoteInspection) -> str:
+    lines = [
+        f"Title: {_display(report.title)}",
+        f"Duration: {report.duration:.3f} s" if report.duration is not None else "Duration: Unknown",
+        "Available formats:",
+    ]
+    if report.is_live:
+        lines.append("  Live media is not supported for download.")
+    for item in report.formats:
+        fields = [_display(item.format_id), _display(item.format_type), _display(item.extension)]
+        if item.width is not None and item.height is not None:
+            fields.append(f"{item.width}x{item.height}")
+        if item.video_codec:
+            fields.append(_display(item.video_codec))
+        if item.audio_codec:
+            fields.append(_display(item.audio_codec))
+        if item.has_drm is True:
+            fields.append("Protected")
+        elif not item.selectable:
+            fields.append("Unavailable")
+        lines.append("  " + " | ".join(fields))
+    if not report.formats:
+        lines.append("  None")
+    lines.append("Selection depends on the download mode and output container.")
     return "\n".join(lines)

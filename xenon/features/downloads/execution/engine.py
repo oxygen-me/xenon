@@ -47,6 +47,7 @@ from xenon.features.downloads.execution.output_transaction import (
 )
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
 from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
+from xenon.shared.tasks.destinations import DestinationClaim
 
 
 class DownloadEngine:
@@ -81,6 +82,7 @@ class DownloadEngine:
         *,
         is_cancelled: Callable[[], bool] | None = None,
         on_progress: Callable[[float], None] | None = None,
+        reviewed_destination: DestinationClaim | None = None,
     ) -> DownloadResult:
         """Download, process, verify and commit remote media."""
 
@@ -90,9 +92,8 @@ class DownloadEngine:
 
         validate_download_request(request)
 
-        transaction = DownloadOutputTransaction(
-            request
-        )
+        transaction = (DownloadOutputTransaction(request, reviewed_destination=reviewed_destination)
+                       if reviewed_destination is not None else DownloadOutputTransaction(request))
 
         validate_download_destination(
             transaction.destination,

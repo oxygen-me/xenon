@@ -16,6 +16,7 @@ from xenon.cli.presentation import terminal_text
 from xenon.features.settings.domain.models import ApplicationSettings
 from xenon.features.settings.persistence.store import SettingsStore
 from xenon.infrastructure.dependencies.ffmpeg.locator import FFmpegLocator
+from xenon.infrastructure.dependencies.ytdlp.locator import YtDlpLocator
 from xenon.infrastructure.dependencies.installer import recover_updates
 from xenon.infrastructure.media.ffprobe.engine import FFprobeEngine
 from xenon.infrastructure.tasks.qt_manager import TaskManager
@@ -82,6 +83,13 @@ class ConsoleRuntime:
         return FFmpegLocator(
             managed_directory=self.root / "tools" / "ffmpeg" / "bin",
             configured_directory=self.settings.ffmpeg_directory,
+            freeze_missing_managed=True,
+        )
+
+    def ytdlp_locator(self) -> YtDlpLocator:
+        return YtDlpLocator(
+            managed_directory=self.root / "tools" / "yt-dlp",
+            configured_path=self.settings.ytdlp_path,
             freeze_missing_managed=True,
         )
 

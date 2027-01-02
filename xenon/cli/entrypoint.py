@@ -7,8 +7,8 @@ import re
 from enum import IntEnum
 import sys
 
-from xenon.cli.contracts import ConversionCommand, DownloadCommand
-from xenon.cli.presentation import format_conversion, format_download, format_inspection, terminal_text
+from xenon.cli.contracts import ConversionCommand, DownloadCommand, MediaDownloadCommand
+from xenon.cli.presentation import format_conversion, format_download, format_inspection, format_remote_inspection, terminal_text
 from xenon.metadata import APPLICATION_NAME, VERSION
 from xenon.shared.errors import (
     ConfigurationError, OperationCancelledError, OperationError, ValidationError,
@@ -85,7 +85,27 @@ def build_parser() -> argparse.ArgumentParser:
     download.add_argument("--resume", action="store_true",
                           help="Resume a retained partial using its original URL and explicit output.")
     download.add_argument("--json", action="store_true", help="Write the download report as JSON.")
-    for command in (convert, download):
+    remote = commands.add_parser(
+        "inspect-url", help="Inspect available media formats at an authorized URL.", allow_abbrev=False,
+    )
+    remote.add_argument("url")
+    remote.add_argument("--allow-http", action="store_true")
+    remote.add_argument("--json", action="store_true")
+    media = commands.add_parser(
+        "download-media", help="Download authorized media using compatible streams.", allow_abbrev=False,
+        epilog="Use inspect-url to list format IDs. Explicit IDs require one URL. No live or playlist downloads.",
+    )
+    media.add_argument("urls", nargs="*", metavar="URL")
+    media.add_argument("--urls-file", metavar="FILE")
+    destination = media.add_mutually_exclusive_group(required=True)
+    destination.add_argument("-o", "--output", help="Explicit output filename for one URL.")
+    destination.add_argument("--output-dir", help="Existing directory for downloads.")
+    media.add_argument("--format", type=_format, metavar="EXT", help="Required with --output-dir.")
+    media.add_argument("--mode", choices=("video-audio", "video-only", "audio-only"), default="video-audio")
+    media.add_argument("--format-id", action="append", default=[], metavar="ID", help="Explicit stream ID; repeat for separate video and audio.")
+    media.add_argument("--allow-http", action="store_true")
+    media.add_argument("--json", action="store_true")
+    for command in (convert, download, media):
         command.add_argument("--overwrite", action="store_true",
                              help="Allow existing destinations to be replaced after confirmation.")
         command.add_argument("--yes", action="store_true",
@@ -114,20 +134,27 @@ def main(argv: list[str] | None = None) -> int:
         _configure_streams()
     parser = build_parser()
     arguments = parser.parse_args(argv)
-    if arguments.command in {"convert", "download"} and arguments.yes and not arguments.overwrite:
+    if arguments.command in {"convert", "download", "download-media"} and arguments.yes and not arguments.overwrite:
         parser.error("--yes requires --overwrite")
     if arguments.command == "convert":
         if arguments.output is not None and (len(arguments.paths) != 1 or arguments.format is not None):
             parser.error("--output requires exactly one input and cannot be combined with --format")
         if arguments.output_dir is not None and arguments.format is None:
             parser.error("--output-dir requires --format")
-    elif arguments.command == "download":
+    elif arguments.command in {"download", "download-media"}:
         if bool(arguments.urls) == (arguments.urls_file is not None):
             parser.error("supply URL arguments or --urls-file, not both")
         if arguments.output is not None and len(arguments.urls) > 1:
             parser.error("--output requires exactly one URL")
-        if arguments.resume and arguments.output is None:
+        if arguments.command == "download" and arguments.resume and arguments.output is None:
             parser.error("--resume requires an explicit --output filename")
+        if arguments.command == "download-media":
+            if arguments.output is not None and arguments.format is not None:
+                parser.error("--output cannot be combined with --format")
+            if arguments.output_dir is not None and arguments.format is None:
+                parser.error("--output-dir requires --format")
+            if arguments.format_id and len(arguments.urls) > 1:
+                parser.error("--format-id requires exactly one URL")
     try:
         # Help, version and syntax errors never import the runtime or Qt.
         if arguments.command == "inspect":
@@ -138,15 +165,33 @@ def main(argv: list[str] | None = None) -> int:
             print(result, flush=True)
             return int(ExitCode.SUCCESS)
 
-        if arguments.command == "download":
-            from xenon.cli.download import download_files
+        if arguments.command == "inspect-url":
+            from xenon.cli.media_download import inspect_url
 
-            report = download_files(DownloadCommand(
-                tuple(arguments.urls), urls_file=arguments.urls_file,
-                output=arguments.output, output_directory=arguments.output_dir,
-                allow_http=arguments.allow_http, resume=arguments.resume,
-                overwrite=arguments.overwrite, yes=arguments.yes,
-            ))
+            report = inspect_url(arguments.url, allow_http=arguments.allow_http)
+            print(json.dumps(asdict(report), ensure_ascii=False, indent=2) if arguments.json
+                  else format_remote_inspection(report), flush=True)
+            return int(ExitCode.SUCCESS)
+
+        if arguments.command in {"download", "download-media"}:
+            if arguments.command == "download":
+                from xenon.cli.download import download_files
+
+                report = download_files(DownloadCommand(
+                    tuple(arguments.urls), urls_file=arguments.urls_file,
+                    output=arguments.output, output_directory=arguments.output_dir,
+                    allow_http=arguments.allow_http, resume=arguments.resume,
+                    overwrite=arguments.overwrite, yes=arguments.yes,
+                ))
+            else:
+                from xenon.cli.media_download import download_media
+
+                report = download_media(MediaDownloadCommand(
+                    tuple(arguments.urls), urls_file=arguments.urls_file,
+                    output=arguments.output, output_directory=arguments.output_dir,
+                    extension=arguments.format, mode=arguments.mode, format_ids=tuple(arguments.format_id),
+                    allow_http=arguments.allow_http, overwrite=arguments.overwrite, yes=arguments.yes,
+                ))
             print(json.dumps(asdict(report), ensure_ascii=False, indent=2) if arguments.json
                   else format_download(report), flush=True)
             for item in report.results:

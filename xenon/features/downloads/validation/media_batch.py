@@ -116,6 +116,7 @@ def apply_output_extension(entry: MediaBatchEntry, extension: str) -> MediaBatch
 def review_media_batch(
     entries: tuple[MediaBatchEntry, ...], directory: Path, mode: DownloadMode,
     *, is_reserved: Callable[[DestinationClaim], bool] = lambda _: False,
+    format_ids: tuple[str, ...] = (),
 ) -> tuple[MediaBatchReview, ...]:
     reviews = []
     claim_rows = {}
@@ -143,7 +144,7 @@ def review_media_batch(
                 item for item in entry.media.formats if item.has_drm is not True
             ))
             selection = resolve_download_selection(
-                entry.url, eligible, extension=path.suffix, mode=mode,
+                entry.url, eligible, extension=path.suffix, mode=mode, format_ids=format_ids,
             )
             claim = DestinationClaim.capture(path)
             if is_incomplete_media_path(claim.canonical):

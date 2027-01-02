@@ -9,24 +9,21 @@ from xenon.cli.contracts import DownloadCommand, DownloadOutcome, DownloadReport
 from xenon.cli.paths import resolve_directory, resolve_output_path
 from xenon.cli.presentation import terminal_text
 from xenon.cli.progress import ConsoleProgress
-from xenon.cli.runtime import _review_source, console_interrupts, open_console_runtime
+from xenon.cli.runtime import console_interrupts, open_console_runtime
+from xenon.cli.links import read_links
 from xenon.features.downloads.adapters.http.transport import DirectHttpTransport, resource_key
 from xenon.features.downloads.domain.direct import DirectDownloadRequest, DirectDownloadResult
 from xenon.features.downloads.execution.direct_engine import DirectDownloadEngine
 from xenon.features.downloads.execution.direct_resume import DirectResumeStore
 from xenon.features.downloads.execution.direct_service import DirectDownloadService
-from xenon.features.downloads.validation.direct import suggest_direct_filename, validate_direct_url
-from xenon.features.downloads.validation.direct_batch import DirectBatchEntry, parse_batch_links, review_batch
+from xenon.features.downloads.validation.direct_batch import review_batch
 from xenon.shared.errors import ConfigurationError, ValidationError, XenonError
 from xenon.shared.events.types import TaskDetailChanged
 from xenon.shared.files.validation import validate_absolute_local_path
-from xenon.shared.tasks.batches import MAX_BATCH_SIZE
-from xenon.shared.tasks.destinations import DestinationClaim, SourceClaim
+from xenon.shared.tasks.destinations import DestinationClaim
 from xenon.shared.tasks.models import Task, TaskStatus
 
 
-_MAX_LIST_CHARACTERS = 256_000
-_MAX_LIST_BYTES = _MAX_LIST_CHARACTERS * 4 + 3
 _URL_PATTERN = re.compile(r"""(?i)https?://[^\s<>'"]+""")
 
 
@@ -36,38 +33,8 @@ class ReviewedDownload:
     destinations: tuple[DestinationClaim, ...]
 
 
-def _entries(command: DownloadCommand) -> tuple[tuple[DirectBatchEntry, ...], SourceClaim | None]:
-    if command.urls_file is not None:
-        if command.urls:
-            raise ValidationError("Use URL arguments or --urls-file, not both.")
-        try:
-            claim = _review_source(command.urls_file)
-            with claim.requested.open("rb") as stream:
-                raw = stream.read(_MAX_LIST_BYTES + 1)
-            claim.verify()
-            if len(raw) > _MAX_LIST_BYTES:
-                raise ValidationError("The link list is too large.")
-            return parse_batch_links(raw.decode("utf-8-sig")), claim
-        except (OSError, UnicodeError) as error:
-            raise ValidationError("Unable to read the URL list as UTF-8 text.") from error
-
-    if not 1 <= len(command.urls) <= MAX_BATCH_SIZE:
-        raise ValidationError(f"Expected 1–{MAX_BATCH_SIZE} URLs.")
-    if sum(len(url) for url in command.urls) > _MAX_LIST_CHARACTERS:
-        raise ValidationError("The link list is too large.")
-    entries = []
-    for index, url in enumerate(command.urls, 1):
-        try:
-            validate_direct_url(url)
-            filename = suggest_direct_filename(url)
-        except ValidationError as error:
-            raise ValidationError(f"Link {index}: {error}") from None
-        entries.append(DirectBatchEntry(index, url, filename))
-    return tuple(entries), None
-
-
 def review(command: DownloadCommand) -> ReviewedDownload:
-    entries, list_source = _entries(command)
+    entries, list_source = read_links(command.urls, command.urls_file)
     if command.output is not None:
         if len(entries) != 1 or command.output_directory is not None:
             raise ValidationError("--output requires exactly one URL.")

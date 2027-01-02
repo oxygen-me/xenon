@@ -38,7 +38,7 @@ class TestCliEntrypoint(unittest.TestCase):
                 self.assertEqual(result.stderr, "")
 
     def test_information_commands_do_not_import_runtime(self):
-        for args in (["--help"], ["--version"], ["inspect", "--help"], ["convert", "--help"], ["download", "--help"]):
+        for args in (["--help"], ["--version"], ["inspect", "--help"], ["convert", "--help"], ["download", "--help"], ["inspect-url", "--help"], ["download-media", "--help"]):
             with self.subTest(args=args), patch.dict(sys.modules, {"xenon.cli.runtime": None}), \
                     redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as error:
                 main(args)
@@ -202,4 +202,56 @@ class TestDownloadEntrypoint(unittest.TestCase):
         self.assertIn("retained partial", stderr.getvalue())
         download.download_files.assert_called_once_with(DownloadCommand(
             urls_file="links.txt", output_directory="My folder", allow_http=True, overwrite=True, yes=True,
+        ))
+
+
+class TestMediaDownloadEntrypoint(unittest.TestCase):
+    def test_invalid_media_download_arguments(self):
+        for args in (
+            ["download-media", "-o", "out.mp4"],
+            ["download-media", "https://example.invalid/a", "--output-dir", "."],
+            ["download-media", "https://example.invalid/a", "-o", "out.mp4", "--format", "mp4"],
+            ["download-media", "https://example.invalid/a", "-o", "out.mp4", "--yes"],
+            ["download-media", "https://example.invalid/a", "https://example.invalid/b",
+             "--output-dir", ".", "--format", "mp4", "--format-id", "123"],
+        ):
+            with self.subTest(args=args), patch.dict(sys.modules, {"xenon.cli.media_download": None}), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                main(args)
+            self.assertEqual(error.exception.code, 2)
+
+    def test_inspect_remote_report(self):
+        from xenon.cli.contracts import RemoteInspection, RemoteFormatSummary
+        remote = types.ModuleType("xenon.cli.media_download")
+        remote.inspect_url = Mock(return_value=RemoteInspection("Example", 2.0, False, (
+            RemoteFormatSummary("123", "mp4", "video_audio", "h264", "aac", 640, 480, 30, None, False, True),
+        )))
+        for json_output in (False, True):
+            with patch.dict(sys.modules, {"xenon.cli.media_download": remote}), \
+                    redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+                code = main(["inspect-url", "https://example.invalid/a"] + (["--json"] if json_output else []))
+            self.assertEqual(code, 0)
+            self.assertEqual(err.getvalue(), "")
+            if json_output:
+                self.assertEqual(json.loads(out.getvalue())["formats"][0]["format_id"], "123")
+            else:
+                self.assertIn("123 | video_audio | mp4 | 640x480", out.getvalue())
+        remote.inspect_url.assert_called_with("https://example.invalid/a", allow_http=False)
+
+    def test_media_command_matches_contract(self):
+        from xenon.cli.contracts import MediaDownloadCommand
+        remote = types.ModuleType("xenon.cli.media_download")
+        remote.download_media = Mock(return_value=DownloadReport((
+            DownloadOutcome(1, "out.mp4", "completed", 100, 1),
+        )))
+        with patch.dict(sys.modules, {"xenon.cli.media_download": remote}), \
+                redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
+            code = main(["download-media", "https://example.invalid/a", "-o", "out.mp4",
+                         "--format-id", "v1", "--format-id", "a1", "--overwrite", "--yes", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.getvalue())["results"][0]["status"], "completed")
+        self.assertEqual(err.getvalue(), "")
+        remote.download_media.assert_called_once_with(MediaDownloadCommand(
+            ("https://example.invalid/a",), output="out.mp4", format_ids=("v1", "a1"),
+            overwrite=True, yes=True,
         ))

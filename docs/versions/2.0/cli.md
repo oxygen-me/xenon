@@ -2,8 +2,8 @@
 
 Status: headless entry point, exclusive profile ownership, local
 inspection, single/batch conversion and single/batch direct HTTP(S)
-downloads implemented. Media URL selection/download commands and the
-frozen console executable remain. The GUI entry point and file
+downloads, remote inspection and single/batch media downloads implemented.
+The frozen console executable remains. The GUI entry point and file
 association handling are unchanged.
 
 Provide a real console entry point (potentially a separate packaged
@@ -238,13 +238,14 @@ HTTP transport and existing transactional file publication.
 
 ## Explicit replacement consent
 
-Both `convert` and `download` refuse existing files by default.
+`convert`, `download` and `download-media` refuse existing files by default.
 `--overwrite` permits the command to review an existing destination,
 then displays every file that would be replaced and asks once:
 `Replace these files? [y/N]`. Only an affirmative `y` or `yes`
 authorizes replacement. Enter, EOF or any other answer declines it
 and exits 130, with no output changes or job submission. The prompt
-uses stderr and waits for input before taking the profile lock;
+uses stderr and waits for input without holding the profile lock
+(media downloads temporarily acquire it for prior metadata inspection);
 JSON stdout stays clean. A noninteractive invocation is refused
 rather than reading a piped response as consent. For automation
 use both `--overwrite --yes` (the latter is invalid on its own).
@@ -263,10 +264,61 @@ Consent applies to the exact reviewed existing file signatures and
 parent directory identities, not every possible future collision.
 The shared task scheduler rechecks the claims at submission and
 worker start. Reviewed replacement claims also reach the conversion
-transaction and direct-download staging boundary so changes during
+transaction and both download staging boundaries so changes during
 dependency discovery, inspection or recovery lookup cannot be silently
 adopted. The existing transaction checks before publication remain in
 effect. Original outputs stay intact on failure or cancellation before
 publication. An interrupted direct-download replacement can be resumed
 with its original URL and output using `--resume --overwrite`, subject
 to the same fresh confirmation and retained-partial verification.
+
+
+## Remote media inspection and downloads
+
+Use media URLs you are authorized to download. These commands reuse the
+configured, managed or PATH yt-dlp locator; FFmpeg is required when streams
+must be remuxed or merged. The CLI does not install dependencies. Direct
+file downloads remain a separate command.
+
+```powershell
+python -m xenon.cli inspect-url "https://example.invalid/media/clip" --json
+python -m xenon.cli download-media "https://example.invalid/media/clip" -o "C:\Media\clip.mp4" --json
+python -m xenon.cli download-media --urls-file "C:\Media\links.txt" --output-dir "C:\Exports" --format mkv
+```
+
+URLs above are placeholders. `inspect-url` accepts one URL and reports
+title, duration, live status and format metadata (including format IDs,
+stream types, codecs, dimensions, approximate size and known DRM status).
+It performs no media download. A selectable format is a candidate; its
+compatibility still depends on the intended output container and mode.
+
+`download-media` accepts one or more URL arguments or a UTF-8 URL list,
+using the same bounds as direct downloads. Use an explicit output filename
+for a single item or an existing output directory plus `--format` for
+a batch. Batch names derive from the inspected title, with the GUI's
+safe filename fallback. Review rejects colliding outputs, including
+aliases of the URL list. No automatic renaming is performed. The default
+`--mode video-audio` selects both stream categories; `video-only` and
+`audio-only` select just one. Optional repeated `--format-id ID` flags
+select explicit compatible streams for one URL. Without IDs, the existing
+GUI selection policy chooses appropriate compatible formats. There is
+no transcoding, playlist or live-media support; known protected formats
+are excluded during review and during execution. An initial unencrypted
+HTTP URL requires `--allow-http`; remote retrieval otherwise follows
+yt-dlp's existing network behavior.
+
+The entire batch is inspected through the shared extraction scheduler
+before download submission; a failed inspection or invalid selection
+rejects the batch. The profile is released before any replacement
+confirmation and reacquired afterward. Exact output claims are verified
+again and destinations owned by retained direct-download partials are
+refused. A typed batch is submitted under the configured download
+concurrency limits. Media transfers have no CLI resume support.
+Each successful output is staged and published by the existing media
+download engine; original outputs survive failed or cancelled replacements.
+
+Progress and diagnostics use stderr. Inspection writes only metadata to
+stdout (one JSON object with `--json`); download reports use the same
+ordered result schema and exit codes as direct downloads, with
+`retained=false`. No raw source URLs or known signed query values are
+included in the remote metadata and worker diagnostic summaries.

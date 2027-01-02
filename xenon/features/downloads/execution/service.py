@@ -34,12 +34,14 @@ class DownloadService:
         *,
         is_cancelled: Callable[[], bool] | None = None,
         on_progress: Callable[[float], None] | None = None,
+        reviewed_destination: DestinationClaim | None = None,
     ) -> DownloadResult:
         """Download media synchronously."""
         return self._engine.download(
             request,
             is_cancelled=is_cancelled,
             on_progress=on_progress,
+            **({"reviewed_destination": reviewed_destination} if reviewed_destination is not None else {}),
         )
 
     def submit(
@@ -72,11 +74,13 @@ class DownloadService:
             if not isinstance(request, DownloadRequest):
                 raise ValidationError("Invalid batch request.")
             validate_download_request(request)
+            reviewed = reviewed_destinations[index] if reviewed_destinations is not None else None
             submissions.append(TaskSubmission(
                 f"Download {request.output_path.name}", self._execute, (request,),
+                kwargs={"reviewed_destination": reviewed} if request.overwrite and reviewed is not None else {},
                 category=TaskCategory.MEDIA_DOWNLOAD, destination=request.output_path,
                 allow_existing=request.overwrite,
-                expected_destination=reviewed_destinations[index] if reviewed_destinations is not None else None,
+                expected_destination=reviewed,
             ))
         return self._task_manager.submit_batch("Download media", tuple(submissions))
 
@@ -84,10 +88,12 @@ class DownloadService:
         self,
         context: TaskContext,
         request: DownloadRequest,
+        *, reviewed_destination: DestinationClaim | None = None,
     ) -> DownloadResult:
         """Execute a download within a task context."""
         return self.download(
             request,
             is_cancelled=lambda: context.is_cancelled,
             on_progress=context.report_progress,
+            **({"reviewed_destination": reviewed_destination} if reviewed_destination is not None else {}),
         )

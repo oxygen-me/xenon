@@ -1,6 +1,6 @@
 """Remote format selection and download compatibility."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from xenon.shared.media.compatibility import (
     ContainerCompatibility,
@@ -469,9 +469,11 @@ def resolve_download_plan(
 ) -> DownloadPlan:
     """Resolve a download request against extracted metadata."""
     validate_download_request(request)
+    _validate_media(request.url, media)
+    eligible = replace(media, formats=tuple(item for item in media.formats if item.has_drm is not True))
     selection = resolve_download_selection(
         request.url,
-        media,
+        eligible,
         extension=request.output_path.suffix,
         mode=request.mode,
         format_ids=request.format_ids,

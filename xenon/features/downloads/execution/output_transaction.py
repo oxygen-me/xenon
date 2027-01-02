@@ -37,10 +37,12 @@ class DownloadOutputTransaction:
     def __init__(
         self,
         request: DownloadRequest,
+        *, reviewed_destination: DestinationClaim | None = None,
     ) -> None:
         validate_download_request(request)
 
         self._request = request
+        self._reviewed_destination = reviewed_destination
 
         self._destination = (
             resolve_download_destination(
@@ -98,7 +100,15 @@ class DownloadOutputTransaction:
             overwrite=self._request.overwrite,
         )
 
-        self._destination_claim = DestinationClaim.capture(self.destination)
+        current = DestinationClaim.capture(self.destination)
+        if self._reviewed_destination is not None:
+            reviewed = self._reviewed_destination
+            reviewed.verify()
+            if (current.canonical != reviewed.canonical
+                    or current.parent_identity != reviewed.parent_identity
+                    or current.file_signature != reviewed.file_signature):
+                raise ValidationError("The reviewed media download destination changed before staging.")
+        self._destination_claim = current
         try:
             self._directory = tempfile.TemporaryDirectory(
                 prefix=".xenon-download-",

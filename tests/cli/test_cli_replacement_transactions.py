@@ -63,3 +63,14 @@ class TestReviewedReplacement(unittest.TestCase):
             self.assertEqual(self.output.read_bytes(), b"replacement")
         finally:
             partial.discard()
+
+    def test_media_staging_refuses_changed_reviewed_file(self):
+        from xenon.features.downloads.domain.models import DownloadRequest
+        from xenon.features.downloads.execution.output_transaction import DownloadOutputTransaction
+        request = DownloadRequest("https://example.invalid/fixture", self.output, overwrite=True)
+        self.output.write_bytes(b"external modification")
+        with self.assertRaisesRegex(ValidationError, "changed"):
+            with DownloadOutputTransaction(request, reviewed_destination=self.claim):
+                self.fail("Changed destination was accepted")
+        self.assertEqual(self.output.read_bytes(), b"external modification")
+        self.assertFalse(list(self.folder.glob(".xenon-*")))
