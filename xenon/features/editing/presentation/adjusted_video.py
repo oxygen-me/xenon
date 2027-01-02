@@ -1,6 +1,6 @@
 """Software preview of the spatial export contract, using only decoded frames."""
 
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -19,7 +19,10 @@ def transform_image(image, geometry, adjustment):
     if adjustment.rotation:
         image = image.transformed(QTransform().rotate(adjustment.rotation))
     if adjustment.flip_horizontal or adjustment.flip_vertical:
-        image = image.mirrored(adjustment.flip_horizontal, adjustment.flip_vertical)
+        orientation = Qt.Orientation.Horizontal if adjustment.flip_horizontal else Qt.Orientation.Vertical
+        if adjustment.flip_vertical:
+            orientation |= Qt.Orientation.Vertical
+        image = image.flipped(orientation)
     if image.isNull() or (image.width(), image.height()) != expected:
         raise ValidationError("The native preview could not apply the video adjustments.")
     return image
@@ -33,7 +36,7 @@ def oriented_frame_image(frame):
     if angle:
         image = image.transformed(QTransform().rotate(angle))
     if frame.mirrored():
-        image = image.mirrored(True, False)
+        image = image.flipped(Qt.Orientation.Horizontal)
     return image
 
 
