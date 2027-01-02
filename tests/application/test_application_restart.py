@@ -15,6 +15,7 @@ def application(tmp_path, monkeypatch):
     app._startup_error = None
     app._startup_cancelled = False
     app._forward_only = False
+    app._splash = None
     app._onboarding_tools = ()
     app._pending_application_update = None
     app._restart_requested = False
@@ -160,3 +161,133 @@ def test_onboarding_installs_begin_after_shell_is_shown(application, monkeypatch
     application.shell.start_onboarding_installs.assert_called_once_with(
         ("ffmpeg", "yt-dlp"), reveal=True,
     )
+
+
+def test_splash_finishes_before_shell_is_shown(application, monkeypatch):
+    application._splash = splash = Mock()
+    server = Mock()
+    monkeypatch.setattr(bootstrap, "LocalLaunchServer", Mock(return_value=server))
+    sequence = []
+    splash.show_stage.side_effect = lambda stage: sequence.append(stage)
+    server.start.side_effect = lambda: sequence.append("server started")
+    splash.finish.side_effect = lambda: sequence.append("splash finished")
+    application.shell.show.side_effect = lambda: sequence.append("shell shown")
+    assert application.run() == 0
+    assert sequence == [
+        bootstrap.StartupStage.BUILD_WORKSPACE,
+        bootstrap.StartupStage.START_LAUNCH_SERVER,
+        "server started", "splash finished", "shell shown",
+    ]
+    assert application._splash is None
+
+
+def test_splash_finishes_before_startup_warning(application, monkeypatch):
+    from xenon.shared.errors import ConfigurationError
+
+    application._splash = splash = Mock()
+    server = Mock()
+    server.start.side_effect = ConfigurationError("IPC unavailable")
+    monkeypatch.setattr(bootstrap, "LocalLaunchServer", Mock(return_value=server))
+    warning = Mock(side_effect=lambda *_: splash.finish.assert_called_once_with())
+    monkeypatch.setattr(bootstrap, "show_startup_warning", warning)
+    assert application.run() == 0
+    warning.assert_called_once_with("IPC unavailable")
+    splash.finish.assert_called_once_with()
+    application.shell.show.assert_called_once_with()
+
+
+def test_splash_finishes_if_shell_construction_fails(application, monkeypatch):
+    application._splash = splash = Mock()
+    monkeypatch.setattr(bootstrap, "Shell", Mock(side_effect=RuntimeError("construction failed")))
+    try:
+        application.run()
+    except RuntimeError as error:
+        assert str(error) == "construction failed"
+    else:
+        raise AssertionError("Expected shell construction failure")
+    splash.finish.assert_called_once_with()
+    assert application._splash is None
+
+
+def test_secondary_instance_never_creates_splash(application, monkeypatch):
+    monkeypatch.setattr(bootstrap, "QApplication", Mock())
+    monkeypatch.setattr(bootstrap.XenonApplication, "_configure_metadata", Mock())
+    monkeypatch.setattr(bootstrap, "apply_styles", Mock())
+    monkeypatch.setattr(bootstrap, "parse_launch_arguments", Mock(return_value=application._launch_request))
+    monkeypatch.setattr(bootstrap, "acquire_profile", Mock(return_value=Mock(forward_only=True)))
+    splash = Mock()
+    monkeypatch.setattr(bootstrap, "StartupSplash", splash)
+    secondary = bootstrap.XenonApplication(["xenon"])
+    assert secondary._forward_only and secondary._splash is None
+    splash.assert_not_called()
+
+
+def test_declined_onboarding_dismisses_splash_and_releases_profile(application, monkeypatch):
+    application._splash = splash = Mock()
+    monkeypatch.setattr(bootstrap, "recover_updates", Mock(return_value=()))
+    def decline(root, *, before_prompt):
+        before_prompt()
+        splash.pause.assert_called_once_with()
+        return None
+    monkeypatch.setattr(bootstrap, "prompt_onboarding", decline)
+    application._initialize_primary()
+    assert application._startup_cancelled
+    assert application._splash is None
+    splash.show_stage.assert_called_once_with(bootstrap.StartupStage.RECOVER_DEPENDENCIES)
+    splash.finish.assert_called_once_with()
+    application._data_lock.unlock.assert_called_once_with()
+
+
+def test_primary_initialization_resumes_splash_after_setup(application, monkeypatch):
+    application._splash = splash = Mock()
+    sequence = []
+    splash.show_stage.side_effect = lambda stage: sequence.append(stage)
+    splash.pause.side_effect = lambda: sequence.append("paused")
+    monkeypatch.setattr(bootstrap, "recover_updates", Mock(return_value=()))
+    def setup(root, *, before_prompt):
+        before_prompt()
+        sequence.append("setup completed")
+        return ("ffmpeg",)
+    monkeypatch.setattr(bootstrap, "prompt_onboarding", setup)
+    monkeypatch.setattr(bootstrap, "apply_styles", Mock())
+    for name in (
+        "EventBus", "SettingsService", "SettingsStore", "AppearanceService",
+        "AppearanceStore", "TaskManager", "FFmpegLocator", "FFmpegAvailabilityService",
+        "FFmpegCapabilityService", "FFprobeEngine", "MediaProbeService", "LibraryService",
+        "LibraryStore", "FFmpegEngine", "ConversionService", "EditService", "EditEngine",
+        "YtDlpLocator", "YtDlpAvailabilityService", "RemoteExtractionService", "YtDlpEngine",
+        "DownloadService", "DownloadEngine", "DirectDownloadService", "DirectDownloadEngine",
+        "DirectHttpTransport", "DirectResumeStore", "TorrentEngine", "TorrentStore",
+        "TorrentPersistenceService", "TorrentService",
+    ):
+        monkeypatch.setattr(bootstrap, name, Mock())
+    application._initialize_primary()
+    assert application._onboarding_tools == ("ffmpeg",)
+    assert sequence == [
+        bootstrap.StartupStage.RECOVER_DEPENDENCIES,
+        "paused", "setup completed",
+        bootstrap.StartupStage.LOAD_PREFERENCES,
+        bootstrap.StartupStage.INITIALIZE_MEDIA,
+        bootstrap.StartupStage.OPEN_LIBRARY,
+        bootstrap.StartupStage.PREPARE_WORKFLOWS,
+        bootstrap.StartupStage.RESTORE_TRANSFERS,
+    ]
+
+
+def test_initialization_exception_dismisses_splash(application, monkeypatch):
+    monkeypatch.setattr(bootstrap, "QApplication", Mock())
+    monkeypatch.setattr(bootstrap.XenonApplication, "_configure_metadata", Mock())
+    monkeypatch.setattr(bootstrap, "apply_styles", Mock())
+    monkeypatch.setattr(bootstrap, "parse_launch_arguments", Mock(return_value=application._launch_request))
+    monkeypatch.setattr(bootstrap, "acquire_profile", Mock(return_value=Mock(forward_only=False)))
+    splash = Mock()
+    monkeypatch.setattr(bootstrap, "StartupSplash", Mock(return_value=splash))
+    monkeypatch.setattr(bootstrap.XenonApplication, "_initialize_primary",
+                        Mock(side_effect=RuntimeError("initialization failed")))
+    try:
+        bootstrap.XenonApplication(["xenon"])
+    except RuntimeError as error:
+        assert str(error) == "initialization failed"
+    else:
+        raise AssertionError("Expected initialization failure")
+    splash.finish.assert_called_once_with()

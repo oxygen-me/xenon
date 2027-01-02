@@ -20,6 +20,7 @@ def make_bundle(path):
     files = [
         "xenon.exe",
         "_internal/xenon/assets/icons/lucide/example.svg",
+        "_internal/xenon/assets/splash.png",
         "_internal/PySide6/plugins/platforms/qwindows.dll",
         "_internal/PySide6/Qt6Core.dll",
         "_internal/PySide6/Qt6Widgets.dll",
@@ -102,6 +103,14 @@ class TestWindowsBuild(unittest.TestCase):
     def test_verify_complete_bundle(self):
         bundle = make_bundle(self.root / "bundle")
         build.verify_bundle(bundle)
+
+    def test_splash_artwork_is_included_in_spec_and_required_in_bundle(self):
+        spec = (build.WINDOWS / "xenon.spec").read_text(encoding="utf-8")
+        self.assertIn('(str(SPLASH), "xenon/assets")', spec)
+        bundle = make_bundle(self.root / "bundle")
+        (bundle / "_internal/xenon/assets/splash.png").unlink()
+        with self.assertRaisesRegex(build.BuildError, "startup artwork"):
+            build.verify_bundle(bundle)
 
     def test_legacy_only_executable_is_refused(self):
         bundle = make_bundle(self.root / "bundle")

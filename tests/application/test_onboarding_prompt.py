@@ -22,10 +22,14 @@ def test_setup_cancel_restores_quit_policy(qtbot, tmp_path, monkeypatch):
 def test_setup_accept_returns_consented_tools(qtbot, tmp_path, monkeypatch):
     popup = Mock(tools=("ffmpeg",))
     popup.exec.return_value = QDialog.DialogCode.Accepted
-    monkeypatch.setattr(onboarding, "OnboardingDialog", Mock(return_value=popup))
+    hide_splash = Mock()
+    def factory(session):
+        hide_splash.assert_called_once_with()
+        return popup
+    monkeypatch.setattr(onboarding, "OnboardingDialog", factory)
     monkeypatch.setattr(onboarding, "apply_styles", Mock())
     before = QApplication.quitOnLastWindowClosed()
-    assert onboarding.prompt_onboarding(tmp_path) == ("ffmpeg",)
+    assert onboarding.prompt_onboarding(tmp_path, before_prompt=hide_splash) == ("ffmpeg",)
     assert QApplication.quitOnLastWindowClosed() == before
 
 
@@ -34,5 +38,7 @@ def test_completed_setup_never_constructs_dialog(qtbot, tmp_path, monkeypatch):
     session.skip()
     factory = Mock()
     monkeypatch.setattr(onboarding, "OnboardingDialog", factory)
-    assert onboarding.prompt_onboarding(tmp_path) == ()
+    hide_splash = Mock()
+    assert onboarding.prompt_onboarding(tmp_path, before_prompt=hide_splash) == ()
     factory.assert_not_called()
+    hide_splash.assert_not_called()

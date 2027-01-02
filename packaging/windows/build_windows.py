@@ -133,7 +133,8 @@ def require_windows_x64():
 
 def verify_bundle(bundle):
     internal = bundle / "_internal"
-    icons = internal / "xenon" / "assets" / "icons" / "lucide"
+    assets = internal / "xenon" / "assets"
+    icons = assets / "icons" / "lucide"
     if not (bundle / (EXECUTABLE_NAME + ".exe")).is_file():
         raise BuildError("Missing canonical Xenon executable in the bundle.")
     if any(path.name.casefold() == LEGACY_EXECUTABLE_NAME + ".exe"
@@ -141,6 +142,8 @@ def verify_bundle(bundle):
         raise BuildError("Legacy executable present in the canonical bundle. Rebuild from a clean output.")
     if not icons.is_dir() or not any(icons.glob("*.svg")):
         raise BuildError("Missing packaged SVG icons in the bundle.")
+    if not (assets / "splash.png").is_file():
+        raise BuildError("Missing packaged startup artwork in the bundle.")
     for name in ("qwindows.dll", "Qt6Core.dll", "Qt6Widgets.dll", "Qt6Svg.dll"):
         if not any(path.is_file() for path in internal.rglob(name)):
             raise BuildError(f"Missing Qt dependency: {name}")

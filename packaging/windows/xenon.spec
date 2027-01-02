@@ -7,8 +7,11 @@ ROOT = Path(SPECPATH).resolve().parents[1]
 executable_name = runpy.run_path(str(ROOT / "xenon" / "metadata.py"))["EXECUTABLE_NAME"]
 ASSETS = ROOT / "xenon" / "assets"
 ICONS = ASSETS / "icons" / "lucide"
+SPLASH = ROOT / "packaging" / "windows" / "artwork" / "splash.png"
 if not ICONS.is_dir() or not any(ICONS.glob("*.svg")):
     raise SystemExit("Missing packaged assets: xenon/assets/icons/lucide/*.svg")
+if not SPLASH.is_file():
+    raise SystemExit("Missing startup artwork: packaging/windows/artwork/splash.png")
 
 # Include any DLLs shipped in the installed libtorrent wheel, retaining their
 # wheel-relative paths. PyInstaller's analysis handles the extension itself.
@@ -44,7 +47,7 @@ a = Analysis(
     [str(ROOT / "xenon" / "__main__.py")],
     pathex=[str(ROOT)],
     binaries=torrent_binaries,
-    datas=[(str(ASSETS), "xenon/assets")] + crypto_license_datas,
+    datas=[(str(ASSETS), "xenon/assets"), (str(SPLASH), "xenon/assets")] + crypto_license_datas,
     hiddenimports=["libtorrent", "truststore._windows"],
     hookspath=[],
     hooksconfig={},

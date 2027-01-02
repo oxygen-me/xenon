@@ -45,6 +45,7 @@ from xenon.features.editing.execution.engine import EditEngine
 from xenon.features.editing.execution.service import EditService
 from xenon.gui.shell.window import Shell
 from xenon.gui.icons import application_icon
+from xenon.gui.components.startup_splash import StartupSplash, StartupStage
 from xenon.gui.theme.stylesheet import apply_styles
 from xenon.metadata import (
     APPLICATION_NAME,
@@ -76,6 +77,7 @@ class XenonApplication:
         self._startup_error = None
         self._startup_cancelled = False
         self._forward_only = False
+        self._splash: StartupSplash | None = None
         apply_styles(self.qt_app)
         try:
             self._launch_request = parse_launch_arguments(argv[1:])
@@ -100,17 +102,43 @@ class XenonApplication:
         if self._data_lock.forward_only:
             self._forward_only = True
             return
+        # Only the primary instance displays startup artwork. Migration consent
+        # comes before this point and has its own progress/error surface.
+        try:
+            self._splash = StartupSplash()
+            self._initialize_primary()
+        except BaseException:
+            self._dismiss_splash()
+            raise
+
+    def _show_startup_stage(self, stage: StartupStage) -> None:
+        if self._splash is not None:
+            self._splash.show_stage(stage)
+
+    def _pause_splash(self) -> None:
+        if self._splash is not None:
+            self._splash.pause()
+
+    def _dismiss_splash(self) -> None:
+        splash, self._splash = self._splash, None
+        if splash is not None:
+            splash.finish()
+
+    def _initialize_primary(self) -> None:
+        self._show_startup_stage(StartupStage.RECOVER_DEPENDENCIES)
         self._dependency_recovery = recover_updates(self.data_directory / "tools")
         for message in self._dependency_recovery:
             logging.getLogger(__name__).warning("%s", message)
 
-        tools = prompt_onboarding(self.data_directory)
+        tools = prompt_onboarding(self.data_directory, before_prompt=self._pause_splash)
         if tools is None:
             self._startup_cancelled = True
+            self._dismiss_splash()
             self._data_lock.unlock()
             return
         self._onboarding_tools = tools
 
+        self._show_startup_stage(StartupStage.LOAD_PREFERENCES)
         self.event_bus = EventBus()
         self.settings_service = SettingsService(
             SettingsStore(self.data_directory / "settings.json"), event_bus=self.event_bus
@@ -130,6 +158,7 @@ class XenonApplication:
             )
         apply_styles(self.qt_app, self.appearance_service.theme, self.appearance_service.accent)
 
+        self._show_startup_stage(StartupStage.INITIALIZE_MEDIA)
         self.task_manager = TaskManager(self.event_bus, preferences=settings.scheduling)
 
         self.ffmpeg_locator = FFmpegLocator(
@@ -163,11 +192,13 @@ class XenonApplication:
             task_manager=self.task_manager,
         )
 
+        self._show_startup_stage(StartupStage.OPEN_LIBRARY)
         self._library_service = LibraryService(
             LibraryStore(self.data_directory / "library.sqlite3"),
             self.media_probe_service, self.task_manager,
         )
 
+        self._show_startup_stage(StartupStage.PREPARE_WORKFLOWS)
         self._ffmpeg_engine = FFmpegEngine(
             self.ffmpeg_locator
         )
@@ -212,6 +243,7 @@ class XenonApplication:
             self.task_manager,
         )
 
+        self._show_startup_stage(StartupStage.RESTORE_TRANSFERS)
         engine = TorrentEngine(experimental_magnets=True, peer_discovery=True)
         persistence = TorrentPersistenceService(
             engine, TorrentStore(self.data_directory / "torrents.json")
@@ -235,48 +267,11 @@ class XenonApplication:
                 return 1
             return 0
 
-        self.shell = Shell(
-            event_bus=self.event_bus,
-            task_manager=self.task_manager,
-            media_probe_service=self.media_probe_service,
-            ffmpeg_availability_service=(
-                self._ffmpeg_availability_service
-            ),
-            ffmpeg_capability_service=(
-                self._ffmpeg_capability_service
-            ),
-            conversion_service=self._conversion_service,
-            edit_service=self._edit_service,
-            extraction_service=self._remote_extraction_service,
-            download_service=self._download_service,
-            direct_download_service=self._direct_download_service,
-            torrent_service=self._torrent_service,
-            allow_magnets=True,
-            library_service=self._library_service,
-            library_preferences_store=LibraryPreferencesStore(self.data_directory / "library-preferences.json"),
-            library_preview_generator=PreviewGenerator(PreviewCache(self.data_directory / "library-thumbnails")),
-            settings_service=self.settings_service,
-            appearance_service=self.appearance_service,
-            tools_root=self.data_directory / "tools",
-            dependency_recovery=self._dependency_recovery,
-            update_root=self.data_directory / "updates",
-            request_update_install=self._request_update_install,
-            request_restart=self._request_restart,
-            ytdlp_availability_service=(
-                self._ytdlp_availability_service
-            ),
-        )
-
-        launch_server = LocalLaunchServer(
-            self.data_directory, self.shell.accept_external_launch, self.qt_app,
-        )
         try:
-            launch_server.start()
-        except ConfigurationError as error:
-            # The data lock remains held; a second instance still cannot
-            # access any state. Keep the primary GUI usable.
-            logging.getLogger(__name__).warning("%s", error)
-            show_startup_warning(str(error))
+            launch_server = self._build_shell()
+        finally:
+            # Hide even if shell construction fails. No extra hold on success.
+            self._dismiss_splash()
 
         self.shell.show()
         if self._onboarding_tools:
@@ -320,6 +315,54 @@ class XenonApplication:
         elif exit_code == 0 and self.shell.shutdown_complete:
             self._data_lock.unlock()
         return exit_code
+
+    def _build_shell(self):
+        self._show_startup_stage(StartupStage.BUILD_WORKSPACE)
+        self.shell = Shell(
+            event_bus=self.event_bus,
+            task_manager=self.task_manager,
+            media_probe_service=self.media_probe_service,
+            ffmpeg_availability_service=(
+                self._ffmpeg_availability_service
+            ),
+            ffmpeg_capability_service=(
+                self._ffmpeg_capability_service
+            ),
+            conversion_service=self._conversion_service,
+            edit_service=self._edit_service,
+            extraction_service=self._remote_extraction_service,
+            download_service=self._download_service,
+            direct_download_service=self._direct_download_service,
+            torrent_service=self._torrent_service,
+            allow_magnets=True,
+            library_service=self._library_service,
+            library_preferences_store=LibraryPreferencesStore(self.data_directory / "library-preferences.json"),
+            library_preview_generator=PreviewGenerator(PreviewCache(self.data_directory / "library-thumbnails")),
+            settings_service=self.settings_service,
+            appearance_service=self.appearance_service,
+            tools_root=self.data_directory / "tools",
+            dependency_recovery=self._dependency_recovery,
+            update_root=self.data_directory / "updates",
+            request_update_install=self._request_update_install,
+            request_restart=self._request_restart,
+            ytdlp_availability_service=(
+                self._ytdlp_availability_service
+            ),
+        )
+
+        self._show_startup_stage(StartupStage.START_LAUNCH_SERVER)
+        launch_server = LocalLaunchServer(
+            self.data_directory, self.shell.accept_external_launch, self.qt_app,
+        )
+        try:
+            launch_server.start()
+        except ConfigurationError as error:
+            # The data lock remains held; a second instance still cannot
+            # access any state. Keep the primary GUI usable.
+            logging.getLogger(__name__).warning("%s", error)
+            self._dismiss_splash()
+            show_startup_warning(str(error))
+        return launch_server
 
     def _request_restart(self) -> None:
         if not self._can_request_restart_or_update():

@@ -1,7 +1,7 @@
 # Xenon 2.0 — preferences, Settings and startup
 
 Status: Settings navigation/search, scheduling, appearance, dependency catalogue
-default output folders and one-time onboarding implemented. Splash remains.
+default output folders, one-time onboarding and startup splash implemented.
 
 ## Configuration
 
@@ -218,3 +218,38 @@ profile migration and safe initialization. Splash disappears before
 interactive setup/shell content, with no duplicate top-level windows or
 unexpected focus stealing. Measure time to useful UI; a splash must not
 hide a regression in startup.
+
+
+### Splash checkpoint
+
+The primary client displays a non-interactive 480 × 270 logical-pixel
+splash after profile ownership is established. The permanent legacy
+migration prompt retains its own consent and progress UI; secondary
+launches and profile acquisition failures never flash a splash. The user
+artwork remains the master at `packaging/windows/artwork/splash.png`;
+the PyInstaller spec copies it into `xenon/assets`, and bundle verification
+requires it. Source checkouts read the master directly. If the artwork
+cannot load, a plain dark backdrop is used. Art is center-cropped without
+stretching, the original white SVG wordmark is rendered at native DPI,
+and the version is taken from metadata. The splash remains dark under
+either theme and does not adopt custom accents.
+
+The status and thin progress track reflect completed startup groups:
+managed dependency recovery, preferences, media initialization, library
+opening, media workflows, transfer restoration, workspace construction
+and the local launch server. Equal progress segments count completed groups,
+not elapsed time, bytes, or estimated completion. No timer, minimum
+display duration, artificial progress, or forced 100% hold is used. Stage
+changes paint before the next synchronous group and pump Qt paint events
+without accepting user input or socket activity. Long individual service
+constructors still run on the owning thread; this checkpoint is not a
+fully asynchronous startup refactor. Debug logging records actual splash
+visibility time, excluding onboarding interaction.
+
+The splash hides only when onboarding actually needs a dialog, resumes
+when startup continues, and is dismissed before shell presentation,
+startup warnings, cancellation or an initialization exception. Background
+managed installs and update checks retain their existing post-shell
+behavior. Verify actual startup visibility, timing and error handoff on
+Windows source and frozen builds; fast startups may show the splash for
+only a fraction of a second.
