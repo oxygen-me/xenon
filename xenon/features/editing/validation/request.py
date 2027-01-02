@@ -4,11 +4,12 @@ from pathlib import Path
 import stat
 
 from xenon.features.editing.domain.models import (
-    EditExportMode, EditRequest, EditSource, EditTrack, ExportRequest, SequenceEditRequest, MAX_DURATION_MS,
+    EditExportMode, EditRequest, EditSource, EditTrack, ExportRequest, SequenceEditRequest, TimelineEditRequest, MAX_DURATION_MS,
 )
 from xenon.features.editing.validation.source import (
     validate_timeline_origin, verify_source_identity,
 )
+from xenon.features.editing.domain.multitrack import EditTimeline
 from xenon.features.editing.domain.timeline import ClipTrack, validate_trim_range
 from xenon.shared.errors import ValidationError
 from xenon.shared.files.validation import (
@@ -18,13 +19,25 @@ from xenon.shared.files.validation import (
 
 def validate_edit_request(request: ExportRequest) -> None:
     """Validate the user-editable settings without starting any work."""
-    if not isinstance(request, (EditRequest, SequenceEditRequest)) or not isinstance(request.source, EditSource):
+    if not isinstance(request, (EditRequest, SequenceEditRequest, TimelineEditRequest)) or not isinstance(request.source, EditSource):
         raise ValidationError("Invalid editor request or source.")
     if not isinstance(request.mode, EditExportMode):
         raise ValidationError("Unknown editor export mode.")
     if type(request.overwrite) is not bool or type(request.acknowledge_omitted_tracks) is not bool:
         raise ValidationError("Invalid export confirmation.")
-    if isinstance(request, SequenceEditRequest):
+    if isinstance(request, TimelineEditRequest):
+        timeline = request.timeline
+        if not isinstance(timeline, EditTimeline) or len(timeline.sources) != 1:
+            raise ValidationError("Independent export currently accepts one inspected source.")
+        if timeline.sources[0].media != request.source:
+            raise ValidationError("The timeline does not match the inspected source.")
+        if request.mode is not EditExportMode.PRECISE:
+            raise ValidationError("Independent timelines require precise export.")
+        if not timeline.duration_ms:
+            raise ValidationError("Add or retain at least one clip before exporting.")
+        if timeline.duration_ms > MAX_DURATION_MS // 1000:
+            raise ValidationError("The arranged timeline exceeds FFmpeg's supported duration.")
+    elif isinstance(request, SequenceEditRequest):
         if (not isinstance(request.track, ClipTrack)
                 or request.track.source_duration_ms != request.source.duration_ms):
             raise ValidationError("The clip timeline does not match the inspected source.")

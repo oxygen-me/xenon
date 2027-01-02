@@ -1,7 +1,8 @@
 """Resolve explicit copy/precise export modes against installed FFmpeg capabilities."""
 
-from xenon.features.editing.domain.export import EDIT_OUTPUT_PROFILES
-from xenon.features.editing.domain.models import EditExportMode, EditPlan, EditSource, ExportRequest, SequenceEditRequest
+from xenon.features.editing.domain.export import EDIT_OUTPUT_PROFILES, output_source, timeline_output_source
+from xenon.features.editing.domain.models import EditExportMode, EditPlan, EditSource, ExportRequest, SequenceEditRequest, TimelineEditRequest, MAX_DURATION_MS
+from xenon.features.editing.domain.multitrack import EditTimeline
 from xenon.features.editing.validation.request import validate_edit_request
 from xenon.shared.errors import ValidationError
 from xenon.shared.media.capabilities import CodecType, FFmpegCapabilities
@@ -12,9 +13,14 @@ def resolve_edit_plan(request: ExportRequest, capabilities: FFmpegCapabilities) 
     """Choose the actual muxer and fixed precise encoders, without silent fallbacks."""
     validate_edit_request(request)
 
+    if isinstance(request, TimelineEditRequest):
+        equivalent = request.timeline.equivalent_single_track()
+        composed = equivalent is None or equivalent.single_source_range() is None
+    else:
+        composed = isinstance(request, SequenceEditRequest) and request.track.single_source_range() is None
     muxer, video, audio = resolve_output_profile(
-        request.source, request.output_path.suffix.casefold(), request.mode, capabilities,
-        composed=isinstance(request, SequenceEditRequest) and request.track.single_source_range() is None,
+        output_source(request), request.output_path.suffix.casefold(), request.mode, capabilities,
+        composed=composed,
     )
     return EditPlan(request, muxer, video, audio)
 
@@ -85,3 +91,13 @@ def available_edit_formats(source: EditSource, mode: EditExportMode, capabilitie
             continue
         result.append(extension)
     return tuple(result)
+
+
+def available_timeline_formats(timeline: EditTimeline, capabilities: FFmpegCapabilities) -> tuple[str, ...]:
+    """Formats for the actual retained lane set, including intentional omission."""
+    source = timeline_output_source(timeline)
+    if timeline.duration_ms > MAX_DURATION_MS // 1000:
+        raise ValidationError("The arranged timeline exceeds FFmpeg's supported duration.")
+    equivalent = timeline.equivalent_single_track()
+    return available_edit_formats(source, EditExportMode.PRECISE, capabilities,
+                                  composed=equivalent is None or equivalent.single_source_range() is None)

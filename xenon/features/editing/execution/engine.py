@@ -7,10 +7,11 @@ from dataclasses import replace
 from time import monotonic
 from typing import TYPE_CHECKING
 
-from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditResult, ExportRequest, SequenceEditRequest
+from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditResult, ExportRequest, SequenceEditRequest, TimelineEditRequest
 from xenon.features.editing.execution.command import build_trim_command
 from xenon.features.editing.execution.transaction import EditOutputTransaction
 from xenon.features.editing.execution.sequence import render_sequence
+from xenon.features.editing.execution.independent import render_independent
 from xenon.features.editing.execution.verification import verify_edit_output
 from xenon.features.editing.validation.export import resolve_edit_plan
 from xenon.features.editing.validation.source import build_edit_source
@@ -90,23 +91,49 @@ class EditEngine:
             plan = resolve_edit_plan(request, capabilities)
             transaction.check_ready()
             check_cancelled()
-            single_range = request.track.single_source_range() if isinstance(request, SequenceEditRequest) else request.trim
-            if single_range is None:
-                render_sequence(plan, transaction, installation, self._runner, self._probe,
-                                is_cancelled=is_cancelled, check_cancelled=check_cancelled,
-                                detail=detail, on_progress=on_progress)
+            # Adapt equivalent all-stream snapshots to the established
+            # trim/sequence paths. Only truly independent arrangements go
+            # through separate lane rendering. Keep the original request
+            # for transaction validation, result identity and verification.
+            render_plan = plan
+            independent = False
+            if isinstance(request, TimelineEditRequest):
+                track = request.timeline.equivalent_single_track()
+                if track is None:
+                    independent = True
+                else:
+                    render_plan = replace(plan, request=SequenceEditRequest(
+                        request.source, track, request.output_path, request.mode,
+                        request.overwrite, request.acknowledge_omitted_tracks,
+                        request.expected_destination_identity,
+                    ))
+            if independent:
+                render_independent(plan, transaction, installation, self._runner, self._probe,
+                                   is_cancelled=is_cancelled, check_cancelled=check_cancelled,
+                                   detail=detail, on_progress=on_progress)
             else:
-                # An untouched arrangement of adjacent source ranges is just
-                # a trim. Avoid intermediates without discarding its snapshot.
-                trim_plan = plan if isinstance(request, EditRequest) else replace(
-                    plan, request=EditRequest(request.source, single_range, request.output_path,
-                                              request.mode, request.overwrite, request.acknowledge_omitted_tracks),
-                )
-                detail("Copying selected range..." if plan.is_approximate else "Encoding selected range...")
-                self._runner.run(
-                    build_trim_command(installation.ffmpeg_path, trim_plan, transaction.path),
-                    is_cancelled=is_cancelled, on_progress=report,
-                )
+                render_request = render_plan.request
+                single_range = (render_request.track.single_source_range()
+                                if isinstance(render_request, SequenceEditRequest) else render_request.trim)
+                if single_range is None:
+                    render_sequence(render_plan, transaction, installation, self._runner, self._probe,
+                                    is_cancelled=is_cancelled, check_cancelled=check_cancelled,
+                                    detail=detail, on_progress=on_progress)
+                else:
+                    # Adjacent source ranges are just a trim. Avoid
+                    # intermediates without dropping the original snapshot.
+                    trim_plan = render_plan if isinstance(render_request, EditRequest) else replace(
+                        render_plan, request=EditRequest(
+                            request.source, single_range, request.output_path, request.mode,
+                            request.overwrite, request.acknowledge_omitted_tracks,
+                            request.expected_destination_identity,
+                        ),
+                    )
+                    detail("Copying selected range..." if plan.is_approximate else "Encoding selected range...")
+                    self._runner.run(
+                        build_trim_command(installation.ffmpeg_path, trim_plan, transaction.path),
+                        is_cancelled=is_cancelled, on_progress=report,
+                    )
             check_cancelled()
             detail("Verifying export...")
             staged = transaction.capture_output()
@@ -120,4 +147,5 @@ class EditEngine:
                 request.source.path, request.output_path, staged[2], monotonic() - started,
                 request.mode, request.trim if isinstance(request, EditRequest) else None,
                 duration_ms, request.track if isinstance(request, SequenceEditRequest) else None,
+                request.timeline if isinstance(request, TimelineEditRequest) else None,
             )

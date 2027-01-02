@@ -1,10 +1,11 @@
 # Xenon 2.0 — independent video/audio timelines
 
-Status: source-aware immutable timeline and independent lane render
-planning implemented. The existing synchronized renderer consumes the
-new planner through a lossless compatibility bridge. Independent rendering,
-preview controls and the editor UI are not yet integrated. External
-audio/video insertion is a stretch goal, not a release blocker.
+Status: source-aware immutable timeline, independent lane planning and
+single-source independent export backend implemented. The existing
+synchronized renderer consumes the common planner through a lossless
+compatibility bridge. The multi-lane preview and editor UI are not yet
+integrated. External audio/video insertion is a stretch goal, not a release
+blocker.
 
 ## Required proof
 
@@ -67,8 +68,8 @@ existing order**, not a mix or only the first stream. For this checkpoint,
 the lane's clips move and split that stream set together. Per-stream audio
 editing/mixing is a separate enhancement; preserving multiple streams
 through export remains mandatory. The inventory and references are
-source-aware, but the current UI still imports a single source and the
-legacy renderer refuses independent or multi-source arrangements.
+source-aware, but the current UI still imports a single source and
+the renderer rejects external/multiple source inventories.
 
 Operations produce new validated snapshots instead of mutating an
 existing edit. Selecting a linked clip selects its partner; split,
@@ -98,17 +99,61 @@ covers the full output duration, with explicit leading, internal and
 trailing gaps. Adjacent continuous ranges coalesce only when their source
 and stream set match. Empty lanes are omitted rather than generating an
 entirely fabricated stream. Audio edits do not create extra video seams.
-Rendering will materialize video gaps as black and audio gaps as silence;
-the execution layer must still verify formats, fingerprints, timing and
-stream geometry, and handle output duration within FFmpeg's bounds.
+The renderer materializes video gaps as black and audio gaps as silence;
+the execution layer verifies formats, fingerprints, timing and stream
+geometry, and bounds output duration to FFmpeg's supported range.
 
 The existing arranged-export path converts its linked `ClipTrack` to the
 new snapshot and uses the common planner. It only accepts equivalent
 single-source/all-stream arrangements; a detached change cannot be
 silently rendered as a normal synchronized trim. The existing optimized
 trim/copy path, editor UI, source verification and publication contract
-are unchanged. The next checkpoint renders the independent lane plans
-and verifies their combined output before the UI begins submitting them.
+are unchanged.
+
+### Independent export checkpoint
+
+`TimelineEditRequest` binds one inspected source to an immutable timeline
+and a destination. The task service uses the same source/destination
+reservations and cancellation contract. The exporter revalidates the
+complete original source fingerprint and metadata, including unsupported
+stream acknowledgement; removing a lane never rewrites that inspection.
+Available output formats are resolved against the actual nonempty lane
+set. Removing video permits audio-only profiles; removing audio permits
+video-only output. Multi-audio formats remain required for multiple
+retained audio streams. Timeline requests require precise export.
+
+- Equivalent single-source arrangements retain the optimized legacy
+  trim/sequence render path; genuinely independent arrangements render
+  each lane separately. One FFmpeg subprocess operates at a time, writing
+  checked lossless FFV1/video or PCM/audio NUT intervals to the private stage.
+- Each active lane has its own safe relative-name concat manifest, with
+  explicit millisecond durations. Gap material uses the lane's verified
+  decoded stream template. Video gaps repeat black frames at a sparse
+  fixed cadence (10 fps), bounded by the requested gap duration, so a
+  final gap remains black until the end of the output instead of leaving
+  a truncated video stream. Audio gaps preserve stream count, channel
+  layout and sample rate and contain silence.
+- One final FFmpeg invocation reads the separate concat inputs, explicitly
+  maps the retained video and every retained audio stream in order,
+  and encodes them into the selected container. It does not mix the audio
+  streams, introduce cross-lane cuts, or use a shortest-stream cutoff.
+  Intermediates are checked for geometry/stream parameters and identity;
+  all reads and writes remain inside the existing staged publication
+  contract. Original source and confirmed pre-existing output survive
+  cancellation or failure before publication.
+- Final verification checks the container, retained stream count/order,
+  expected codecs and aggregate duration, plus individual lane durations
+  when the output supplies them. Actual frame/sample timings are tested
+  with generated fixtures; metadata checks alone cannot certify that every
+  source cut or frame is exact. Very short source intervals with no
+  decodable frame/sample may fail safely rather than fabricate content.
+- Result identity retains the exact requested timeline. Preview and UI
+  will consume the same snapshot; no independent playback or editing
+  controls are exposed by this backend checkpoint yet.
+
+The next checkpoint is independent timeline presentation and preview
+integration. Rotation, flip, crop, mute/gain and external source insertion
+remain separate work; do not treat the complete Edit workstream as done.
 
 ## Stretch: external sources
 

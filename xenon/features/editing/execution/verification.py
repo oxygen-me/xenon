@@ -2,7 +2,8 @@
 
 import math
 
-from xenon.features.editing.domain.models import EditPlan
+from xenon.features.editing.domain.export import output_source
+from xenon.features.editing.domain.models import EditPlan, TimelineEditRequest
 from xenon.features.editing.validation.source import duration_milliseconds
 from xenon.shared.errors import FFmpegVerificationError, ValidationError
 from xenon.shared.media.models import AudioStream, MediaInfo, VideoStream
@@ -26,7 +27,7 @@ def verify_edit_output(plan: EditPlan, source: MediaInfo, output: MediaInfo) -> 
         raise FFmpegVerificationError("The exported container is not the selected format.")
 
     expected = []
-    for track in request.source.retained_tracks:
+    for track in output_source(request).retained_tracks:
         encoder = plan.video_encoder if track.kind == "video" else plan.audio_encoder
         codec = track.codec if plan.is_approximate else _CODEC_NAMES.get(encoder, encoder)
         expected.append((track.kind, codec))
@@ -58,6 +59,20 @@ def verify_edit_output(plan: EditPlan, source: MediaInfo, output: MediaInfo) -> 
     else:
         if abs(duration - request.duration_ms) > tolerance:
             raise FFmpegVerificationError("The precise export duration differs from the requested edit.")
+    # Aggregate duration alone can hide a truncated independently rendered
+    # lane. Check individual stream durations when the container exposes
+    # them; formats without per-stream timing still use the aggregate check.
+    if isinstance(request, TimelineEditRequest) and request.timeline.equivalent_single_track() is None:
+        for stream in output.streams:
+            if stream.duration is None:
+                continue
+            try:
+                measured = duration_milliseconds(stream.duration)
+            except ValidationError as error:
+                raise FFmpegVerificationError("An exported lane has invalid duration.") from error
+            bound = tolerance if isinstance(stream, VideoStream) else 250
+            if abs(measured - request.duration_ms) > bound:
+                raise FFmpegVerificationError("An exported lane duration differs from the timeline.")
     return duration
 
 

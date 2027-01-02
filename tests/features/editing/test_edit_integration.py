@@ -15,8 +15,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from xenon.features.editing.domain.models import EditExportMode, EditRequest, SequenceEditRequest, TrimRange
+from xenon.features.editing.domain.models import EditExportMode, EditRequest, SequenceEditRequest, TimelineEditRequest, TrimRange
 from xenon.features.editing.domain.timeline import ClipTrack, TimelineClip
+from xenon.features.editing.domain.multitrack import EditTimeline, LaneKind
 from xenon.features.editing.execution.engine import EditEngine
 from xenon.features.editing.validation.source import build_edit_source, capture_source_identity
 from xenon.infrastructure.media.ffmpeg.capability_parser import parse_codecs, parse_formats
@@ -104,6 +105,123 @@ class TestActualTrim(unittest.TestCase):
             args += ["-output_ts_offset", "2.5"]
         run([*args, path])
         return path
+
+    def generate_independent(self, *, offset=False, vfr=False):
+        path = self.root / "independent.mp4"
+        args = [
+            self.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+            "-f", "lavfi", "-i", "nullsrc=s=64x64:r=10:d=6,geq=lum='16+N*3':cb=128:cr=128",
+            "-f", "lavfi", "-i", r"aevalsrc=if(between(t\,2\,2.2)\,0.5*sin(2*PI*1000*t)\,0):s=48000:d=6",
+            "-f", "lavfi", "-i", r"aevalsrc=if(between(t\,4.3\,4.5)\,0.5*sin(2*PI*700*t)\,0):s=44100:d=6",
+            "-map", "0:v", "-map", "1:a", "-map", "2:a",
+        ]
+        if vfr:
+            args += ["-vf", "select='not(mod(n,2))+not(mod(n,5))'", "-fps_mode", "vfr"]
+        args += ["-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p", "-g", "20", "-c:a", "aac"]
+        if offset:
+            args += ["-output_ts_offset", "2.5"]
+        run([*args, path])
+        return path
+
+    def detached_timeline(self, path):
+        source = build_edit_source(capture_source_identity(path), self.inspect(path))
+        track = ClipTrack.from_trim(source.duration_ms, TrimRange(0, min(6000, source.duration_ms)))
+        timeline = EditTimeline.from_source(source, track)
+        return source, timeline.unlink(timeline.lane(LaneKind.AUDIO).clips[0].clip_id)
+
+    def test_independent_audio_reorder_keeps_video_and_distinct_audio_streams(self):
+        self.require_sequence_tools()
+        path = self.generate_independent(offset=True, vfr=True)
+        source, timeline = self.detached_timeline(path)
+        audio_id = timeline.lane(LaneKind.AUDIO).clips[0].clip_id
+        timeline = timeline.split_at(audio_id, 3000).reorder(audio_id, 1)
+        output = self.root / "independent-reorder.mp4"
+        progress = []
+        result = self.engine.export(TimelineEditRequest(source, timeline, output), on_progress=progress.append)
+        self.assertEqual(result.requested_timeline, timeline)
+        self.assertIsNone(result.requested_track)
+        self.assertLessEqual(abs(result.output_duration_ms - 6000), 250)
+        self.assertEqual(progress, sorted(progress))
+        media = self.inspect(output)
+        self.assertEqual([stream.sample_rate for stream in media.audio_streams], [48000, 44100])
+        expected = self.lumas(path)
+        actual = self.lumas(output)
+        self.assertEqual(len(actual), len(expected))
+        for got, wanted in zip(actual, expected):
+            self.assertLessEqual(abs(got - wanted), 2)
+        times = self.frame_times(output)
+        self.assertGreater(len({round(b-a, 2) for a, b in zip(times, times[1:])}), 1)
+        for index, expected_onset in ((0, 5.0), (1, 1.3)):
+            pcm = self.pcm(output, index)
+            onset = next(i for i, sample in enumerate(pcm) if abs(sample) > 4000) / 48000
+            self.assertAlmostEqual(onset, expected_onset, delta=0.1)
+        self.assertFalse(list(self.root.glob(".xenon-edit-*")))
+
+    def test_independent_video_gaps_include_trailing_black_and_audio_stays_intact(self):
+        self.require_sequence_tools()
+        path = self.generate_independent()
+        source, timeline = self.detached_timeline(path)
+        video_id = timeline.lane(LaneKind.VIDEO).clips[0].clip_id
+        timeline = timeline.trim(video_id, TrimRange(1000, 3000)).split_at(video_id, 2000)
+        timeline = timeline.move(timeline.lane(LaneKind.VIDEO).clips[1].clip_id, 3000)
+        output = self.root / "independent-gaps.mp4"
+        result = self.engine.export(TimelineEditRequest(source, timeline, output))
+        self.assertLessEqual(abs(result.output_duration_ms - 6000), 250)
+        times, lumas = self.frame_times(output), self.lumas(output)
+        self.assertEqual(len(times), len(lumas))
+        self.assertGreaterEqual(times[-1], 5.7)
+        for low, high in ((0.1, 0.9), (2.1, 2.9), (4.1, 5.7)):
+            frames = [luma for time, luma in zip(times, lumas) if low <= time < high]
+            self.assertTrue(frames, (low, high))
+            self.assertTrue(all(luma <= 19 for luma in frames), frames)
+        for low, high in ((1.1, 1.9), (3.1, 3.9)):
+            frames = [luma for time, luma in zip(times, lumas) if low <= time < high]
+            self.assertTrue(frames)
+            self.assertTrue(all(luma > 35 for luma in frames), frames)
+        for index, expected_onset in ((0, 2.0), (1, 4.3)):
+            pcm = self.pcm(output, index)
+            onset = next(i for i, sample in enumerate(pcm) if abs(sample) > 4000) / 48000
+            self.assertAlmostEqual(onset, expected_onset, delta=0.1)
+        self.assertFalse(list(self.root.glob(".xenon-edit-*")))
+
+    def test_independent_audio_gaps_and_intentional_stream_omissions(self):
+        self.require_sequence_tools()
+        if " flac " not in run([self.ffmpeg, "-hide_banner", "-encoders"]).decode():
+            self.skipTest("Fixture requires FLAC for multi-stream MKA export")
+        path = self.generate_independent()
+        original = path.read_bytes()
+        source, timeline = self.detached_timeline(path)
+        video_id = timeline.lane(LaneKind.VIDEO).clips[0].clip_id
+        audio_id = timeline.lane(LaneKind.AUDIO).clips[0].clip_id
+        timeline = timeline.trim(audio_id, TrimRange(1000, 5000)).move(audio_id, 500)
+        timeline = timeline.split_at(audio_id, 2500)
+        timeline = timeline.move(timeline.lane(LaneKind.AUDIO).clips[1].clip_id, 3500)
+        output = self.root / "independent-silence.mp4"
+        self.engine.export(TimelineEditRequest(source, timeline, output))
+        for index, expected_onset in ((0, 1.5), (1, 4.8)):
+            pcm = self.pcm(output, index)
+            onset = next(i for i, sample in enumerate(pcm) if abs(sample) > 4000) / 48000
+            self.assertAlmostEqual(onset, expected_onset, delta=0.1)
+            for low, high in ((0.1, 0.4), (2.7, 3.3), (5.6, 5.9)):
+                samples = pcm[int(low*48000):int(high*48000)]
+                self.assertTrue(samples)
+                self.assertLess(max(abs(sample) for sample in samples), 100)
+        audio_only = timeline.remove(video_id, ripple=False)
+        output = self.root / "independent-audio.mka"
+        result = self.engine.export(TimelineEditRequest(source, audio_only, output))
+        media = self.inspect(output)
+        self.assertEqual(len(media.video_streams), 0)
+        self.assertEqual([stream.sample_rate for stream in media.audio_streams], [48000, 44100])
+        self.assertLessEqual(abs(result.output_duration_ms - 5500), 250)
+        video_only = timeline
+        for clip in timeline.lane(LaneKind.AUDIO).clips:
+            video_only = video_only.remove(clip.clip_id, ripple=False)
+        output = self.root / "independent-video.mp4"
+        self.engine.export(TimelineEditRequest(source, video_only, output))
+        self.assertEqual(len(self.inspect(output).audio_streams), 0)
+        self.assertEqual(len(self.lumas(output)), len(self.lumas(path)))
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(list(self.root.glob(".xenon-edit-*")))
 
     def make_request(self, path, output, mode=EditExportMode.PRECISE):
         source = build_edit_source(capture_source_identity(path), self.inspect(path))

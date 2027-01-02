@@ -27,8 +27,8 @@ def render_intervals(timeline: EditTimeline) -> tuple[RenderInterval, ...]:
     """Bridge the new planner to the existing synchronized renderer.
 
     The old combined-stream renderer cannot safely consume independent
-    lanes. Reject them explicitly until the separate-lane renderer is
-    integrated; never silently fall back to the video or audio arrangement.
+    lanes. Reject them explicitly rather than silently falling back to
+    the video or audio arrangement.
     """
     if timeline.equivalent_single_track() is None:
         raise ValidationError("Independent stream arrangements require separate-lane rendering.")
@@ -98,11 +98,10 @@ def build_concat_command(executable: Path, plan: EditPlan, manifest: Path, desti
     return command + ["-f", plan.muxer, str(destination)]
 
 
-def _signature(plan: EditPlan, media: MediaInfo):
+def stream_signature(retained, media: MediaInfo):
     """Check stream order/codecs and comparable geometry across all intervals."""
     if "nut" not in (media.format.format_name or "").split(","):
         raise FFmpegVerificationError("An editor intermediate is not a NUT stream.")
-    retained = plan.request.source.retained_tracks
     if len(retained) != len(media.streams):
         raise FFmpegVerificationError("An editor interval did not retain all source streams.")
     signature = []
@@ -170,7 +169,7 @@ def render_sequence(
         identity = transaction.capture_auxiliary(path)
         media = probe.probe_executable(installation.ffprobe_path, path, is_cancelled=is_cancelled)
         check_cancelled()
-        parameters = _signature(plan, media)
+        parameters = stream_signature(plan.request.source.retained_tracks, media)
         if transaction.capture_auxiliary(path) != identity:
             raise FileOperationError("The editor interval changed during inspection.")
         identities[path] = identity

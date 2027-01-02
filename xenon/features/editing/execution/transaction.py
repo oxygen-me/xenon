@@ -94,7 +94,7 @@ class EditOutputTransaction:
 
     def reserve_auxiliary(self, name: str) -> Path:
         """Register one generated intermediate name inside the private stage."""
-        if not re.fullmatch(r"segment-[0-9]{8,}\.nut|sequence\.ffconcat", name, flags=re.ASCII):
+        if not re.fullmatch(r"(?:video-|audio-)?segment-[0-9]{8,}\.nut|(?:sequence|video|audio)\.ffconcat", name, flags=re.ASCII):
             raise FileOperationError("Invalid editor staging filename.")
         self._check_paths()
         path = self._directory / name

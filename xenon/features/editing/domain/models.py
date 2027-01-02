@@ -1,4 +1,4 @@
-"""Immutable contracts for a single-source, non-destructive edit."""
+"""Immutable contracts for non-destructive edits."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from xenon.features.editing.domain.timeline import ClipTrack
+    from xenon.features.editing.domain.multitrack import EditTimeline
 
 
 # Qt Multimedia and the editor timeline use signed 64-bit milliseconds.
@@ -107,7 +108,28 @@ class SequenceEditRequest:
         return self.track.duration_ms
 
 
-ExportRequest = EditRequest | SequenceEditRequest
+@dataclass(frozen=True)
+class TimelineEditRequest:
+    """A complete source-aware timeline, bound to its inspected local source.
+
+    The current renderer accepts one inventory member. The explicit source
+    also preserves the existing source reservation/identity contract.
+    """
+
+    source: EditSource
+    timeline: "EditTimeline"
+    output_path: Path
+    mode: EditExportMode = EditExportMode.PRECISE
+    overwrite: bool = False
+    acknowledge_omitted_tracks: bool = False
+    expected_destination_identity: tuple[int, int, int, int, int] | None = None
+
+    @property
+    def duration_ms(self) -> int:
+        return self.timeline.duration_ms
+
+
+ExportRequest = EditRequest | SequenceEditRequest | TimelineEditRequest
 
 
 @dataclass(frozen=True)
@@ -136,3 +158,4 @@ class EditResult:
     requested_range: TrimRange | None
     output_duration_ms: int
     requested_track: "ClipTrack | None" = None
+    requested_timeline: "EditTimeline | None" = None
