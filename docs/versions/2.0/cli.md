@@ -3,10 +3,11 @@
 Status: headless entry point, exclusive profile ownership, local
 inspection, single/batch conversion and single/batch direct HTTP(S)
 downloads, remote inspection and single/batch media downloads implemented.
-The frozen console executable remains. The GUI entry point and file
-association handling are unchanged.
+The Windows build includes a separate console executable; native bundle and
+installer acceptance remain. The GUI entry point and file association
+handling are unchanged.
 
-Provide a real console entry point (potentially a separate packaged
+Provide a real console entry point (a separate packaged
 `xenon-cli.exe`) with help/version, documented argument and exit-code
 contracts, noninteractive validated output and Ctrl+C cancellation.
 Keep the current GUI executable and shell association contract compatible.
@@ -322,3 +323,38 @@ stdout (one JSON object with `--json`); download reports use the same
 ordered result schema and exit codes as direct downloads, with
 `retained=false`. No raw source URLs or known signed query values are
 included in the remote metadata and worker diagnostic summaries.
+
+
+## Windows console packaging
+
+The Windows one-folder build uses two PyInstaller analyses/entry points,
+separate Python archives and bootloaders, and one shared collection of
+external runtime files. `xenon.exe` remains windowed; `xenon-cli.exe`
+uses the console bootloader and the headless entry point. Both use the
+same `_internal` directory; neither can be distributed on its own.
+The release bundle manifest requires both canonical executable names
+and includes their file hashes. Finalization runs help, version, invalid
+syntax and two invalid media requests against the actual frozen CLI before
+writing the manifest. The last two exercise lazy imports while rejecting
+the request before profile acquisition or external tool/network use.
+
+The existing machine-wide installer includes both executables and the
+shared runtime, with no extra installer asset, PATH changes, CLI shortcut,
+or change to association registration, update authentication or profile
+identity. Invoke the CLI using the full installation path (or configure
+your own PATH). For the default installation:
+
+```powershell
+$cli = "$env:ProgramFiles\Xenon\xenon-cli.exe"
+& $cli --help
+& $cli inspect "C:\Media\example.mp4" --json
+$LASTEXITCODE
+```
+
+Use the actual custom installation directory when applicable. Commands,
+options, JSON and exit codes are identical to `python -m xenon.cli`.
+Operational commands retain exclusive profile ownership. Close Xenon
+and finish or cancel console jobs normally before upgrading/uninstalling.
+A frozen bundle must be rebuilt if it lacks the command-line executable.
+Native Windows build and install testing, including Ctrl+C and execution
+with no development Python environment, is required for release.

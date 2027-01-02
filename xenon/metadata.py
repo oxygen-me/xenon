@@ -8,6 +8,7 @@ APPLICATION_ID = "me.oxygen.xenon-122"
 
 # Canonical physical names, independent of display branding.
 EXECUTABLE_NAME = "xenon"
+CLI_EXECUTABLE_NAME = "xenon-cli"
 DATA_DIRECTORY_NAME = "Xenon"
 LAUNCH_SERVER_NAMESPACE = "xenon-launch"
 

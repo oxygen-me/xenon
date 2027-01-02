@@ -73,6 +73,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Files]
 Source: "{#BundleVerificationFile}"; Flags: dontcopy
+; Include both executables and their shared _internal runtime.
+; The GUI alone receives shortcuts and association registrations.
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]

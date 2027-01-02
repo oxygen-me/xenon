@@ -12,6 +12,7 @@ class TestApplicationIdentity(unittest.TestCase):
         self.assertEqual(metadata.APPLICATION_NAME, "Xenon")
         self.assertEqual(metadata.APPLICATION_ID, "me.oxygen.xenon-122")
         self.assertEqual(metadata.EXECUTABLE_NAME, "xenon")
+        self.assertEqual(metadata.CLI_EXECUTABLE_NAME, "xenon-cli")
         self.assertEqual(metadata.DATA_DIRECTORY_NAME, "Xenon")
         self.assertEqual(metadata.LEGACY_DATA_DIRECTORY_NAME, "xenon-122")
         self.assertEqual(metadata.RELEASE_ASSET_PREFIX, "xenon")
@@ -26,6 +27,7 @@ class TestApplicationIdentity(unittest.TestCase):
         project = tomllib.loads((REPOSITORY_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         self.assertEqual(project["name"], "xenon")
         self.assertEqual(project["gui-scripts"], {"xenon": "xenon.__main__:main"})
+        self.assertEqual(project["scripts"], {metadata.CLI_EXECUTABLE_NAME: "xenon.cli.entrypoint:main"})
         self.assertEqual(project["urls"]["Repository"], metadata.REPOSITORY_URL)
         self.assertEqual(project["urls"]["Releases"], metadata.RELEASE_URL)
 

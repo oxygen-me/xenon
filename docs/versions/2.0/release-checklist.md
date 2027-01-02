@@ -30,7 +30,12 @@ measurements; use local synthetic or authorized media.
       review actual bundled/managed tool notices and source obligations.
 - [ ] CLI help/version, core inspect/convert/download batches, validation,
       paths, machine-readable output, cancellation, exit codes, safe
-      profile/queue ownership and actual frozen console packaging.
+      profile/queue ownership and actual frozen console packaging. Check
+      the console bootloader's stdout/stderr/exit codes and Ctrl+C from a
+      normal terminal outside the repository, with no Python environment.
+      Test real media operations, busy-profile refusal, GUI associations
+      unchanged, no PATH modification, and both executables' installation,
+      upgrade and uninstall.
 - [ ] Editor separates source video/audio and edits each independently;
       linked/unlinked behavior, existing interactions, rotation/flip/crop,
       audio mute/controls, preview/export sync and verified output. Exercise

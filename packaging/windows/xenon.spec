@@ -4,7 +4,9 @@ from pathlib import Path
 import runpy
 
 ROOT = Path(SPECPATH).resolve().parents[1]
-executable_name = runpy.run_path(str(ROOT / "xenon" / "metadata.py"))["EXECUTABLE_NAME"]
+metadata = runpy.run_path(str(ROOT / "xenon" / "metadata.py"))
+executable_name = metadata["EXECUTABLE_NAME"]
+cli_executable_name = metadata["CLI_EXECUTABLE_NAME"]
 ASSETS = ROOT / "xenon" / "assets"
 ICONS = ASSETS / "icons" / "lucide"
 SPLASH = ROOT / "packaging" / "windows" / "artwork" / "splash.png"
@@ -73,10 +75,43 @@ exe = EXE(
     contents_directory="_internal",
     icon=str(icon) if icon.is_file() else None,
 )
+# Analyze the console entry point separately. Each executable carries its
+# own startup script and Python archive; COLLECT shares external resources.
+# Do not run CLI commands through the windowed bootloader or GUI bootstrap.
+cli = Analysis(
+    [str(ROOT / "xenon" / "cli" / "__main__.py")],
+    pathex=[str(ROOT)],
+    binaries=[],
+    datas=[],
+    hiddenimports=["truststore._windows"],
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+)
+cli_pyz = PYZ(cli.pure)
+cli_exe = EXE(
+    cli_pyz,
+    cli.scripts,
+    [],
+    exclude_binaries=True,
+    name=cli_executable_name,
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=True,
+    contents_directory="_internal",
+    icon=str(icon) if icon.is_file() else None,
+)
 coll = COLLECT(
     exe,
+    cli_exe,
     a.binaries,
     a.datas,
+    cli.binaries,
+    cli.datas,
     strip=False,
     upx=False,
     name=executable_name,

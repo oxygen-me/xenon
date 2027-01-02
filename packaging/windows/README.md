@@ -20,13 +20,34 @@ The bundle is placed at:
 
 ```text
 dist/windows/<version>/bundle/xenon/xenon.exe
+dist/windows/<version>/bundle/xenon/xenon-cli.exe
 ```
 
-Close any running Xenon instance, launch the EXE directly from the bundle and
-verify startup, SVG icons, both themes, Qt, libtorrent, media workflows, settings, restart and clean
-shutdown. Keep the entire bundle directory together; the EXE alone is not
-standalone. On a clean Windows account, test the in-app dependency installation
-buttons separately.
+Close any running Xenon instance or console job. Launch `xenon.exe` directly
+from the bundle and verify startup, SVG icons, both themes, Qt, libtorrent,
+media workflows, settings, restart and clean shutdown. Both executables share
+the same `_internal` runtime directory; keep the entire bundle together.
+
+Bundle finalization also runs the actual console executable with
+`--version`, `--help`, invalid syntax and two invalid media requests.
+It checks lazy runtime imports as well as the expected exit codes and
+stdout/stderr contract before recording the bundle manifest.
+This is a startup-only check; test an actual headless media operation before
+compiling the installer:
+
+```powershell
+$cli = (Resolve-Path "dist/windows/<version>/bundle/xenon/xenon-cli.exe").Path
+& $cli --help
+& $cli --version
+& $cli inspect "C:\Media\example.mp4" --json
+$LASTEXITCODE
+```
+
+Substitute the actual build version and a local test file. For operational
+commands the GUI must be closed; help and version work even while it is
+running. See the [CLI contract](../../docs/versions/2.0/cli.md) for batching,
+cancellation, dependency discovery and output replacement. On a clean Windows account, test the in-app
+dependency installation buttons separately.
 
 The build does not copy FFmpeg, FFprobe, or yt-dlp executables from your machine.
 Xenon continues to discover and manage those dependencies at runtime.
@@ -74,15 +95,21 @@ dist/windows/<version>/installer/xenon-<version>-win-x64-setup.exe
 ```
 
 The canonical machine-wide installation is Program Files\Xenon, with
-`xenon.exe` and Xenon shortcuts. The public display name and executable
+`xenon.exe`, `xenon-cli.exe` and the existing GUI shortcuts. The console
+executable is installed, updated and removed with the rest of the bundle.
+Setup does not change PATH or add a console shortcut. For the default location,
+run `& "$env:ProgramFiles\Xenon\xenon-cli.exe" --help` in PowerShell; for a
+custom installation use that directory instead. Close or cancel running CLI
+jobs normally before upgrading or uninstalling. The public display name and executable
 name are supplied to the installer from the validated build identity.
 The app ID, registered application identifiers, existing Default Apps
 ProgIDs and authenticated-release identity remain unchanged. The release
 asset prefix is `xenon`, independent of the executable name. The bundle
-manifest records the canonical executable identity; rebuild old bundles
-rather than renaming them or reusing their manifests.
+manifest records both executable identities and hashes every bundle file;
+rebuild old GUI-only bundles rather than copying in a CLI executable or
+reusing an old manifest.
 
-**1.2.0 candidate:** complete the [1.2 release acceptance](../../docs/versions/1.2/release-checklist.md)
+**2.0.0 candidate:** complete the [2.0 release acceptance](../../docs/versions/2.0/release-checklist.md)
 and common release gates before finalizing or publishing. The permanent
 [legacy identity migration](../../docs/reference/legacy-compatibility.md)
 remains supported. Verify actual frozen Qt Multimedia playback and editor

@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = Path(__file__).resolve().parent
 # Fixed deployment identities matching the metadata and installer.
 EXECUTABLE_NAME = "xenon"
+CLI_EXECUTABLE_NAME = "xenon-cli"
 LEGACY_EXECUTABLE_NAME = "xenon-122"
 RELEASE_ASSET_PREFIX = "xenon"
 APP_ID = "me.oxygen.xenon-122"
@@ -45,6 +46,7 @@ def release_info(root=ROOT):
     if (not isinstance(DISPLAY_NAME, str) or not DISPLAY_NAME.strip()
             or metadata.get("APPLICATION_NAME") != DISPLAY_NAME
             or metadata.get("EXECUTABLE_NAME") != EXECUTABLE_NAME
+            or metadata.get("CLI_EXECUTABLE_NAME") != CLI_EXECUTABLE_NAME
             or metadata.get("RELEASE_ASSET_PREFIX") != RELEASE_ASSET_PREFIX
             or metadata.get("APPLICATION_ID") != APP_ID):
         raise BuildError("Application identity differs from the installer definition.")
@@ -137,6 +139,8 @@ def verify_bundle(bundle):
     icons = assets / "icons" / "lucide"
     if not (bundle / (EXECUTABLE_NAME + ".exe")).is_file():
         raise BuildError("Missing canonical Xenon executable in the bundle.")
+    if not (bundle / (CLI_EXECUTABLE_NAME + ".exe")).is_file():
+        raise BuildError("Missing canonical Xenon CLI executable in the bundle.")
     if any(path.name.casefold() == LEGACY_EXECUTABLE_NAME + ".exe"
            for path in bundle.iterdir()):
         raise BuildError("Legacy executable present in the canonical bundle. Rebuild from a clean output.")
@@ -175,6 +179,42 @@ def bundle_hashes(bundle):
                     stream, "sha256"
                 ).hexdigest()
     return hashes
+
+
+def smoke_test_cli(bundle, version):
+    """Check the actual console bootloader without opening a user profile."""
+    executable = bundle / (CLI_EXECUTABLE_NAME + ".exe")
+    # A build's help/version/error paths must be usable from an ordinary
+    # terminal, with no GUI, dependency discovery or profile acquisition.
+    # Also exercise lazy imports with requests that fail preflight before
+    # taking ownership or starting a network/process operation.
+    for arguments, expected in (
+        (("--version",), 0),
+        (("--help",), 0),
+        (("__invalid_command__",), 2),
+        (("inspect", ".", "--json"), 2),
+        (("download-media", "not-a-url", "-o", "smoke.mp4", "--json"), 2),
+    ):
+        try:
+            result = subprocess.run(
+                [str(executable), *arguments], cwd=bundle,
+                stdin=subprocess.DEVNULL, capture_output=True,
+                encoding="utf-8", errors="replace", timeout=60,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise BuildError(f"Frozen CLI did not exit after {arguments[0]}.") from error
+        if result.returncode != expected:
+            raise BuildError(f"Frozen CLI {arguments[0]} returned {result.returncode}; expected {expected}.")
+        if arguments == ("--version",):
+            valid = result.stdout.strip() == f"{DISPLAY_NAME} {version}" and not result.stderr.strip()
+        elif arguments == ("--help",):
+            valid = (not result.stderr.strip() and CLI_EXECUTABLE_NAME in result.stdout
+                     and all(command in result.stdout for command in
+                             ("inspect", "convert", "download", "inspect-url", "download-media")))
+        else:
+            valid = not result.stdout.strip() and "error:" in result.stderr.casefold()
+        if not valid:
+            raise BuildError(f"Unexpected output from frozen CLI {arguments[0]}.")
 
 
 def pyinstaller_version():
@@ -223,23 +263,29 @@ def finalize_bundle(output, version, *, tool_version=None):
     if manifest.exists():
         raise BuildError("Bundle manifest already exists; it will not be overwritten.")
     verify_bundle(bundle)
+    hashes = bundle_hashes(bundle)
+    smoke_test_cli(bundle, version)
+    if hashes != bundle_hashes(bundle):
+        raise BuildError("Bundle files changed during the console smoke test. Create a new bundle.")
     record = {
         "version": version,
         "app_id": APP_ID,
         "display_name": DISPLAY_NAME,
         "executable_name": EXECUTABLE_NAME,
+        "cli_executable_name": CLI_EXECUTABLE_NAME,
         "architecture": "win-x64",
         "update_signer_sha256": update_signer_pin(),
         "update_release_public_key": update_release_key(),
         "python": platform.python_version(),
         "pyinstaller": tool_version if tool_version is not None else pyinstaller_version(),
-        "sha256": bundle_hashes(bundle),
+        "sha256": hashes,
     }
     with manifest.open("x", encoding="utf-8") as stream:
         json.dump(record, stream, indent=2)
         stream.write("\n")
     print(f"Bundle: {bundle / (EXECUTABLE_NAME + '.exe')}")
-    print("Launch and test this executable before building the installer.")
+    print(f"Console: {bundle / (CLI_EXECUTABLE_NAME + '.exe')}")
+    print("Test both executables before building the installer.")
 
 
 def verified_bundle(output, version):
@@ -262,6 +308,8 @@ def verified_bundle(output, version):
         raise BuildError("Bundle display name changed or is missing. Create a new bundle.")
     if record.get("executable_name") != EXECUTABLE_NAME:
         raise BuildError("Bundle executable identity changed or is missing. Create a new bundle.")
+    if record.get("cli_executable_name") != CLI_EXECUTABLE_NAME:
+        raise BuildError("Bundle CLI executable identity changed or is missing. Create a new bundle.")
     verify_bundle(bundle)
     if record.get("sha256") != bundle_hashes(bundle):
         raise BuildError("Bundle files changed since the build. Create a new bundle.")

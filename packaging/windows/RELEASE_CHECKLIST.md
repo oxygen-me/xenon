@@ -27,7 +27,18 @@ For 1.2.0, also complete the [1.2 release acceptance](../../docs/versions/1.2/re
       build scripts, are available for the exact tagged release and any bundled
       dependencies that require source availability. Preserve notices.
 - [ ] Use a fresh build output; confirm the version in the UI and installer.
-- [ ] Smoke-test the standalone bundle before compiling the installer.
+- [ ] Smoke-test the standalone bundle before compiling the installer. Confirm
+      `xenon.exe` launches normally and `xenon-cli.exe` runs from a terminal
+      with the shared runtime, without a source checkout or installed Python.
+      Test CLI help/version, invalid syntax, real inspection and JSON/exit
+      codes, a conversion/download, overwrite decline and Ctrl+C cleanup.
+      Verify help/version while the GUI is open and that operational commands
+      refuse a busy profile.
+- [ ] Verify both executables and the shared runtime are installed, updated
+      and uninstalled together (including custom install locations); only
+      the GUI receives shortcuts/associations. Confirm the installer does not
+      alter PATH and does not silently restart a console job. Finish or
+      cancel active CLI work before an installer upgrade/uninstall.
 - [ ] Exercise saved restart-bound paths, the restart confirmation, and the
       packaged application's relaunch; verify the new process owns the same
       data directory and that staged managed tool replacements activate.

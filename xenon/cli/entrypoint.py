@@ -9,7 +9,7 @@ import sys
 
 from xenon.cli.contracts import ConversionCommand, DownloadCommand, MediaDownloadCommand
 from xenon.cli.presentation import format_conversion, format_download, format_inspection, format_remote_inspection, terminal_text
-from xenon.metadata import APPLICATION_NAME, VERSION
+from xenon.metadata import APPLICATION_NAME, CLI_EXECUTABLE_NAME, VERSION
 from xenon.shared.errors import (
     ConfigurationError, OperationCancelledError, OperationError, ValidationError,
 )
@@ -40,7 +40,7 @@ def _format(value: str) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="xenon-cli",
+        prog=CLI_EXECUTABLE_NAME,
         description="Media operations without the Xenon GUI.",
         epilog="Close the Xenon GUI and other Xenon CLI jobs before executing a media operation.",
         allow_abbrev=False,

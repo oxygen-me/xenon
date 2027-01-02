@@ -48,7 +48,20 @@ python -m xenon
 
 The local Python distribution and GUI entry point are now `xenon`. When switching an existing development checkout from the old distribution name, use a fresh virtual environment and install from this checkout with the command above to avoid a stale editable installation and launcher.
 
-The application is GUI-first; a complete CLI has not been implemented. See [Windows packaging](packaging/windows/README.md) for build and release instructions.
+The 2.0 CLI supports local and remote inspection, conversion, direct file
+downloads and media downloads, including batches and JSON output. In a
+development environment, use `python -m xenon.cli --help` or the installed
+Python console script `xenon-cli --help`. Windows 2.0 bundles and installers
+include `xenon-cli.exe` alongside the GUI. From PowerShell, use its actual
+installation path (no automatic PATH modification):
+
+```powershell
+& "$env:ProgramFiles\Xenon\xenon-cli.exe" --help
+```
+
+Close the GUI before running an operational CLI command. See the [CLI
+reference](docs/versions/2.0/cli.md) for the supported commands and
+[Windows packaging](packaging/windows/README.md) for build and release instructions.
 
 ## Project structure and tests
 

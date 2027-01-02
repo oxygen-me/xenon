@@ -3,10 +3,13 @@ import importlib.util
 import json
 import os
 import struct
+import subprocess
+import runpy
+from types import SimpleNamespace
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tests._paths import REPOSITORY_ROOT
 
@@ -19,6 +22,7 @@ SPEC.loader.exec_module(build)
 def make_bundle(path):
     files = [
         "xenon.exe",
+        "xenon-cli.exe",
         "_internal/xenon/assets/icons/lucide/example.svg",
         "_internal/xenon/assets/splash.png",
         "_internal/PySide6/plugins/platforms/qwindows.dll",
@@ -40,6 +44,7 @@ def make_metadata(root, version, app_id=build.APP_ID):
     (directory / "metadata.py").write_text(
         f"APPLICATION_NAME = {build.DISPLAY_NAME!r}\n"
         f"EXECUTABLE_NAME = {build.EXECUTABLE_NAME!r}\n"
+        f"CLI_EXECUTABLE_NAME = {build.CLI_EXECUTABLE_NAME!r}\n"
         f"RELEASE_ASSET_PREFIX = {build.RELEASE_ASSET_PREFIX!r}\n"
         f"APPLICATION_ID = {app_id!r}\n"
         f"VERSION = {version!r}\n",
@@ -85,7 +90,7 @@ class TestWindowsBuild(unittest.TestCase):
         make_metadata(self.root, "0.1.0")
         metadata = self.root / "xenon" / "metadata.py"
         original = metadata.read_text()
-        for field in ("EXECUTABLE_NAME", "RELEASE_ASSET_PREFIX"):
+        for field in ("EXECUTABLE_NAME", "CLI_EXECUTABLE_NAME", "RELEASE_ASSET_PREFIX"):
             with self.subTest(field=field), self.assertRaises(build.BuildError):
                 metadata.write_text(original + f"\n{field} = 'Xenon'\n")
                 build.release_info(self.root)
@@ -103,6 +108,52 @@ class TestWindowsBuild(unittest.TestCase):
     def test_verify_complete_bundle(self):
         bundle = make_bundle(self.root / "bundle")
         build.verify_bundle(bundle)
+
+    def test_missing_cli_executable_refuses_bundle(self):
+        bundle = make_bundle(self.root / "bundle")
+        (bundle / "xenon-cli.exe").unlink()
+        with self.assertRaisesRegex(build.BuildError, "CLI executable"):
+            build.verify_bundle(bundle)
+
+    def test_spec_builds_both_entry_points_into_one_shared_collection(self):
+        # Execute the spec with recorded build targets, without building
+        # native PyInstaller binaries or depending on installed wheel files.
+        license_file = self.root / "LICENSE"
+        license_file.write_text("synthetic license", encoding="utf-8")
+        def distribution(name):
+            return SimpleNamespace(
+                files=[] if name == "libtorrent" else [Path(name + ".dist-info/licenses/LICENSE")],
+                locate_file=lambda record: license_file,
+            )
+        def analyzed(*args, **kwargs):
+            return SimpleNamespace(pure=object(), scripts=object(), binaries=object(), datas=object())
+        analysis = Mock(side_effect=analyzed)
+        pyz = Mock(side_effect=lambda *args: object())
+        exe = Mock(side_effect=lambda *args, **kwargs: object())
+        collect = Mock()
+        with patch("importlib.metadata.distribution", side_effect=distribution):
+            result = runpy.run_path(str(build.WINDOWS / "xenon.spec"), init_globals={
+                "SPECPATH": str(build.WINDOWS), "Analysis": analysis, "PYZ": pyz,
+                "EXE": exe, "COLLECT": collect,
+            })
+        self.assertEqual(analysis.call_count, 2)
+        self.assertEqual(analysis.call_args_list[0].args[0], [str(build.ROOT / "xenon" / "__main__.py")])
+        self.assertEqual(analysis.call_args_list[1].args[0], [str(build.ROOT / "xenon" / "cli" / "__main__.py")])
+        self.assertIn("truststore._windows", analysis.call_args_list[1].kwargs["hiddenimports"])
+        self.assertEqual(pyz.call_count, 2)
+        self.assertEqual(exe.call_count, 2)
+        for call, name, console in zip(exe.call_args_list, ("xenon", "xenon-cli"), (False, True)):
+            self.assertEqual(call.kwargs["name"], name)
+            self.assertIs(call.kwargs["console"], console)
+            self.assertTrue(call.kwargs["exclude_binaries"])
+            self.assertFalse(call.kwargs["bootloader_ignore_signals"])
+            self.assertEqual(call.kwargs["contents_directory"], "_internal")
+        collect.assert_called_once()
+        self.assertEqual(collect.call_args.args, (
+            result["exe"], result["cli_exe"], result["a"].binaries, result["a"].datas,
+            result["cli"].binaries, result["cli"].datas,
+        ))
+        self.assertEqual(collect.call_args.kwargs["name"], "xenon")
 
     def test_splash_artwork_is_included_in_spec_and_required_in_bundle(self):
         spec = (build.WINDOWS / "xenon.spec").read_text(encoding="utf-8")
@@ -170,6 +221,7 @@ class TestWindowsBuild(unittest.TestCase):
             "app_id": build.APP_ID,
             "display_name": build.DISPLAY_NAME,
             "executable_name": build.EXECUTABLE_NAME,
+            "cli_executable_name": build.CLI_EXECUTABLE_NAME,
             "architecture": "win-x64",
             "sha256": build.bundle_hashes(bundle),
         }
@@ -208,6 +260,21 @@ class TestWindowsBuild(unittest.TestCase):
                 path.write_text(json.dumps(record))
                 build.verified_bundle(self.output, "0.1.0")
 
+    def test_bundle_manifest_requires_console_identity(self):
+        self.create_manifest()
+        path = self.output / "bundle-manifest.json"
+        record = json.loads(path.read_text())
+        record.pop("cli_executable_name")
+        path.write_text(json.dumps(record))
+        with self.assertRaisesRegex(build.BuildError, "CLI executable identity"):
+            build.verified_bundle(self.output, "0.1.0")
+
+    def test_modified_cli_bundle(self):
+        bundle = self.create_manifest()
+        (bundle / "xenon-cli.exe").write_bytes(b"changed")
+        with self.assertRaisesRegex(build.BuildError, "files changed"):
+            build.verified_bundle(self.output, "0.1.0")
+
     def test_version_mismatch(self):
         self.create_manifest()
         with self.assertRaisesRegex(build.BuildError, "identity/version"):
@@ -240,8 +307,10 @@ class TestWindowsBuild(unittest.TestCase):
             make_bundle(self.output / "bundle" / build.EXECUTABLE_NAME)
 
         with patch.object(build, "distribution_version", return_value="6.22.3"):
-            with patch.object(build.subprocess, "run", side_effect=fake_run):
+            with patch.object(build.subprocess, "run", side_effect=fake_run), \
+                    patch.object(build, "smoke_test_cli") as smoke:
                 build.build_bundle(self.output, "0.1.0")
+                smoke.assert_called_once_with(self.output / "bundle" / "xenon", "0.1.0")
         self.assertEqual(
             build.verified_bundle(self.output, "0.1.0"),
             self.output / "bundle" / build.EXECUTABLE_NAME,
@@ -254,10 +323,54 @@ class TestWindowsBuild(unittest.TestCase):
         package.mkdir()
         native.rename(package / "__init__.cp313-win_amd64.pyd")
         with patch.object(build, "distribution_version", return_value="6.22.3"):
-            with patch.object(build.subprocess, "run") as run:
+            with patch.object(build.subprocess, "run") as run, patch.object(build, "smoke_test_cli") as smoke:
                 build.finalize_bundle(self.output, "0.1.0")
                 run.assert_not_called()
+                smoke.assert_called_once_with(bundle, "0.1.0")
         self.assertEqual(build.verified_bundle(self.output, "0.1.0"), bundle)
+
+    def test_console_smoke_tests_output_and_exit_codes(self):
+        bundle = make_bundle(self.root / "bundle")
+        results = [
+            subprocess.CompletedProcess([], 0, stdout="Xenon 2.0.0\n", stderr=""),
+            subprocess.CompletedProcess([], 0, stdout="usage: xenon-cli inspect convert download inspect-url download-media", stderr=""),
+            subprocess.CompletedProcess([], 2, stdout="", stderr="xenon-cli: error: invalid choice"),
+            subprocess.CompletedProcess([], 2, stdout="", stderr="Error: Expected a file"),
+            subprocess.CompletedProcess([], 2, stdout="", stderr="Error: A valid HTTP or HTTPS file URL is required."),
+        ]
+        with patch.object(build.subprocess, "run", side_effect=results) as run:
+            build.smoke_test_cli(bundle, "2.0.0")
+        self.assertEqual(run.call_count, 5)
+        for call, arguments in zip(run.call_args_list, (
+            ["--version"], ["--help"], ["__invalid_command__"], ["inspect", ".", "--json"],
+            ["download-media", "not-a-url", "-o", "smoke.mp4", "--json"],
+        )):
+            self.assertEqual(call.args[0], [str(bundle / "xenon-cli.exe"), *arguments])
+            self.assertEqual(call.kwargs["cwd"], bundle)
+            self.assertTrue(call.kwargs["capture_output"])
+            self.assertEqual(call.kwargs["stdin"], subprocess.DEVNULL)
+            self.assertEqual(call.kwargs["timeout"], 60)
+
+    def test_console_smoke_test_fails_on_wrong_version_or_silent_windowed_exe(self):
+        bundle = make_bundle(self.root / "bundle")
+        for stdout in ("Xenon 1.0.0", ""):
+            with self.subTest(stdout=stdout), patch.object(build.subprocess, "run", return_value=
+                    subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")):
+                with self.assertRaisesRegex(build.BuildError, "Unexpected output"):
+                    build.smoke_test_cli(bundle, "2.0.0")
+
+    def test_console_smoke_test_fails_on_timeout(self):
+        bundle = make_bundle(self.root / "bundle")
+        with patch.object(build.subprocess, "run", side_effect=subprocess.TimeoutExpired("xenon-cli", 60)):
+            with self.assertRaisesRegex(build.BuildError, "did not exit"):
+                build.smoke_test_cli(bundle, "2.0.0")
+
+    def test_failed_console_smoke_never_creates_manifest(self):
+        make_bundle(self.output / "bundle" / "xenon")
+        with patch.object(build, "smoke_test_cli", side_effect=build.BuildError("Broken console")):
+            with self.assertRaisesRegex(build.BuildError, "Broken console"):
+                build.finalize_bundle(self.output, "2.0.0")
+        self.assertFalse((self.output / "bundle-manifest.json").exists())
 
     def test_finalize_refuses_existing_manifest(self):
         self.create_manifest()
@@ -307,6 +420,14 @@ class TestWindowsBuild(unittest.TestCase):
                 else:
                     self.assertGreaterEqual(width, 58)
                     self.assertEqual(width, height)
+
+    def test_installer_includes_console_without_extra_registration(self):
+        setup = (build.WINDOWS / "xenon.iss").read_text(encoding="utf-8")
+        self.assertIn(r'Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs', setup)
+        for section in ("Icons", "Run", "Registry"):
+            entries = setup.split(f"[{section}]", 1)[1].split("\n[", 1)[0]
+            self.assertNotIn("xenon-cli", entries)
+            self.assertNotIn("Environment", entries)
 
     def test_installer_flow_contract(self):
         # Static release guard; the Pascal script and the wizard need native tests.
@@ -438,6 +559,7 @@ class TestWindowsBuild(unittest.TestCase):
                 digest, name = line.split("|", 1)
                 actual[name] = digest
             self.assertEqual(actual, expected)
+            self.assertIn("xenon-cli.exe", actual)
             self.assertEqual(list(actual), sorted(expected))
             self.inventory_path = inventory
             installer.touch()
