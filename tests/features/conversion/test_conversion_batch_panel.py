@@ -295,3 +295,25 @@ def test_source_changes_during_inspection_discard_result(workspace, qtbot, tmp_p
     assert "Input changed" in panel._table.item(0, panel.STATUS).text()
     assert not panel._start_button.isEnabled()
     engine.convert.assert_not_called()
+
+
+def test_preferred_folder_initializes_single_and_batch_exports(workspace, qtbot, tmp_path):
+    _, _, manager, _, _, _, tools, bus, probe_service, service = workspace
+    folder = tmp_path / "exports"
+    folder.mkdir()
+    source, = files(tmp_path, "movie.mkv")
+    page = ConvertPage(event_bus=bus, task_manager=manager, capability_service=tools,
+                       conversion_service=service, media_probe_service=probe_service, default_directory=folder)
+    qtbot.addWidget(page)
+    try:
+        panel = page._batch_panel
+        assert panel._location_combo.currentData() == "shared"
+        assert panel._directory() == folder
+        page.select_file(source)
+        assert page.output_path.parent == folder
+        page.set_output_path(tmp_path / ("manual" + page.container.extension))
+        assert page.output_path.parent == tmp_path
+        page.reset_output_path()
+        assert page.output_path.parent == folder
+    finally:
+        page.dispose()

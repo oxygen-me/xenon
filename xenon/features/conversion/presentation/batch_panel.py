@@ -59,13 +59,14 @@ class ConversionBatchPanel(QWidget):
     def __init__(
         self, event_bus: EventBus, manager: TaskManager, probe_service: MediaProbeService,
         conversion_service: ConversionService, capability_service: FFmpegCapabilityService,
-        parent: QWidget | None = None,
+        parent: QWidget | None = None, *, default_directory: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self._manager = manager
         self._probe = probe_service
         self._service = conversion_service
         self._capability_service = capability_service
+        self._default_directory = default_directory
         self._entries = ()
         self._reviews = ()
         self._inspection_id = None
@@ -125,7 +126,9 @@ class ConversionBatchPanel(QWidget):
         self._location_combo.addItem("Source folders", "source")
         self._location_combo.addItem("Shared folder", "shared")
         self._location_combo.setAccessibleName("Batch output location")
-        self._directory_field = QLineEdit()
+        self._directory_field = QLineEdit(str(self._default_directory or ""))
+        if self._default_directory is not None:
+            self._location_combo.setCurrentIndex(self._location_combo.findData("shared"))
         self._directory_field.setPlaceholderText("Choose output folder")
         self._directory_field.setAccessibleName("Shared conversion output folder")
         self._browse_button = QPushButton("Choose folder…")

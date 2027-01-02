@@ -65,21 +65,19 @@ def find_container_option(
 def suggest_output_path(
     input_path: Path,
     container: ContainerOption,
+    directory: Path | None = None,
 ) -> Path:
     """Suggest a destination without replacing existing files."""
 
     stem = f"{input_path.stem}.converted"
 
-    candidate = input_path.with_name(
-        f"{stem}{container.extension}"
-    )
+    folder = directory if directory is not None else input_path.parent
+    candidate = folder / f"{stem}{container.extension}"
 
     index = 2
 
     while candidate.exists() or candidate.is_symlink():
-        candidate = input_path.with_name(
-            f"{stem}.{index}{container.extension}"
-        )
+        candidate = folder / f"{stem}.{index}{container.extension}"
 
         index += 1
 

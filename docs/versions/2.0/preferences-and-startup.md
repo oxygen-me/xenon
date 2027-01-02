@@ -1,7 +1,7 @@
 # Xenon 2.0 — preferences, Settings and startup
 
-Status: required workstream; approve schema and Settings structure before
-writing settings UI.
+Status: Settings navigation/search, scheduling, appearance, dependency catalogue
+and default output folders implemented. First-run onboarding and splash remain.
 
 ## Configuration
 
@@ -100,6 +100,37 @@ edits. Native Qt palette, stylesheet and themed icons are refreshed
 through the existing live-theme pathway, including hidden pages.
 Motion preferences will be exposed alongside working animation behavior
 rather than as dormant controls.
+
+## Default output directory checkpoint
+
+`settings.json` schema 3 adds a `directories` object with
+`download_directory` and `export_directory`. Each is null or a validated
+absolute local Windows folder path. Null preserves existing behavior:
+the system Downloads folder for media/direct downloads, download batches
+and torrent registration; source folders for single and batch conversion
+and editor exports. Schema 1 and 2 still load without rewriting the file.
+The first explicit save backs up the original version before atomically
+publishing schema 3. Unsupported, malformed and invalid documents remain
+protected. The version-specific backup is required when downgrading to an
+older client.
+
+Settings → Directories exposes both folder preferences with searchable
+rows, browsing, Save folders, Revert edits and Restore defaults. They are
+restart-bound launch defaults, not automatic destinations for every new
+job. Saving one category does not commit another category's unsaved draft,
+and the restart action remains disabled while drafts are unsaved. Resetting
+folders leaves scheduling, dependency paths and appearance unchanged.
+
+A custom download folder seeds all four download forms and the torrent
+registration dialog. A custom export folder seeds single conversion
+suggestions (including collision avoidance), shared-folder batch conversion
+and the editor export dialog. The future Images workspace should reuse this
+export preference. All workflows retain their own per-operation overrides,
+validation, confirmation and overwrite behavior. A folder preference does
+not create directories, modify existing jobs or move files; missing or
+unusable destinations are handled by the normal job validation. Keep
+existing preference documents and load them before the future onboarding
+dialog so its choices use this same schema.
 
 ## First-run and 2.0 upgrade onboarding
 

@@ -418,3 +418,12 @@ def test_selection_dialog_restores_original_partial_selection(qtbot, transfer):
     dialog._selection._all_button.click()
     dialog.accept()
     assert dialog.indices == (0, 3)
+
+
+def test_preferred_torrent_folder_initializes_destination(qtbot, tmp_path):
+    from xenon.features.torrents.presentation.import_dialog import TorrentImportDialog
+    folder = tmp_path / "transfers"
+    dialog = TorrentImportDialog(lambda path: None, default_directory=folder)
+    qtbot.addWidget(dialog)
+    assert dialog._destination.text() == str(folder)
+    assert not folder.exists()

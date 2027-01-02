@@ -31,10 +31,11 @@ class DirectBatchPanel(QWidget):
     finished = Signal()
 
     def __init__(self, event_bus: EventBus, manager: TaskManager,
-                 service: DirectDownloadService, parent=None) -> None:
+                 service: DirectDownloadService, parent=None, *, default_directory: Path | None = None) -> None:
         super().__init__(parent)
         self._manager = manager
         self._service = service
+        self._default_directory = default_directory
         self._entries = ()
         self._reviews = ()
         self._retained = ()
@@ -62,9 +63,10 @@ class DirectBatchPanel(QWidget):
         sources.body.addWidget(self._links)
         directory = QHBoxLayout()
         directory.addWidget(workspace_label("Folder", "body"))
-        self._directory_field = QLineEdit(QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.DownloadLocation,
-        ))
+        self._directory_field = QLineEdit(
+            str(self._default_directory) if self._default_directory is not None else
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        )
         self._directory_field.setAccessibleName("Batch output folder")
         directory.addWidget(self._directory_field, 1)
         self._browse_button = QPushButton("Choose folder…")

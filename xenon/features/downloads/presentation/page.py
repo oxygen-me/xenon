@@ -95,6 +95,7 @@ class DownloadPage(WorkspacePage):
         direct_download_service: DirectDownloadService | None = None,
         ffmpeg_availability_service: FFmpegAvailabilityService | None = None,
         ytdlp_availability_service: YtDlpAvailabilityService | None = None,
+        default_directory: Path | None = None,
     ) -> None:
         super().__init__("Downloads" if direct_download_service is not None else "Download media", parent)
 
@@ -106,6 +107,7 @@ class DownloadPage(WorkspacePage):
         self._extraction_service = extraction_service
         self._event_bus = event_bus
         self._direct_download_service = direct_download_service
+        self._default_directory = default_directory
         self._direct_panel: DirectDownloadPanel | None = None
         self._active_download: Task | None = None
         self._submitting_download = False
@@ -181,6 +183,7 @@ class DownloadPage(WorkspacePage):
             self.body.addWidget(self._media_workspace)
             self._direct_panel = DirectDownloadPanel(
                 self._event_bus, self._task_manager, self._direct_download_service,
+                default_directory=self._default_directory,
             )
             self._direct_panel.handoff_requested.connect(self.direct_handoff_requested.emit)
             self.body.addWidget(self._direct_panel)
@@ -208,6 +211,7 @@ class DownloadPage(WorkspacePage):
             self._event_bus, self._task_manager, self._extraction_service, self._download_service,
             ffmpeg_availability_service=self._ffmpeg_availability_service,
             ytdlp_availability_service=self._ytdlp_availability_service,
+            default_directory=self._default_directory,
         )
         media_body.addWidget(self._media_batch_panel)
         self._media_batch_panel.hide()
@@ -1101,9 +1105,8 @@ class DownloadPage(WorkspacePage):
         form.setHorizontalSpacing(Spacing.LG)
         form.setVerticalSpacing(Spacing.SM)
         self._directory_field = QLineEdit(
-            QStandardPaths.writableLocation(
-                QStandardPaths.StandardLocation.DownloadLocation
-            )
+            str(self._default_directory) if self._default_directory is not None else
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
         )
         self._directory_field.setAccessibleName("Output directory")
         self._browse_directory_button = QPushButton("Choose folder…")

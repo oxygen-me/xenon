@@ -1918,3 +1918,24 @@ def test_missing_download_cannot_handoff(saved_media_page, action):
     getattr(page, f"_{action}_output_button").click()
     callback.assert_not_called()
     assert "no longer available" in page._result_message.text()
+
+
+def test_preferred_folder_seeds_all_download_modes(event_bus, manager, service, download_service, qtbot, tmp_path):
+    from xenon.features.downloads.execution.direct_service import DirectDownloadService
+
+    folder = tmp_path / "downloads"
+    direct = Mock(spec=DirectDownloadService)
+    direct.list_retained.return_value = ()
+    page = DownloadPage(event_bus=event_bus, task_manager=manager,
+                        extraction_service=service, download_service=download_service,
+                        direct_download_service=direct, default_directory=folder)
+    qtbot.addWidget(page)
+    try:
+        fields = (page._directory_field, page._media_batch_panel._directory_field,
+                  page._direct_panel._directory_field, page._direct_panel._batch_panel._directory_field)
+        assert all(field.text() == str(folder) for field in fields)
+        fields[0].setText(str(tmp_path / "custom"))
+        assert all(field.text() == str(folder) for field in fields[1:])
+        assert not folder.exists()
+    finally:
+        page.dispose()

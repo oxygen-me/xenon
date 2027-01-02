@@ -115,7 +115,7 @@ class EditPage(WorkspacePage):
     handoff_requested = Signal(object)
 
     def __init__(self, event_bus, task_manager, media_probe_service, parent=None, *,
-                 preview_factory=MediaPreview, export_service=None, capability_service=None):
+                 preview_factory=MediaPreview, export_service=None, capability_service=None, default_directory: Path | None = None):
         super().__init__("Edit", parent)
         self.setObjectName("editPage")
         self.body.setSpacing(Spacing.MD)
@@ -141,6 +141,7 @@ class EditPage(WorkspacePage):
         self._sequence_seekable = False
         self._disposed = False
         self._last_directory = ""
+        self._default_directory = default_directory
         self._preview_load_error = ""
         self._build_ui(preview_factory)
         self._subscription = event_bus.subscribe(TaskFinished, self._on_probe_finished)
@@ -470,7 +471,8 @@ class EditPage(WorkspacePage):
         dialog = None
         request = None
         try:
-            dialog = EditExportDialog(self, self._source, self.trim_range, self._clip_track, availability.capabilities)
+            dialog = EditExportDialog(self, self._source, self.trim_range, self._clip_track, availability.capabilities,
+                                      default_directory=self._default_directory)
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 request = dialog.request
         except Exception as error:

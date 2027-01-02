@@ -12,7 +12,7 @@ from xenon.features.settings.persistence.store import AppearanceStore, SettingsS
 
 
 class SettingsService:
-    """Keep running dependency configuration stable until restart."""
+    """Keep dependency configuration and workspace defaults stable until restart."""
 
     def __init__(self, store: SettingsStore, *, event_bus: EventBus | None = None) -> None:
         self._store = store

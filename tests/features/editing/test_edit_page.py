@@ -755,3 +755,20 @@ def test_export_capability_refresh_and_fallback(editor):
         page._select_clip(page.clip_track.clips[0].clip_id)
         page._delete_clip()
     assert not page._export.isEnabled()
+
+
+def test_preferred_export_folder_seeds_dialog(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    folder = root / "exports"
+    folder.mkdir()
+    page._default_directory = folder
+    dialog = EditExportDialog(page, page.source, page.trim_range, page.clip_track,
+                              page._capability_service.availability.capabilities, default_directory=folder)
+    try:
+        assert Path(dialog._destination.text()) == folder / "video-edited.mp4"
+        dialog._format.setCurrentIndex(dialog._format.findData(".mkv"))
+        assert Path(dialog._destination.text()) == folder / "video-edited.mkv"
+        assert not list(folder.iterdir())
+    finally:
+        dialog.deleteLater()

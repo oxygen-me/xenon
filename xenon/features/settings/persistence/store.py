@@ -12,9 +12,10 @@ from uuid import uuid4
 from xenon.shared.appearance import AppearancePreferences, Theme
 from xenon.shared.errors import ConfigurationError, ValidationError
 from xenon.shared.tasks.preferences import SchedulingPreferences
-from xenon.features.settings.domain.models import ApplicationSettings, validate_settings
+from xenon.features.settings.domain.models import ApplicationSettings, DirectoryPreferences, validate_settings
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+SCHEDULING_SCHEMA_VERSION = 2
 LEGACY_SCHEMA_VERSION = 1
 MAX_SETTINGS_BYTES = 256 * 1024
 
@@ -53,11 +54,13 @@ class SettingsStore:
             if not isinstance(document, dict):
                 raise ConfigurationError("Invalid settings document.")
             version = document.get("version")
-            if type(version) is not int or version not in (LEGACY_SCHEMA_VERSION, SCHEMA_VERSION):
+            if type(version) is not int or version not in (LEGACY_SCHEMA_VERSION, SCHEDULING_SCHEMA_VERSION, SCHEMA_VERSION):
                 raise ConfigurationError("Unsupported settings version.")
             expected = {"version", "ffmpeg_directory", "ytdlp_path"}
-            if version == SCHEMA_VERSION:
+            if version >= SCHEDULING_SCHEMA_VERSION:
                 expected.add("scheduling")
+            if version == SCHEMA_VERSION:
+                expected.add("directories")
             if set(document) != expected:
                 raise ConfigurationError("Invalid settings fields.")
             paths = {}
@@ -67,14 +70,28 @@ class SettingsStore:
                     raise ConfigurationError("Invalid dependency path.")
                 paths[key] = Path(value) if value is not None else None
             scheduling = SchedulingPreferences()
-            if version == SCHEMA_VERSION:
+            if version >= SCHEDULING_SCHEMA_VERSION:
                 values = document["scheduling"]
                 if not isinstance(values, dict) or set(values) != {
                     field.name for field in fields(SchedulingPreferences)
                 }:
                     raise ConfigurationError("Invalid scheduling fields.")
                 scheduling = SchedulingPreferences(**values)
-            settings = ApplicationSettings(**paths, scheduling=scheduling)
+            directories = DirectoryPreferences()
+            if version == SCHEMA_VERSION:
+                values = document["directories"]
+                if not isinstance(values, dict) or set(values) != {
+                    field.name for field in fields(DirectoryPreferences)
+                }:
+                    raise ConfigurationError("Invalid directory preferences.")
+                for key, value in values.items():
+                    if value is not None and (not isinstance(value, str) or not value):
+                        raise ConfigurationError("Invalid output directory.")
+                directories = DirectoryPreferences(**{
+                    key: Path(value) if value is not None else None
+                    for key, value in values.items()
+                })
+            settings = ApplicationSettings(**paths, scheduling=scheduling, directories=directories)
             validate_settings(settings)
             return settings, version, data
         except (ValueError, UnicodeError, RecursionError, ValidationError) as error:
@@ -88,6 +105,10 @@ class SettingsStore:
             value = getattr(settings, key)
             document[key] = str(value) if value is not None else None
         document["scheduling"] = asdict(settings.scheduling)
+        document["directories"] = {
+            field.name: str(path) if (path := getattr(settings.directories, field.name)) is not None else None
+            for field in fields(DirectoryPreferences)
+        }
         data = json.dumps(document, indent=2, ensure_ascii=True).encode("utf-8") + b"\n"
         if len(data) > MAX_SETTINGS_BYTES:
             raise ValidationError("Settings file is too large.")
@@ -97,8 +118,8 @@ class SettingsStore:
         data = self._encode(settings)
         # Refuse to overwrite unreadable or unsupported existing configuration.
         _, version, original = self._read()
-        if version == LEGACY_SCHEMA_VERSION:
-            self._backup("v1", original)
+        if version in (LEGACY_SCHEMA_VERSION, SCHEDULING_SCHEMA_VERSION):
+            self._backup(f"v{version}", original)
         self._write(data)
 
     def recover_defaults(self) -> Path:

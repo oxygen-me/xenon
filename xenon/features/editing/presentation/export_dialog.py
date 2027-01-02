@@ -28,10 +28,11 @@ def _destination_identity(path):
 class EditExportDialog(ActionPopup):
     """Configure an immutable range or track, using cached capabilities."""
 
-    def __init__(self, parent, source, trim, track, capabilities):
+    def __init__(self, parent, source, trim, track, capabilities, *, default_directory: Path | None = None):
         super().__init__(parent)
         self.setFixedWidth(520)
         self._source = source
+        self._default_directory = default_directory if default_directory is not None else source.path.parent
         self._trim = trim
         self._track = track
         self._capabilities = capabilities
@@ -149,9 +150,9 @@ class EditExportDialog(ActionPopup):
                 try:
                     path = Path(text).with_suffix(extension)
                 except ValueError:
-                    path = self._source.path.with_name(self._source.path.stem + "-edited" + extension)
+                    path = self._default_directory / (self._source.path.stem + "-edited" + extension)
             else:
-                path = self._source.path.with_name(self._source.path.stem + "-edited" + extension)
+                path = self._default_directory / (self._source.path.stem + "-edited" + extension)
             self._destination.setText(str(path))
         self._refresh_controls()
         self._fit_contents()

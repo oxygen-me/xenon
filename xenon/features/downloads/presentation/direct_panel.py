@@ -40,12 +40,14 @@ class DirectDownloadPanel(QWidget):
 
     def __init__(
         self, event_bus: EventBus, task_manager: TaskManager,
-        service: DirectDownloadService, parent: QWidget | None = None,
+        service: DirectDownloadService, parent: QWidget | None = None, *,
+        default_directory: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("directDownloadPanel")
         self._manager = task_manager
         self._service = service
+        self._default_directory = default_directory
         self._task: Task | None = None
         self._result: DirectDownloadResult | None = None
         self._records: tuple[RetainedDirectDownload, ...] = ()
@@ -83,7 +85,7 @@ class DirectDownloadPanel(QWidget):
         single.addWidget(self._build_transfer())
         single.addWidget(self._build_result())
         layout.addWidget(self._single_workspace)
-        self._batch_panel = DirectBatchPanel(event_bus, task_manager, service, self)
+        self._batch_panel = DirectBatchPanel(event_bus, task_manager, service, self, default_directory=default_directory)
         self._batch_panel.finished.connect(self.refresh_retained)
         self._batch_panel.hide()
         layout.addWidget(self._batch_panel)
@@ -188,9 +190,10 @@ class DirectDownloadPanel(QWidget):
         form = QFormLayout()
         form.setHorizontalSpacing(Spacing.LG)
         form.setVerticalSpacing(Spacing.SM)
-        self._directory_field = QLineEdit(QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.DownloadLocation,
-        ))
+        self._directory_field = QLineEdit(
+            str(self._default_directory) if self._default_directory is not None else
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        )
         self._directory_field.setAccessibleName("Direct download output directory")
         self._browse_button = QPushButton("Choose folder…")
         self._browse_button.clicked.connect(self._browse)

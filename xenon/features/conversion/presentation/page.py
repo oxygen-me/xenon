@@ -128,6 +128,7 @@ class ConvertPage(WorkspacePage):
             task_manager: TaskManager | None = None,
             conversion_service: ConversionService | None = None,
             media_probe_service: MediaProbeService | None = None,
+            default_directory: Path | None = None,
     ) -> None:
         super().__init__("Convert media", parent)
 
@@ -159,6 +160,7 @@ class ConvertPage(WorkspacePage):
         self._capability_service = capability_service
         self._task_manager = task_manager
         self._conversion_service = conversion_service
+        self._default_directory = default_directory
 
         self._capability_subscription = None
         self._task_subscriptions = ()
@@ -347,6 +349,7 @@ class ConvertPage(WorkspacePage):
             self._batch_panel = ConversionBatchPanel(
                 self._event_bus, self._task_manager, self._media_probe_service,
                 self._conversion_service, self._capability_service,
+                default_directory=self._default_directory,
             )
             self.body.addWidget(self._batch_panel)
             self._batch_panel.hide()
@@ -642,6 +645,7 @@ class ConvertPage(WorkspacePage):
             output_path = suggest_output_path(
                 path,
                 self.container,
+                self._default_directory,
             )
 
         self.show_single_mode()
@@ -763,6 +767,7 @@ class ConvertPage(WorkspacePage):
         path = suggest_output_path(
             self._input_path,
             self.container,
+            self._default_directory,
         )
 
         self._apply_output_path(

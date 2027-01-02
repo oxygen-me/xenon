@@ -59,12 +59,13 @@ class MediaBatchPanel(QWidget):
         self, event_bus: EventBus, manager: TaskManager,
         extraction_service: RemoteExtractionService, download_service: DownloadService, *,
         ffmpeg_availability_service=None, ytdlp_availability_service=None,
-        parent: QWidget | None = None,
+        parent: QWidget | None = None, default_directory: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self._manager = manager
         self._extraction_service = extraction_service
         self._download_service = download_service
+        self._default_directory = default_directory
         self._ffmpeg = ffmpeg_availability_service
         self._ytdlp = ytdlp_availability_service
         self._entries = ()
@@ -136,9 +137,10 @@ class MediaBatchPanel(QWidget):
         self._mode_combo.setAccessibleName("Batch content")
         self._container_combo = QComboBox()
         self._container_combo.setAccessibleName("Default batch output format")
-        self._directory_field = QLineEdit(QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.DownloadLocation,
-        ))
+        self._directory_field = QLineEdit(
+            str(self._default_directory) if self._default_directory is not None else
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        )
         self._directory_field.setAccessibleName("Media batch output folder")
         self._browse_button = QPushButton("Choose folder…")
         self._browse_button.clicked.connect(self._browse)

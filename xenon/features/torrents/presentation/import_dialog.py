@@ -26,7 +26,8 @@ class TorrentImportDialog(QDialog):
     """Collect a request; the caller owns registration and native operations."""
 
     def __init__(self, inspect: Callable[[Path], TorrentMetadata], parent=None,
-                 *, allow_magnets: bool = False, initial_source: Path | str | None = None):
+                 *, allow_magnets: bool = False, initial_source: Path | str | None = None,
+                 default_directory: Path | None = None):
         super().__init__(parent)
         self._inspect = inspect
         self._allow_magnets = allow_magnets
@@ -62,7 +63,10 @@ class TorrentImportDialog(QDialog):
         self._selection.hide()
 
         destination_section = WorkspaceSection("Save to folder", framed=True)
-        self._destination = QLineEdit(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))
+        self._destination = QLineEdit(
+            str(default_directory) if default_directory is not None else
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+        )
         self._destination.setAccessibleName("Save to folder")
         destination_browse = QPushButton("Choose folder…")
         destination_browse.clicked.connect(self._browse_destination)

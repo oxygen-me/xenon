@@ -142,3 +142,14 @@ def test_multiple_filename_suffixes(tmp_path):
     assert suggest_output_path(source, option).name == (
         "video.final.converted.mp4"
     )
+
+def test_suggest_output_in_preferred_folder_avoids_collisions(tmp_path):
+    folder = tmp_path / "exports"
+    folder.mkdir()
+    (folder / "video.converted.mp4").write_bytes(b"existing")
+    source = tmp_path / "source" / "video.mkv"
+    option = find_container_option(".mp4")
+    destination = suggest_output_path(source, option, folder)
+    assert destination == folder / "video.converted.2.mp4"
+    assert not destination.exists()
+    assert (folder / "video.converted.mp4").read_bytes() == b"existing"

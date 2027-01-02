@@ -28,6 +28,8 @@ class TestSettingsCatalogue(TestCase):
         self.assertEqual(self.matches("release page"), {"application_updates"})
         self.assertEqual(self.matches("concurrency"), {entry.key for entry in SCHEDULING_ENTRIES})
         self.assertEqual(self.matches("simultaneous direct"), {"max_concurrent_downloads"})
+        self.assertEqual(self.matches("default download folder"), {"download_directory"})
+        self.assertEqual(self.matches("default export folder"), {"export_directory"})
 
     def test_unknown_query_and_empty_query(self):
         self.assertEqual(self.matches("concurrency unicorn"), set())

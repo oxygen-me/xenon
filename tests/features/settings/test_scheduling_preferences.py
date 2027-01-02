@@ -60,7 +60,7 @@ class TestSchedulingPreferences(unittest.TestCase):
         self.store.save(settings)
         self.assertEqual(self.store.load(), settings)
         document = json.loads(self.path.read_bytes())
-        self.assertEqual(document["version"], 2)
+        self.assertEqual(document["version"], 3)
         self.assertEqual(document["scheduling"], asdict(self.preferences))
         self.assertEqual(document["ffmpeg_directory"], str(loaded.ffmpeg_directory))
         self.assertEqual(document["ytdlp_path"], str(loaded.ytdlp_path))
@@ -106,7 +106,7 @@ class TestSchedulingPreferences(unittest.TestCase):
                 with self.assertRaises(ConfigurationError):
                     self.store.save(ApplicationSettings())
                 self.assertEqual(self.path.read_bytes(), original)
-        for data in (json.dumps({**valid, "version": 3}),
+        for data in (json.dumps({**valid, "version": 4}),
                      json.dumps(valid).replace('"max_concurrent_downloads": 4',
                                                '"max_concurrent_downloads": 4, "max_concurrent_downloads": 4')):
             self.path.write_text(data, encoding="utf-8")

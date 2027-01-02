@@ -10,6 +10,7 @@ from xenon.shared.dependencies import DEPENDENCIES
 class SettingsCategory(StrEnum):
     APPEARANCE = "appearance"
     TASKS = "tasks"
+    DIRECTORIES = "directories"
     DEPENDENCIES = "dependencies"
     UPDATES = "updates"
 
@@ -17,6 +18,7 @@ class SettingsCategory(StrEnum):
 CATEGORY_LABELS = {
     SettingsCategory.APPEARANCE: "Appearance",
     SettingsCategory.TASKS: "Tasks",
+    SettingsCategory.DIRECTORIES: "Directories",
     SettingsCategory.DEPENDENCIES: "Dependencies",
     SettingsCategory.UPDATES: "Updates",
 }
@@ -25,6 +27,7 @@ CATEGORY_LABELS = {
 CATEGORY_KEYWORDS = {
     SettingsCategory.APPEARANCE: "theme display interface",
     SettingsCategory.TASKS: "task scheduling concurrency limits performance",
+    SettingsCategory.DIRECTORIES: "default destinations output folders save location paths",
     SettingsCategory.DEPENDENCIES: "dependency media tools",
     SettingsCategory.UPDATES: "application update upgrade",
 }
@@ -86,6 +89,12 @@ ENTRIES = {entry.key: entry for entry in (
                  "Custom highlight, selection and focus color; applies immediately.",
                  "colour picker hex rgb tint highlight selection focus palette default reset ui visual"),
     *SCHEDULING_ENTRIES,
+    SettingEntry("download_directory", SettingsCategory.DIRECTORIES, "Download folder",
+                 "Initial destination for direct and media downloads, batches and torrents.",
+                 "download directory default location save folder transfers"),
+    SettingEntry("export_directory", SettingsCategory.DIRECTORIES, "Export folder",
+                 "Initial destination for single and batch conversions and editor exports.",
+                 "convert edit directory default location output folder render save"),
     *(SettingEntry(
         spec.search_key, SettingsCategory.DEPENDENCIES, spec.title, spec.purpose,
         " ".join((spec.provider, *spec.features, spec.key.replace("-", ""),

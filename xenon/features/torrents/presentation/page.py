@@ -33,7 +33,7 @@ class TorrentPage(WorkspacePage):
 
     TRANSFER_ID_ROLE = Qt.ItemDataRole.UserRole
 
-    def __init__(self, parent: QWidget | None = None, *, inspect=None, allow_magnets=False) -> None:
+    def __init__(self, parent: QWidget | None = None, *, inspect=None, allow_magnets=False, default_directory: Path | None = None) -> None:
         super().__init__("Torrents", parent)
         self._disposed = False
         self._pending_ids: frozenset[str] = frozenset()
@@ -42,6 +42,7 @@ class TorrentPage(WorkspacePage):
         self._selecting = False
         self._inspect = inspect
         self._allow_magnets = allow_magnets
+        self._default_directory = default_directory
         self._items: dict[str, QTreeWidgetItem] = {}
         self._transfers: dict[str, TorrentTransfer] = {}
         self.setObjectName("torrentPage")
@@ -228,7 +229,7 @@ class TorrentPage(WorkspacePage):
         dialog = None
         try:
             dialog = TorrentImportDialog(self._inspect, self, allow_magnets=self._allow_magnets,
-                                         initial_source=source)
+                                         initial_source=source, default_directory=self._default_directory)
             if dialog.exec() and dialog.request is not None and not self._disposed and self.isEnabled():
                 self.registration_requested.emit(dialog.request)
         finally:

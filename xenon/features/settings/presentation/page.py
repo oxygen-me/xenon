@@ -19,7 +19,7 @@ from xenon.shared.events.types import (
 from xenon.application.dependencies.catalogue import ManagedDependencyCatalogue
 from xenon.shared.dependencies import DEPENDENCIES, ManagedOperation
 from xenon.shared.events.types import FFmpegAvailabilityChanged, FFmpegCapabilitiesChanged, YtDlpAvailabilityChanged
-from xenon.features.settings.domain.models import ApplicationSettings
+from xenon.features.settings.domain.models import ApplicationSettings, DirectoryPreferences
 from xenon.shared.tasks.preferences import SchedulingPreferences, SCHEDULING_MAXIMUMS
 from xenon.features.settings.presentation.catalogue import (
     CATEGORY_LABELS, ENTRIES, SCHEDULING_ENTRIES, SettingsCategory,
@@ -79,6 +79,7 @@ class SettingsPage(WorkspacePage):
         if appearance_service is not None:
             self._build_appearance()
         self._build_scheduling()
+        self._build_directories()
         self._build_tools(dependency_recovery)
         self._build_paths()
         if update_root is not None and request_update_install is not None and task_manager is not None:
@@ -104,6 +105,7 @@ class SettingsPage(WorkspacePage):
         )
         self._refresh_managed()
         self._populate_scheduling(self._service.saved.scheduling)
+        self._populate_directories(self._service.saved.directories)
         self.revert()
         self._availability_changed()
         self._apply_settings_filter()
@@ -241,6 +243,7 @@ class SettingsPage(WorkspacePage):
         )
 
     def _update_restart_button(self, dirty):
+        dirty = dirty or self._directories_dirty() or self._service.saved.directories != self._directory_baseline
         required = self._request_restart is not None and self._restart_required()
         self._restart_button.setVisible(required)
         self._restart_button.setEnabled(
@@ -466,6 +469,167 @@ class SettingsPage(WorkspacePage):
             return
         self._populate_scheduling(self._service.saved.scheduling)
         self._set_scheduling_feedback("Limits saved and applied.", FeedbackTone.SUCCESS)
+        self._update_notice()
+
+    def _build_directories(self):
+        section = WorkspaceSection("Default output folders", framed=True)
+        section.body.addWidget(workspace_label(
+            "These are initial suggestions for new jobs. You can still choose a different "
+            "destination per operation. Saved changes take effect after restart.",
+            "secondary",
+        ))
+        self._directory_baseline = self._service.saved.directories
+        self._directory_fields = {}
+        self._directory_browse_buttons = []
+        rows = {}
+        for key, placeholder in (
+            ("download_directory", "System Downloads folder"),
+            ("export_directory", "Same folder as the source file"),
+        ):
+            entry = ENTRIES[key]
+            row = QWidget()
+            column = QVBoxLayout(row)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(Spacing.XS)
+            label = workspace_label(entry.title, "body")
+            column.addWidget(label)
+            column.addWidget(workspace_label(entry.description, "secondary"))
+            line = QHBoxLayout()
+            field = QLineEdit(str(getattr(self._directory_baseline, key) or ""))
+            field.setPlaceholderText(placeholder)
+            field.setAccessibleName(entry.title)
+            field.setClearButtonEnabled(True)
+            label.setBuddy(field)
+            browse = QPushButton("Choose folder…")
+            browse.clicked.connect(lambda checked=False, target=field:
+                                   self._browse_directory_preference(target))
+            line.addWidget(field, 1)
+            line.addWidget(browse)
+            column.addLayout(line)
+            section.body.addWidget(row)
+            self._directory_fields[key] = field
+            self._directory_browse_buttons.append(browse)
+            rows[key] = row
+
+        self._directory_notice = self._feedback_label()
+        self._directory_active = self._label("")
+        self._directory_feedback = self._feedback_label()
+        section.body.addWidget(self._directory_notice)
+        section.body.addWidget(self._directory_active)
+        section.body.addWidget(self._directory_feedback)
+        self._directory_feedback.hide()
+        actions = QHBoxLayout()
+        self._save_directories_button = QPushButton("Save folders")
+        self._save_directories_button.setProperty("primaryAction", True)
+        self._revert_directories_button = QPushButton("Revert edits")
+        self._default_directories_button = QPushButton("Restore defaults")
+        for button, callback in (
+            (self._save_directories_button, self.save_directories),
+            (self._revert_directories_button, self.revert_directories),
+            (self._default_directories_button, self.restore_directory_defaults),
+        ):
+            button.clicked.connect(callback)
+            actions.addWidget(button)
+        actions.addStretch()
+        section.body.addLayout(actions)
+        self._register_section(SettingsCategory.DIRECTORIES, section, tuple(rows), rows=rows)
+        for field in self._directory_fields.values():
+            field.textChanged.connect(self._directory_field_changed)
+
+    def _browse_directory_preference(self, field):
+        if self._disposed:
+            return
+        directory = QFileDialog.getExistingDirectory(self, "Choose output folder", field.text())
+        if directory and not self._disposed:
+            field.setText(directory)
+
+    def _directories_dirty(self):
+        return any(field.text() != str(getattr(self._directory_baseline, key) or "")
+                   for key, field in self._directory_fields.items())
+
+    def _directory_field_changed(self, *_):
+        self._directory_feedback.hide()
+        self._update_directory_draft()
+
+    def _update_directory_draft(self):
+        dirty = self._directories_dirty()
+        conflict = self._service.saved.directories != self._directory_baseline
+        error = self._service.startup_error
+        message = (
+            "Settings must be recovered before saving folders." if error else
+            "Saved folders changed elsewhere. Revert edits to reload them." if conflict else
+            "Unsaved folder preferences." if dirty else
+            "Saved folders take effect after restart." if self._service.active.directories != self._service.saved.directories else
+            "Current folder preferences are active."
+        )
+        self._directory_notice.set_feedback(
+            message, FeedbackTone.WARNING if error or conflict or dirty else FeedbackTone.NEUTRAL,
+        )
+        self._save_directories_button.setEnabled(not self._disposed and dirty and not error and not conflict)
+        self._revert_directories_button.setEnabled(not self._disposed and (dirty or conflict))
+        self._default_directories_button.setEnabled(
+            not self._disposed and any(field.text() for field in self._directory_fields.values())
+        )
+        active, saved = self._service.active.directories, self._service.saved.directories
+        if active != saved:
+            self._directory_active.setText(
+                f"Active download folder: {active.download_directory or 'System Downloads'}\n"
+                f"Active export folder: {active.export_directory or 'Source folders'}"
+            )
+        self._directory_active.setVisible(active != saved)
+        self._update_restart_button(self._path_dirty() or self._scheduling_dirty()
+                                    or self._service.saved.scheduling != self._scheduling_baseline)
+
+    def _populate_directories(self, preferences):
+        self._directory_baseline = preferences
+        for key, field in self._directory_fields.items():
+            with QSignalBlocker(field):
+                field.setText(str(getattr(preferences, key) or ""))
+        self._update_directory_draft()
+
+    def _sync_directories_saved(self):
+        saved = self._service.saved.directories
+        if not self._directories_dirty():
+            self._populate_directories(saved)
+        else:
+            self._update_directory_draft()
+
+    def revert_directories(self):
+        if self._disposed or not self.isEnabled():
+            return
+        self._populate_directories(self._service.saved.directories)
+        self._directory_feedback.hide()
+
+    def restore_directory_defaults(self):
+        if self._disposed or not self.isEnabled():
+            return
+        for field in self._directory_fields.values():
+            with QSignalBlocker(field):
+                field.clear()
+        self._directory_feedback.hide()
+        self._update_directory_draft()
+
+    def save_directories(self):
+        if self._disposed or not self.isEnabled() or not self._save_directories_button.isEnabled():
+            return
+        if self._service.saved.directories != self._directory_baseline:
+            self._update_directory_draft()
+            return
+        try:
+            directories = DirectoryPreferences(**{
+                key: Path(field.text()) if field.text() else None
+                for key, field in self._directory_fields.items()
+            })
+            self._service.save(replace(self._service.saved, directories=directories))
+        except XenonError as error:
+            self._directory_feedback.set_feedback(str(error), FeedbackTone.ERROR)
+            self._directory_feedback.show()
+            return
+        self._populate_directories(self._service.saved.directories)
+        message = ("Folders saved. Restart to apply." if self._service.active.directories != self._service.saved.directories
+                   else "Folders saved.")
+        self._directory_feedback.set_feedback(message, FeedbackTone.SUCCESS)
+        self._directory_feedback.show()
         self._update_notice()
 
     def _build_tools(self, dependency_recovery):
@@ -881,6 +1045,8 @@ class SettingsPage(WorkspacePage):
             return
         self._populate_scheduling(self._service.saved.scheduling)
         self._set_scheduling_feedback("")
+        self._populate_directories(self._service.saved.directories)
+        self._directory_feedback.hide()
         self._populate(self._service.saved)
         self.show_category(SettingsCategory.DEPENDENCIES)
         self._set_path_feedback(f"Settings recovered. Original saved to {backup}", FeedbackTone.SUCCESS)
@@ -966,6 +1132,7 @@ class SettingsPage(WorkspacePage):
         self._notice.setVisible(bool(message))
         self._restart_notice_row.setVisible(bool(message))
         self._sync_scheduling_saved()
+        self._sync_directories_saved()
         self._update_path_draft()
 
     def _availability_changed(self, event=None):
@@ -1010,7 +1177,9 @@ class SettingsPage(WorkspacePage):
             self._reset_accent_button.setEnabled(False)
         for button in self._category_buttons.values():
             button.setEnabled(False)
-        for field in self._scheduling_fields.values():
+        for field in (*self._scheduling_fields.values(), *self._directory_fields.values(),
+                      *self._directory_browse_buttons, self._save_directories_button,
+                      self._revert_directories_button, self._default_directories_button):
             field.setEnabled(False)
         for button in (self._save_scheduling_button, self._revert_scheduling_button, self._defaults_scheduling_button):
             button.setEnabled(False)

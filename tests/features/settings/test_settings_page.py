@@ -816,3 +816,60 @@ def test_rollback_rejects_copy_disappearing_during_confirmation(context, qtbot, 
     assert "state changed" in page._install_feedback.text() or "no longer available" in page._install_feedback.text()
     assert controls.archive_row.isHidden()
     page.dispose()
+
+
+def test_directory_settings_keep_other_drafts_and_require_restart(context):
+    from xenon.features.settings.domain.models import DirectoryPreferences
+    from xenon.features.settings.presentation.catalogue import SettingsCategory
+
+    page, service, store = context
+    page._ffmpeg_path.setText(r"C:\Tools")
+    page._scheduling_fields["max_concurrent_conversions"].setValue(3)
+    page.show_category(SettingsCategory.DIRECTORIES)
+    fields = page._directory_fields
+    fields["download_directory"].setText(r"D:\Downloads")
+    fields["export_directory"].setText(r"E:\Exports")
+    assert page._save_directories_button.isEnabled()
+    page._settings_search.setText("default export folder")
+    rows = next(rows for category, _, _, rows in page._sections if category is SettingsCategory.DIRECTORIES)
+    assert rows["download_directory"].isHidden()
+    assert not rows["export_directory"].isHidden()
+    page._save_directories_button.click()
+    assert service.saved.directories == DirectoryPreferences(Path(r"D:\Downloads"), Path(r"E:\Exports"))
+    assert service.active.directories == DirectoryPreferences()
+    assert service.saved.ffmpeg_directory is None
+    assert service.saved.scheduling == ApplicationSettings().scheduling
+    assert page._ffmpeg_path.text() == r"C:\Tools"
+    assert page._scheduling_fields["max_concurrent_conversions"].value() == 3
+    assert not page._restart_button.isEnabled()
+    page.revert()
+    page.revert_scheduling()
+    assert page._restart_button.isEnabled()
+    assert not page._directory_active.isHidden()
+    assert "System Downloads" in page._directory_active.text()
+    page.restore_directory_defaults()
+    assert not page._restart_button.isEnabled()
+    assert all(not field.text() for field in fields.values())
+    page.revert_directories()
+    assert page._restart_button.isEnabled()
+    assert fields["download_directory"].text() == r"D:\Downloads"
+    page.restore_directory_defaults()
+    page.save_directories()
+    assert not service.restart_required
+    assert service.saved.directories == DirectoryPreferences()
+    assert store.save.call_count == 2
+
+
+def test_directory_settings_validation_preserves_saved_config(qtbot, tmp_path):
+    from xenon.features.settings.domain.models import DirectoryPreferences
+
+    service = SettingsService(SettingsStore(tmp_path / "settings.json"))
+    page = SettingsPage(service, EventBus(), Mock(availability=FFmpegAvailability()),
+                        Mock(availability=YtDlpAvailability()))
+    qtbot.addWidget(page)
+    page._directory_fields["export_directory"].setText("relative")
+    page.save_directories()
+    assert "absolute local output directory" in page._directory_feedback.text()
+    assert service.saved.directories == DirectoryPreferences()
+    assert not (tmp_path / "settings.json").exists()
+    page.dispose()

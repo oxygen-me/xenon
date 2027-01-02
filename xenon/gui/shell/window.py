@@ -24,6 +24,7 @@ from xenon.application.launch.request import LaunchRequest, MAX_PENDING
 from xenon.features.torrents.domain.models import TorrentRequest
 from xenon.features.library.presentation.page import LibraryPage
 from xenon.features.settings.presentation.page import SettingsPage
+from xenon.features.settings.domain.models import DirectoryPreferences
 from xenon.features.settings.application.service import AppearanceService, SettingsService
 from xenon.features.library.application.service import LibraryService
 from xenon.features.library.persistence.preferences import LibraryPreferencesStore
@@ -231,6 +232,8 @@ class Shell(QMainWindow):
         )
 
     def _register_pages(self) -> None:
+        directories = (self._settings_service.active.directories if self._settings_service is not None
+                       else DirectoryPreferences())
         self._home_page = HomePage(
             event_bus=self._event_bus,
             task_manager=self._task_manager,
@@ -273,6 +276,7 @@ class Shell(QMainWindow):
             ),
             conversion_service=self._conversion_service,
             media_probe_service=self._media_probe_service,
+            default_directory=directories.export_directory,
         )
 
         self._convert_page.handoff_requested.connect(
@@ -289,6 +293,7 @@ class Shell(QMainWindow):
             media_probe_service=self._media_probe_service,
             export_service=self._edit_service,
             capability_service=self._ffmpeg_capability_service,
+            default_directory=directories.export_directory,
         )
         self._edit_page.handoff_requested.connect(
             lambda request: self._dispatch_handoff(request, self._edit_page.set_handoff_error)
@@ -303,6 +308,7 @@ class Shell(QMainWindow):
             direct_download_service=self._direct_download_service,
             ffmpeg_availability_service=self._ffmpeg_availability_service,
             ytdlp_availability_service=self._ytdlp_availability_service,
+            default_directory=directories.download_directory,
         )
         self._download_page.handoff_requested.connect(
             lambda request: self._dispatch_handoff(request, self._download_page.set_handoff_error)
@@ -323,7 +329,8 @@ class Shell(QMainWindow):
         )
 
         if self._torrent_service is not None:
-            self._torrent_page = TorrentPage(inspect=self._torrent_service.inspect, allow_magnets=self._allow_magnets)
+            self._torrent_page = TorrentPage(inspect=self._torrent_service.inspect, allow_magnets=self._allow_magnets,
+                                             default_directory=directories.download_directory)
             self._torrent_page.registration_requested.connect(self._register_torrent)
             self._torrent_page.action_requested.connect(self._torrent_action)
             self._torrent_page.selection_requested.connect(self._select_torrent_files)
