@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from xenon.features.editing.domain.models import EditExportMode, SequenceEditRequest, TrimRange
 from xenon.features.editing.domain.timeline import ClipTrack, TimelineClip
+from xenon.features.editing.domain.multitrack import EditTimeline, LaneKind
 from xenon.features.editing.execution.engine import EditEngine
 from xenon.features.editing.execution.sequence import (
     RenderInterval, build_concat_command, build_interval_command, render_intervals,
@@ -72,13 +73,20 @@ class TestSequenceExport(unittest.TestCase):
         )
 
     def test_arrangement_is_coalesced_and_gaps_are_explicit(self):
-        self.assertEqual(render_intervals(self.track), (
+        self.assertEqual(render_intervals(EditTimeline.from_source(self.source, self.track)), (
             RenderInterval(0, 500, None),
             RenderInterval(500, 2000, TrimRange(4000, 6000)),
             RenderInterval(2500, 500, None),
             RenderInterval(3000, 2000, TrimRange(1000, 3000)),
         ))
         self.assertEqual(self.request.duration_ms, 5000)
+
+    def test_legacy_renderer_rejects_independent_arrangement(self):
+        timeline = EditTimeline.from_source(self.source, self.track)
+        selected = timeline.lane(LaneKind.AUDIO).clips[0]
+        detached = timeline.unlink(selected.clip_id).move(selected.clip_id, 0)
+        with self.assertRaisesRegex(ValidationError, "separate-lane rendering"):
+            render_intervals(detached)
 
     def test_invalid_sequence_requests_and_missing_capabilities(self):
         for request in (
@@ -100,7 +108,7 @@ class TestSequenceExport(unittest.TestCase):
 
     def test_commands_have_fixed_maps_and_local_safe_inputs(self):
         plan = resolve_edit_plan(self.request, self.capabilities)
-        gap, clip, *_ = render_intervals(self.track)
+        gap, clip, *_ = render_intervals(EditTimeline.from_source(self.source, self.track))
         intermediate = self.root / "segment-00000001.nut"
         args = build_interval_command(Path("ffmpeg"), plan, clip, intermediate)
         self.assertEqual(args[args.index("-ss")+1], "4.000")

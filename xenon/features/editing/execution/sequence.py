@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from xenon.features.editing.domain.models import EditPlan, SequenceEditRequest, TrimRange
-from xenon.features.editing.domain.timeline import ClipTrack
+from xenon.features.editing.domain.composition import plan_timeline
+from xenon.features.editing.domain.multitrack import EditTimeline
 from xenon.features.editing.execution.command import _base_command, _precise_encoders, _seconds
-from xenon.shared.errors import FFmpegVerificationError, FileOperationError
+from xenon.shared.errors import FFmpegVerificationError, FileOperationError, ValidationError
 from xenon.shared.media.models import AudioStream, MediaInfo, VideoStream
 
 
@@ -22,25 +23,21 @@ class RenderInterval:
     source_range: TrimRange | None
 
 
-def render_intervals(track: ClipTrack) -> tuple[RenderInterval, ...]:
-    """Coalesce continuous source ranges; represent every gap explicitly."""
-    result = []
-    end = 0
-    for clip in track.clips:
-        if clip.start_ms > end:
-            result.append(RenderInterval(end, clip.start_ms - end, None))
-        previous = result[-1] if result else None
-        if (previous is not None and previous.source_range is not None
-                and clip.start_ms == end
-                and previous.source_range.end_ms == clip.source_range.start_ms):
-            result[-1] = RenderInterval(
-                previous.start_ms, previous.duration_ms + clip.duration_ms,
-                TrimRange(previous.source_range.start_ms, clip.source_range.end_ms),
-            )
-        else:
-            result.append(RenderInterval(clip.start_ms, clip.duration_ms, clip.source_range))
-        end = clip.end_ms
-    return tuple(result)
+def render_intervals(timeline: EditTimeline) -> tuple[RenderInterval, ...]:
+    """Bridge the new planner to the existing synchronized renderer.
+
+    The old combined-stream renderer cannot safely consume independent
+    lanes. Reject them explicitly until the separate-lane renderer is
+    integrated; never silently fall back to the video or audio arrangement.
+    """
+    if timeline.equivalent_single_track() is None:
+        raise ValidationError("Independent stream arrangements require separate-lane rendering.")
+    plan = plan_timeline(timeline)
+    # For an equivalent legacy track every retained lane has exactly the
+    # same continuous ranges and gaps, so they share one input/seek schedule.
+    return tuple(RenderInterval(
+        item.start_ms, item.duration_ms, item.source.source_range if item.source is not None else None,
+    ) for item in plan.lanes[0].intervals)
 
 
 def _maps(indices) -> list[str]:
@@ -130,7 +127,7 @@ def render_sequence(
 ):
     """Render generated files in a checked staging directory; never publish here."""
     request = plan.request
-    intervals = render_intervals(request.track)
+    intervals = render_intervals(EditTimeline.from_source(request.source, request.track))
     duration_ms = request.duration_ms
     executable = installation.ffmpeg_path
     if not intervals:

@@ -1,7 +1,10 @@
 # Xenon 2.0 — independent video/audio timelines
 
-Status: required architecture and separate-track milestone approved.
-External audio/video insertion is a stretch goal, not a release blocker.
+Status: source-aware immutable timeline and independent lane render
+planning implemented. The existing synchronized renderer consumes the
+new planner through a lossless compatibility bridge. Independent rendering,
+preview controls and the editor UI are not yet integrated. External
+audio/video insertion is a stretch goal, not a release blocker.
 
 ## Required proof
 
@@ -45,6 +48,67 @@ source-relative vs output-relative time and transformations; handle
 variable frame rates, timestamps, audio alignment and time bounds.
 The first milestone can contain a single source without pretending that
 arbitrary source insertion already works.
+
+### Timeline foundation checkpoint
+
+`EditTimeline` owns an immutable source inventory (`TimelineSource`)
+and at most one video and one audio `TimelineLane`. A `SourceClip`
+has a unique clip ID, source ID, ordered stream indices, half-open
+source range, and independent output position. Optional two-member
+link groups are separate identities. They bind one video and one
+audio clip from the same source with identical source ranges and output
+positions. A source imported with existing trim/split/reorder state
+converts from the current `ClipTrack` without dropping clips or gaps;
+its video and audio clips start linked by default. Audio-only or
+video-only sources get one unlinked lane.
+
+The audio lane represents **all retained source audio streams in their
+existing order**, not a mix or only the first stream. For this checkpoint,
+the lane's clips move and split that stream set together. Per-stream audio
+editing/mixing is a separate enhancement; preserving multiple streams
+through export remains mandatory. The inventory and references are
+source-aware, but the current UI still imports a single source and the
+legacy renderer refuses independent or multi-source arrangements.
+
+Operations produce new validated snapshots instead of mutating an
+existing edit. Selecting a linked clip selects its partner; split,
+trim, move, reorder and remove then affect both. Unlink changes only
+link state (no timestamp/range change); re-link is permitted only for
+matching, synchronized detached video/audio clips of the same source.
+
+- Free placement affects just the selection; overlap within a lane is
+  rejected, while video and audio are allowed to occupy the same output
+  time. Trimming or extending an edge preserves the output position of
+  retained source media rather than shifting unrelated clips.
+- Gapless insertion/reorder and ripple removal affect the selected
+  lane(s). A gapless reorder requires an already gapless lane. Closing
+  gaps is explicit and specifies the affected lane(s).
+- An operation that would desynchronize any remaining linked pair is
+  rejected atomically; unlink the affected pair first. This prevents
+  implicit edits to another lane merely because it contains linked
+  clips further along the timeline.
+- Removing an entire lane intentionally omits its stream type.
+  Removing all clips leaves an editable empty timeline that cannot
+  be exported. Undo/redo can retain immutable snapshot references;
+  no undo/redo UI is part of this checkpoint.
+
+`plan_timeline` returns independent lane interval schedules sharing a
+single output clock (the maximum retained clip end). Every active lane
+covers the full output duration, with explicit leading, internal and
+trailing gaps. Adjacent continuous ranges coalesce only when their source
+and stream set match. Empty lanes are omitted rather than generating an
+entirely fabricated stream. Audio edits do not create extra video seams.
+Rendering will materialize video gaps as black and audio gaps as silence;
+the execution layer must still verify formats, fingerprints, timing and
+stream geometry, and handle output duration within FFmpeg's bounds.
+
+The existing arranged-export path converts its linked `ClipTrack` to the
+new snapshot and uses the common planner. It only accepts equivalent
+single-source/all-stream arrangements; a detached change cannot be
+silently rendered as a normal synchronized trim. The existing optimized
+trim/copy path, editor UI, source verification and publication contract
+are unchanged. The next checkpoint renders the independent lane plans
+and verifies their combined output before the UI begins submitting them.
 
 ## Stretch: external sources
 
