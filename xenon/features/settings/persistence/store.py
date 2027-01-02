@@ -187,14 +187,17 @@ class AppearanceStore:
         data = self._read_bytes()
         return AppearancePreferences() if data is None else self._decode(data)[0]
 
-    def save(self, preferences: AppearancePreferences) -> None:
+    @staticmethod
+    def _encode(preferences: AppearancePreferences) -> bytes:
         if not isinstance(preferences, AppearancePreferences):
             raise ValidationError("Invalid appearance preferences.")
-        data = json.dumps({
+        return json.dumps({
             "version": APPEARANCE_SCHEMA_VERSION,
             "theme": preferences.theme.value,
             "accent": preferences.accent,
         }, indent=2).encode("utf-8") + b"\n"
+    def save(self, preferences: AppearancePreferences) -> None:
+        data = self._encode(preferences)
         # Preserve the old document on the first change. An explicit new
         # appearance choice may recover an invalid document, but not erase it.
         original = self._read_bytes()

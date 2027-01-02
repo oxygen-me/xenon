@@ -66,6 +66,10 @@ class SettingsPage(WorkspacePage):
                            if tools_root is not None and task_manager is not None else None)
         self._ffmpeg_capabilities = ffmpeg_capabilities
         self._install_id = None
+        self._onboarding_queue = []
+        self._onboarding_active = False
+        self._onboarding_results = []
+        self._onboarding_failed = False
         self._installed = False
         self._install_buttons = []
         self._managed_controls = {}
@@ -948,8 +952,18 @@ class SettingsPage(WorkspacePage):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
             return
+        self._begin_managed_task(tool, operation, archive=archive)
+
+    def _begin_managed_task(self, tool, operation, *, archive=None):
+        spec = DEPENDENCIES[tool]
+        action = {
+            ManagedOperation.INSTALL: "Install",
+            ManagedOperation.UPDATE_REPAIR: "Update / repair",
+            ManagedOperation.REMOVE: "Remove",
+            ManagedOperation.ROLLBACK: "Restore",
+        }[operation]
         if self._disposed or not self.isEnabled() or self._install_id is not None:
-            return
+            return False
         try:
             task = self._catalogue.submit(tool, operation, archive=archive)
         except (XenonError, RuntimeError) as error:
@@ -959,7 +973,7 @@ class SettingsPage(WorkspacePage):
             self._install_section.show()
             self._refresh_managed()
             self._update_notice()
-            return
+            return False
         self._install_operation = operation
         self._install_id = task.id
         self._refresh_managed()
@@ -974,6 +988,41 @@ class SettingsPage(WorkspacePage):
         for widget in (self._install_detail_label, self._install_progress_bar,
                        self._cancel_install_button):
             widget.show()
+
+        return True
+
+    def begin_onboarding_installs(self, tools):
+        """Submit only explicitly selected managed installs, one at a time."""
+        if (self._disposed or not self.isEnabled() or self._catalogue is None
+                or self._install_id is not None or self._onboarding_active):
+            return
+        self._onboarding_queue = list(dict.fromkeys(
+            tool for tool in tools if tool in self._managed_controls
+        ))
+        self._onboarding_results = []
+        self._onboarding_failed = False
+        self._onboarding_active = bool(self._onboarding_queue)
+        self._advance_onboarding_installs()
+
+    def _advance_onboarding_installs(self):
+        if not self._onboarding_active or self._disposed or not self.isEnabled():
+            return
+        while self._onboarding_queue:
+            tool = self._onboarding_queue.pop(0)
+            if self._begin_managed_task(tool, ManagedOperation.INSTALL):
+                return
+            self._onboarding_failed = True
+            self._onboarding_results.append(
+                f"{DEPENDENCIES[tool].title}: {self._install_feedback.message}"
+            )
+        self._onboarding_active = False
+        self._install_target.setText("Setup tools")
+        self._install_feedback.set_feedback(
+            " ".join(self._onboarding_results),
+            FeedbackTone.ERROR if self._onboarding_failed else FeedbackTone.NEUTRAL,
+        )
+        self._install_feedback.show()
+        self._install_section.show()
 
     def _matches_install(self, event):
         return (not self._disposed and self._install_id is not None
@@ -998,6 +1047,9 @@ class SettingsPage(WorkspacePage):
                 or not self._cancel_install_button.isEnabled()):
             return
         self._cancel_install_button.setEnabled(False)
+        if self._onboarding_active and self._onboarding_queue:
+            self._onboarding_queue.clear()
+            self._onboarding_results.append("Remaining setup installations skipped.")
         self._install_detail_label.set_feedback("Cancelling dependency operation…", FeedbackTone.INFO)
         self._task_manager.request_cancellation(self._install_id)
 
@@ -1024,6 +1076,16 @@ class SettingsPage(WorkspacePage):
         self._install_feedback.show()
         self._refresh_managed()
         self._update_notice()
+        if self._onboarding_active:
+            self._onboarding_failed |= event.status == "FAILED"
+            self._onboarding_results.append(
+                f"{self._install_target.text()}: {self._install_feedback.message}"
+            )
+            if event.status == 'CANCELLED':
+                if self._onboarding_queue:
+                    self._onboarding_results.append("Remaining setup installations skipped.")
+                self._onboarding_queue.clear()
+            self._advance_onboarding_installs()
 
     def _recover_settings(self):
         if self._disposed or not self.isEnabled() or not self._service.startup_error:
@@ -1167,6 +1229,8 @@ class SettingsPage(WorkspacePage):
         if self._disposed:
             return
         self._disposed = True
+        self._onboarding_queue.clear()
+        self._onboarding_active = False
         self._restart_button.setEnabled(False)
         self._settings_search.setEnabled(False)
         for button in (*self._install_buttons, self._check_tools_button, self._cancel_install_button):

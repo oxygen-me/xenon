@@ -15,6 +15,7 @@ def application(tmp_path, monkeypatch):
     app._startup_error = None
     app._startup_cancelled = False
     app._forward_only = False
+    app._onboarding_tools = ()
     app._pending_application_update = None
     app._restart_requested = False
     app._launch_request = LaunchRequest()
@@ -146,3 +147,16 @@ def test_declined_profile_migration_exits_without_shell(application):
     assert application.run() == 0
     bootstrap.Shell.assert_not_called()
     bootstrap.StartupNotifications.assert_not_called()
+
+
+def test_onboarding_installs_begin_after_shell_is_shown(application, monkeypatch):
+    monkeypatch.setattr(bootstrap, "LocalLaunchServer", Mock())
+    application._onboarding_tools = ("ffmpeg", "yt-dlp")
+    sequence = []
+    application.shell.show.side_effect = lambda: sequence.append("shown")
+    application.shell.start_onboarding_installs.side_effect = lambda *a, **kw: sequence.append("tools")
+    assert application.run() == 0
+    assert sequence == ["shown", "tools"]
+    application.shell.start_onboarding_installs.assert_called_once_with(
+        ("ffmpeg", "yt-dlp"), reveal=True,
+    )

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from xenon.application.paths import legacy_user_data_directory, user_data_directory
 from xenon.application.startup.profile import MigrationDeclined, acquire_profile
 from xenon.application.startup.migration_prompt import prompt_profile_migration
+from xenon.application.startup.onboarding import prompt_onboarding
 from xenon.application.startup.notifications import (
     StartupNotifications, show_startup_error, show_startup_warning,
 )
@@ -102,6 +103,13 @@ class XenonApplication:
         self._dependency_recovery = recover_updates(self.data_directory / "tools")
         for message in self._dependency_recovery:
             logging.getLogger(__name__).warning("%s", message)
+
+        tools = prompt_onboarding(self.data_directory)
+        if tools is None:
+            self._startup_cancelled = True
+            self._data_lock.unlock()
+            return
+        self._onboarding_tools = tools
 
         self.event_bus = EventBus()
         self.settings_service = SettingsService(
@@ -271,6 +279,10 @@ class XenonApplication:
             show_startup_warning(str(error))
 
         self.shell.show()
+        if self._onboarding_tools:
+            self.shell.start_onboarding_installs(
+                self._onboarding_tools, reveal=self._launch_request.source is None,
+            )
         if self._launch_request.source is not None:
             self.shell.accept_external_launch(self._launch_request)
 

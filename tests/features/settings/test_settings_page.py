@@ -873,3 +873,58 @@ def test_directory_settings_validation_preserves_saved_config(qtbot, tmp_path):
     assert service.saved.directories == DirectoryPreferences()
     assert not (tmp_path / "settings.json").exists()
     page.dispose()
+
+
+def test_onboarding_tools_are_sequential_and_do_not_reprompt(context, tmp_path, monkeypatch, qtbot):
+    from xenon.shared.events.types import TaskFinished
+    from xenon.shared.tasks.models import Task
+
+    _, service, _ = context
+    bus = EventBus()
+    first, second = Task("Install ffmpeg"), Task("Install yt-dlp")
+    manager = Mock()
+    manager.submit.side_effect = [first, second]
+    page = SettingsPage(
+        service, bus, Mock(availability=FFmpegAvailability()),
+        Mock(availability=YtDlpAvailability()), task_manager=manager,
+        tools_root=tmp_path / "tools", request_restart=Mock(),
+    )
+    qtbot.addWidget(page)
+    confirm = Mock(side_effect=AssertionError("Unexpected extra confirmation"))
+    monkeypatch.setattr(QMessageBox, "question", confirm)
+    page.begin_onboarding_installs(("ffmpeg", "yt-dlp"))
+    assert page._install_id == first.id
+    assert manager.submit.call_count == 1
+    bus.publish(TaskFinished(first.id, "COMPLETED", None))
+    assert page._install_id == second.id
+    assert manager.submit.call_count == 2
+    bus.publish(TaskFinished(second.id, "FAILED", "Network error"))
+    assert page._install_id is None
+    assert "FFmpeg / FFprobe: Installation complete" in page._install_feedback.message
+    assert "yt-dlp: Network error" in page._install_feedback.message
+    assert page._restart_button.isEnabled()
+    confirm.assert_not_called()
+    page.dispose()
+
+
+def test_onboarding_cancellation_skips_remaining_installs(context, tmp_path, qtbot):
+    from xenon.shared.events.types import TaskFinished
+    from xenon.shared.tasks.models import Task
+
+    _, service, _ = context
+    bus = EventBus()
+    task = Task("Install ffmpeg")
+    manager = Mock()
+    manager.submit.return_value = task
+    page = SettingsPage(
+        service, bus, Mock(availability=FFmpegAvailability()),
+        Mock(availability=YtDlpAvailability()), task_manager=manager,
+        tools_root=tmp_path / "tools", request_restart=Mock(),
+    )
+    qtbot.addWidget(page)
+    page.begin_onboarding_installs(("ffmpeg", "yt-dlp"))
+    bus.publish(TaskFinished(task.id, "CANCELLED", None))
+    assert page._install_id is None
+    assert manager.submit.call_count == 1
+    assert "Remaining setup installations skipped." in page._install_feedback.message
+    page.dispose()

@@ -622,6 +622,14 @@ class Shell(QMainWindow):
     def application_updates(self):
         return self._settings_page.application_updates if self._settings_page else None
 
+    def start_onboarding_installs(self, tools, *, reveal=True) -> None:
+        if self._settings_page is None or self._closing:
+            return
+        if reveal:
+            self.navigate(PageId.SETTINGS)
+            self._settings_page.show_category("dependencies")
+        self._settings_page.begin_onboarding_installs(tools)
+
     def show_application_updates(self) -> None:
         if self.application_updates is not None and not self._closing:
             self.navigate(PageId.SETTINGS)

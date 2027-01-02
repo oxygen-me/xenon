@@ -1,7 +1,7 @@
 # Xenon 2.0 — preferences, Settings and startup
 
 Status: Settings navigation/search, scheduling, appearance, dependency catalogue
-and default output folders implemented. First-run onboarding and splash remain.
+default output folders and one-time onboarding implemented. Splash remains.
 
 ## Configuration
 
@@ -150,6 +150,44 @@ The onboarding must be skippable or use valid defaults; optional managed
 tools require consent before downloading. Provide a later settings path
 to change any onboarding choice, not a separate permanent preference
 store. Decide exact screen count and wording in UI design review.
+
+### Onboarding checkpoint
+
+Setup runs under primary profile ownership, after permanent legacy migration
+and managed-tool recovery but before stateful services, locators, or shell
+construction. Secondary launches never show setup. The first screen prefills
+valid appearance and output folders; the second offers optional managed
+FFmpeg/FFprobe and yt-dlp downloads and a recommended scheduling reset. Use
+setup defaults prepares a draft without changing custom dependency paths.
+Existing valid preferences are preserved unless explicitly changed. Damaged or
+unsupported preferences are protected and their affected controls disabled;
+recover them in Settings. No library or transfer state is reset.
+
+`onboarding.json` has schema 1, setup generation 2, and a status of completed or
+skipped. The generation is independent of patch versions. A valid record at
+generation 2 or later suppresses setup; unreadable or unknown records are
+retained and logged, not overwritten. Skip records completion without writing
+either preference document. Dismissing the dialog without a decision exits
+startup and leaves setup pending. Finishing saves only changed preference
+documents through the existing stores; preflight checks detect changed
+documents and byte-for-byte onboarding backups precede publication. Write
+failures attempt to restore already-published preferences before reporting
+failure. The completion record is published last. These are atomic individual
+files, not a cross-file crash-atomic transaction: abrupt termination during
+publication can leave a valid partial preference change, but the absent
+completion record allows another setup attempt with those choices prefilled,
+and the retained backups allow recovery.
+
+Optional managed tools are unchecked by default. Existing managed installs,
+pending lifecycle operations, configured overrides and protected dependency
+preferences are excluded. The chosen tools start sequentially through the
+normal managed catalogue and task manager once the shell is visible. There is
+no second consent dialog. The existing dependency progress, cancellation,
+errors and restart notice remain available; cancelling an installation
+skips the remaining setup queue. The dependency view is opened unless the
+initial launch was an external file/link handoff. A failed or interrupted
+installation can be retried in Settings; setup itself is not repeated and
+no unconsented downloads resume on later startups.
 
 ## Splash
 
