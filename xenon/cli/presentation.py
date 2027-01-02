@@ -1,5 +1,6 @@
 """Plain terminal output; JSON reuses Xenon's shared media serialization."""
 
+from xenon.cli.contracts import ConversionReport
 from xenon.shared.media.models import AudioStream, MediaInfo, VideoStream
 
 
@@ -40,4 +41,16 @@ def format_inspection(media: MediaInfo) -> str:
         lines.append("  " + " | ".join(fields))
     if not media.streams:
         lines.append("  None")
+    return "\n".join(lines)
+
+
+def format_conversion(report: ConversionReport) -> str:
+    lines = []
+    for item in report.results:
+        line = f"{item.status.capitalize()}: {terminal_text(item.input_path)} -> {terminal_text(item.output_path)}"
+        if item.status == "completed":
+            line += f" ({item.output_size:,} bytes, {item.elapsed_time:.2f} s)"
+        lines.append(line)
+    completed = sum(item.status == "completed" for item in report.results)
+    lines.append(f"{completed}/{len(report.results)} conversion(s) completed.")
     return "\n".join(lines)

@@ -25,6 +25,7 @@ from xenon.shared.events.bus import EventBus
 from xenon.shared.events.types import TaskWorkerReleased
 from xenon.shared.files.validation import validate_absolute_local_path, validate_local_path
 from xenon.shared.media.models import MediaInfo
+from xenon.shared.tasks.batches import TaskBatch
 from xenon.shared.tasks.destinations import SourceClaim
 from xenon.shared.tasks.models import Task, TaskStatus
 
@@ -77,40 +78,73 @@ class ConsoleRuntime:
         self.bus = EventBus()
         self.tasks = TaskManager(self.bus, preferences=settings.scheduling)
 
+    def locator(self) -> FFmpegLocator:
+        return FFmpegLocator(
+            managed_directory=self.root / "tools" / "ffmpeg" / "bin",
+            configured_directory=self.settings.ffmpeg_directory,
+            freeze_missing_managed=True,
+        )
+
     def run_task(self, submit: Callable[[], Task]) -> Task:
-        """Wait for a terminal task AND its worker/resource release."""
+        """Run one scheduler task through worker/resource release."""
+        return self._wait_for_tasks(submit)[0]
+
+    def run_batch(self, submit: Callable[[], TaskBatch]) -> tuple[Task, ...]:
+        """Run one atomic submission and collect results in input order."""
+        return self._wait_for_tasks(submit)
+
+    def _wait_for_tasks(self, submit: Callable[[], Task | TaskBatch]) -> tuple[Task, ...]:
         self.interrupt.check()
         loop = QEventLoop()
         timer = QTimer()
         timer.setInterval(50)
         released = set()
-        task = None
+        ids = set()
+        tasks = ()
+        batch = None
 
         def worker_released(event: TaskWorkerReleased):
             released.add(event.task_id)
-            if task is not None and event.task_id == task.id:
+            if ids and ids <= released:
                 loop.quit()
 
         def poll():
-            if task is None:
-                return
-            if self.interrupt.requested and task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING):
-                self.tasks.request_cancellation(task.id)
-            if task.id in released:
+            if self.interrupt.requested:
+                if batch is not None:
+                    # Cancel queued members atomically; cancelling one at a
+                    # time could admit another member between cancellations.
+                    self.tasks.cancel_batch(batch.id)
+                else:
+                    for task in tasks:
+                        if task.status in (TaskStatus.QUEUED, TaskStatus.RUNNING):
+                            self.tasks.request_cancellation(task.id)
+            if ids and ids <= released:
                 loop.quit()
 
         subscription = self.bus.subscribe(TaskWorkerReleased, worker_released)
         timer.timeout.connect(poll)
+        logger = logging.getLogger("xenon.infrastructure.tasks.qt_worker")
+        previous_level = logger.level
+        logger.setLevel(logging.CRITICAL)
         try:
-            task = submit()
+            submission = submit()
+            if isinstance(submission, TaskBatch):
+                batch = submission
+                tasks = tuple(self.tasks.get(task_id) for task_id in batch.task_ids)
+            else:
+                tasks = (submission,)
+            if not tasks or any(task is None for task in tasks):
+                raise OperationError("Submitted tasks could not be retrieved.")
+            ids = {task.id for task in tasks}
             poll()
-            if task.id not in released:
+            if not ids <= released:
                 timer.start()
                 loop.exec()
-            if task.id not in released or not task.is_finished:
+            if not ids <= released or any(not task.is_finished for task in tasks):
                 raise OperationError("Task execution ended before worker cleanup completed.")
-            return task
+            return tasks
         finally:
+            logger.setLevel(previous_level)
             timer.stop()
             subscription.cancel()
 
@@ -179,29 +213,10 @@ def inspect_media(value: str) -> MediaInfo:
         claim = _review_source(value)
         path = claim.requested
         with open_console_runtime(interrupt) as runtime:
-            locator = FFmpegLocator(
-                managed_directory=runtime.root / "tools" / "ffmpeg" / "bin",
-                configured_directory=runtime.settings.ffmpeg_directory,
-                freeze_missing_managed=True,
+            service = MediaProbeService(FFprobeEngine(runtime.locator()), runtime.tasks)
+            task, = runtime.run_batch(
+                lambda: service.submit_batch((path,), reviewed_sources=(claim,))
             )
-            service = MediaProbeService(FFprobeEngine(locator), runtime.tasks)
-
-            def submit():
-                batch = service.submit_batch((path,), reviewed_sources=(claim,))
-                task = runtime.tasks.get(batch.task_ids[0])
-                if task is None:
-                    raise OperationError("Inspection task could not be retrieved.")
-                return task
-
-            # The task's failure message is returned in a concise diagnostic
-            # by the CLI; avoid logging a duplicate background traceback.
-            logger = logging.getLogger("xenon.infrastructure.tasks.qt_worker")
-            previous_level = logger.level
-            logger.setLevel(logging.CRITICAL)
-            try:
-                task = runtime.run_task(submit)
-            finally:
-                logger.setLevel(previous_level)
             if task.status is TaskStatus.CANCELLED:
                 raise OperationCancelledError("Inspection cancelled.")
             if task.status is not TaskStatus.COMPLETED or not isinstance(task.result, MediaInfo):

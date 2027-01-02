@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 from tests._paths import REPOSITORY_ROOT
 from xenon.cli.entrypoint import ExitCode, main
+from xenon.cli.contracts import ConversionCommand, ConversionOutcome, ConversionReport
 from xenon.metadata import APPLICATION_NAME, VERSION
 from xenon.shared.errors import ConfigurationError, OperationCancelledError, OperationError, ValidationError
 from xenon.shared.media.models import AudioStream, MediaFormat, MediaInfo, VideoStream
@@ -37,7 +38,7 @@ class TestCliEntrypoint(unittest.TestCase):
                 self.assertEqual(result.stderr, "")
 
     def test_information_commands_do_not_import_runtime(self):
-        for args in (["--help"], ["--version"], ["inspect", "--help"]):
+        for args in (["--help"], ["--version"], ["inspect", "--help"], ["convert", "--help"]):
             with self.subTest(args=args), patch.dict(sys.modules, {"xenon.cli.runtime": None}), \
                     redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as error:
                 main(args)
@@ -104,3 +105,65 @@ class TestCliEntrypoint(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertNotIn("\x1b", err)
         self.assertEqual(err.count("\n"), 1)
+
+
+class TestConversionEntrypoint(unittest.TestCase):
+    def test_ambiguous_or_invalid_command_never_imports_runtime(self):
+        for arguments in (
+            ["convert", "clip.mp4"],
+            ["convert", "a.mp4", "b.mp4", "-o", "out.mkv"],
+            ["convert", "a.mp4", "-o", "out.mkv", "--format", "mkv"],
+            ["convert", "a.mp4", "--output-dir", "."],
+            ["convert", "a.mp4", "--output-dir", ".", "--format", "exe"],
+            ["convert", "a.mp4", "-o", "out.mkv", "--video", "encode:-i"],
+            ["convert", "a.mp4", "-o", "out.mkv", "--audio", "invalid"],
+        ):
+            with self.subTest(arguments=arguments), \
+                    patch.dict(sys.modules, {"xenon.cli.conversion": None}), \
+                    redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as error:
+                main(arguments)
+            self.assertEqual(error.exception.code, 2)
+            self.assertEqual(out.getvalue(), "")
+
+    def call(self, arguments, report):
+        conversion = types.ModuleType("xenon.cli.conversion")
+        conversion.convert_media = Mock(return_value=report)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(sys.modules, {"xenon.cli.conversion": conversion}), redirect_stdout(stdout), redirect_stderr(stderr):
+            code = main(arguments)
+        return code, stdout.getvalue(), stderr.getvalue(), conversion.convert_media
+
+    def test_batch_json_and_argument_mapping(self):
+        report = ConversionReport((
+            ConversionOutcome("こんにちは.mp4", "out.mkv", "completed", 123, 0.5),
+            ConversionOutcome("failed.mp4", "failed.mkv", "failed", error="encoding failed"),
+        ))
+        code, out, err, convert = self.call([
+            "convert", "こんにちは.mp4", "failed.mp4", "--output-dir", "My output", "--format", ".MKV",
+            "--video", "encode:libx264", "--audio", "copy", "--subtitles", "discard",
+            "--strip-metadata", "--json",
+        ], report)
+        self.assertEqual(code, ExitCode.OPERATION_FAILED)
+        self.assertEqual([item["status"] for item in json.loads(out)["results"]], ["completed", "failed"])
+        self.assertIn("encoding failed", err)
+        convert.assert_called_once_with(ConversionCommand(
+            ("こんにちは.mp4", "failed.mp4"), output_directory="My output", extension="mkv",
+            video="encode:libx264", audio="copy", subtitles="discard", preserve_metadata=False,
+        ))
+
+    def test_conversion_human_output_and_cancellation(self):
+        completed = ConversionOutcome("clip.mp4", "out.mkv", "completed", 123, 0.5)
+        cancelled = ConversionOutcome("other.mp4", "other.mkv", "cancelled")
+        code, out, err, _ = self.call(["convert", "clip.mp4", "-o", "out.mkv"], ConversionReport((completed,)))
+        self.assertEqual(code, ExitCode.SUCCESS)
+        self.assertIn("123 bytes", out)
+        self.assertIn("1/1 conversion(s) completed", out)
+        self.assertEqual(err, "")
+        code, out, err, _ = self.call(
+            ["convert", "clip.mp4", "other.mp4", "--output-dir", ".", "--format", "mkv", "--json"],
+            ConversionReport((completed, cancelled), interrupted=True),
+        )
+        self.assertEqual(code, ExitCode.CANCELLED)
+        self.assertTrue(json.loads(out)["interrupted"])
+        self.assertIn("completed outputs are retained", err)

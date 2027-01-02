@@ -1,9 +1,9 @@
 # Xenon 2.0 — command-line interface
 
-Status: headless entry point, exclusive profile ownership, and local
-inspection implemented in the initial checkpoint. Conversion, download,
-batch commands, and the frozen console executable remain. The GUI entry
-point and file association handling are unchanged.
+Status: headless entry point, exclusive profile ownership, local
+inspection and single/batch conversion implemented. Download commands
+and the frozen console executable remain. The GUI entry point and file
+association handling are unchanged.
 
 Provide a real console entry point (potentially a separate packaged
 `xenon-cli.exe`) with help/version, documented argument and exit-code
@@ -93,7 +93,69 @@ owner-thread scheduler and cancellation contract.
 | 3 | Profile/configuration/runtime unavailable; including another primary or required migration |
 | 130 | Cancelled (Ctrl+C or cancelled task) |
 
-The frozen Windows console binary, installer inclusion and native
-subprocess/Unicode/piping verification are later checkpoints. This initial
-batch does not add conversion or download commands until their argument
-contracts and shared batch submission are implemented, or claim they work.
+The frozen Windows console binary and installer inclusion are later
+checkpoints. Validate native Windows subprocess/Unicode/piping as each
+command family becomes available.
+
+## Conversion checkpoint
+
+Convert one reviewed local input to an explicit, non-existing output:
+
+```powershell
+python -m xenon.cli convert "C:\Media\input.mp4" -o "C:\Media\output.mkv"
+python -m xenon.cli convert "C:\Media\input.mp4" -o "C:\Media\output.mp3" --video discard --subtitles discard --audio encode:libmp3lame --json
+```
+
+Convert several inputs into one **existing** output directory:
+
+```powershell
+python -m xenon.cli convert "C:\Media\one.mp4" "C:\Media\two.webm" --output-dir "C:\Exports" --format mkv --json
+```
+
+Use `--output` (`-o`) for exactly one input; use `--output-dir` plus
+`--format` (extension without or with the leading period) for a batch
+of 1–256 inputs. Batch filenames follow the GUI's
+`NAME.converted.EXT` convention. Input order is preserved in the report.
+Output format is inferred from an explicit filename's extension.
+No directory creation, collision renaming or overwrite is performed.
+Duplicate paths, destination aliases, existing outputs, missing sources
+and incomplete staging files are rejected before execution.
+
+The shared GUI conversion review policy chooses per-stream-category
+`auto` (copy compatible streams, otherwise use an available compatible
+encoder), `copy`, `discard`, or `encode:ENCODER` via `--video`,
+`--audio`, and `--subtitles`. Explicitly discard categories an output
+container cannot retain; audio extraction therefore requires discarding
+video when a video stream is present. Absent categories are discarded.
+Metadata is preserved unless `--strip-metadata` is passed. No arbitrary
+FFmpeg arguments, advanced encoding settings or saved presets are
+exposed in this checkpoint. Use `convert --help` for supported formats
+and the option syntax.
+
+The complete input batch is inspected using the shared probe service, and
+capabilities are discovered through the scheduler. Before conversion
+submission every source and destination claim is reverified and a typed
+conversion request is built using the existing compatibility policy.
+An invalid row rejects the whole batch before conversion begins. The
+shared conversion service atomically reserves all reviewed claims and
+runs within persisted processing/conversion limits. Individual execution
+failures do not prevent independent valid jobs from finishing. Original
+files are never the output target; generated media is staged and verified
+before publishing using the existing transactional engine.
+
+Progress phase notices and error diagnostics are written to stderr;
+stdout contains only the terminal summary or one JSON document. After
+conversion starts, the JSON report contains `results` in original
+input order and an `interrupted` flag. Each result has
+`input_path`, `output_path` (planned destination), `status`
+(`completed`, `failed`, or `cancelled`), `output_size` and
+`elapsed_time` (null unless successful), and `error` (null unless
+failed). A failure before conversion submission produces no stdout.
+Exit 0 means all conversions completed; 1 means at least one execution
+failure or a failed inspection/capability query; 2 means validation
+failure; 3 means profile/runtime unavailable; 130 means cancellation
+(takes priority over failure). Ctrl+C cancels queued and running work
+as a group, waits for all resources, and retains files already committed.
+All submitted results remain visible in the summary even on partial
+success or cancellation. Progress currently consists of phase notices,
+not a continuously updating terminal progress meter.
