@@ -157,17 +157,30 @@ The existing trim and arranged-clip workflows remain the default. For a
 video source containing audio, the Tracks button reveals two aligned
 rails without changing the existing trim or clip arrangement. Both
 rails use the same time scale, playhead, cursor and placement mode.
+The Single track control returns a synchronized arrangement to the
+ordinary view (including the original in/out handles for a single
+gapless range). A differing schedule cannot be losslessly represented
+as one rail: the user must explicitly confirm retaining the active
+nonempty lane and replacing the other lane's independent edits before
+collapsing. Cancellation preserves the exact snapshot.
 Selecting one linked clip highlights its partner; Unlink detaches just
 that pair, and Link is available only for matching synchronized clips.
 The audio rail represents all retained source audio streams.
 
-- Split at the playhead on the selected clip, drag/reorder, delete, or
-  enter an exact output start in free placement. Drag snapping considers
-  the other lane's edges as well as the playhead. Invalid operations do
-  not mutate the edit.
-- Source in/out fields trim the selected clip (and its linked partner
-  when linked). If trimming creates gaps, switch to free placement to
-  preserve retained media positions. Switching to Insert with gaps
+- Split at the playhead on the active lane, regardless of the previously
+  selected clip. Clicking a rail/clip or using its keyboard controls
+  activates that lane; scrubbing the shared ruler keeps the active lane.
+  Drag/reorder, delete, or enter an exact output start in free placement.
+  Drag snapping considers the other lane's edges as well as the playhead.
+  Invalid operations do not mutate the edit.
+- Drag either clip edge or use source in/out fields to trim the selected
+  clip (and its linked partner when linked). Arranged single-track clips
+  also support edge trimming. Handles snap to the playhead and valid
+  neighboring edges; Shift bypasses snapping. Dragging previews the
+  candidate and commits one validated edit on release, retaining the
+  opposite edge and the source/output alignment. Source bounds, minimum
+  nonempty ranges and lane overlaps are enforced. If trimming creates
+  gaps, switch to free placement to preserve retained media positions. Switching to Insert with gaps
   explicitly requests closing gaps on both lanes; the model can refuse
   a change that would break an existing link.
 - Export configuration, capability checks, source/path reservation,

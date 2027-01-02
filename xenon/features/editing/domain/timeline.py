@@ -139,6 +139,15 @@ class ClipTrack:
         right = TimelineClip(TrimRange(source_ms, clip.source_range.end_ms), position_ms)
         return ClipTrack(self.source_duration_ms, (*self.clips[:index], left, right, *self.clips[index + 1:]))
 
+    def trim(self, clip_id: UUID, source_range: TrimRange):
+        """Trim or extend one clip while preserving its retained output positions."""
+        validate_trim_range(source_range, self.source_duration_ms)
+        index = self._index(clip_id)
+        clip = self.clips[index]
+        trimmed = replace(clip, source_range=source_range,
+                          start_ms=clip.start_ms + source_range.start_ms - clip.source_range.start_ms)
+        return ClipTrack(self.source_duration_ms, (*self.clips[:index], trimmed, *self.clips[index + 1:]))
+
     def move(self, clip_id: UUID, start_ms: int):
         """Free placement: move only this clip, rejecting overlaps without deleting media."""
         _validate_position(start_ms)

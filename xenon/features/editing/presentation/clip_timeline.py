@@ -6,7 +6,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from xenon.features.editing.domain.models import MAX_DURATION_MS
+from xenon.features.editing.domain.models import MAX_DURATION_MS, TrimRange
 from xenon.features.editing.presentation.timeline_state import format_timecode
 from xenon.gui.theme.events import THEME_CHANGED
 from xenon.gui.theme.stylesheet import current_colors
@@ -24,6 +24,8 @@ class ClipTimeline(QWidget):
     seek_requested = Signal(object)
     clip_selected = Signal(object)
     move_requested = Signal(object, object)
+    trim_requested = Signal(object, object)
+    activated = Signal()
     interaction_started = Signal()
     split_requested = Signal()
     delete_requested = Signal()
@@ -43,6 +45,7 @@ class ClipTimeline(QWidget):
         self._selected_ids = ()
         self._show_ruler = True
         self._drag_id = None
+        self._trim_edge = None
         self._seek_drag = False
         self._press_x = 0
         self._offset = 0
@@ -54,9 +57,9 @@ class ClipTimeline(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAccessibleName("Clip timeline")
         self.setAccessibleDescription(
-            "Select and drag clips on the track. Use the ruler or arrows to seek, "
+            "Drag clip bodies to move, or clip edges to trim. Use the ruler or arrows to seek, "
             "S to split at the playhead, Delete to remove the selected clip. "
-            "In Free placement hold Shift to bypass snapping."
+            "Hold Shift to bypass snapping."
         )
         self.setMouseTracking(True)
 
@@ -83,6 +86,7 @@ class ClipTimeline(QWidget):
 
     def _clear_drag(self):
         self._drag_id = None
+        self._trim_edge = None
         self._seek_drag = False
         self._candidate = None
         self._valid = True
@@ -122,6 +126,63 @@ class ClipTimeline(QWidget):
             return None
         return self.track.clip_at(self._position(point.x()))
 
+    def _handle_at(self, point):
+        """Hit test edges on either side of a boundary, including the last end."""
+        if self.track is None or not self.RAIL_TOP <= point.y() <= self.RAIL_TOP + self.RAIL_HEIGHT:
+            return None
+        hits = []
+        inside = self._clip_at_point(point)
+        for clip in self.track.clips:
+            start, end = self._x(clip.start_ms), self._x(clip.end_ms)
+            tolerance = min(7, (end - start) / 3)
+            for edge, x in (("start", start), ("end", end)):
+                distance = abs(point.x() - x)
+                if distance <= tolerance:
+                    hits.append((distance, clip.clip_id not in self._selected_ids,
+                                 clip is not inside, edge, clip))
+        if not hits:
+            return None
+        _, _, _, edge, clip = min(hits, key=lambda hit: hit[:3])
+        return clip, edge
+
+    def _trim_candidate_at(self, clip, x, modifiers):
+        source_duration = (self.track.source_duration_for(clip)
+                           if hasattr(self.track, "source_duration_for") else self.track.source_duration_ms)
+        source_start, source_end = clip.source_range.start_ms, clip.source_range.end_ms
+        if self._trim_edge == "start":
+            low, high = max(0, clip.start_ms - source_start), clip.end_ms - 1
+        else:
+            low, high = clip.start_ms + 1, min(MAX_DURATION_MS, clip.end_ms + source_duration - source_end)
+
+        def range_at(position):
+            source = source_start + position - clip.start_ms
+            return (TrimRange(source, source_end) if self._trim_edge == "start"
+                    else TrimRange(source_start, source))
+
+        left, right = self._edges()
+        # Unlike scrubbing, a drag past the right edge may restore more of
+        # the original tail, but remains bounded by the inspected source.
+        position = max(low, min(high, round((x - left) * self.span_ms / (right - left))))
+        if not modifiers & Qt.KeyboardModifier.ShiftModifier:
+            anchors = {self.position_ms, *getattr(self.track, "snap_anchors", ())}
+            for other in self._others(clip.clip_id):
+                anchors.update((other.start_ms, other.end_ms))
+            for anchor in sorted((a for a in anchors if low <= a <= high
+                                  and abs(self._x(a) - x) <= self.SNAP_DISTANCE),
+                                 key=lambda a: (abs(self._x(a) - x), a != self.position_ms, a)):
+                try:
+                    self.track.trim(clip.clip_id, range_at(anchor))
+                except ValidationError:
+                    continue
+                position = anchor
+                break
+        self._candidate = range_at(position)
+        try:
+            self.track.trim(clip.clip_id, self._candidate)
+            self._valid = True
+        except ValidationError:
+            self._valid = False
+
     def _others(self, clip_id):
         return tuple(clip for clip in self.track.clips if clip.clip_id != clip_id)
 
@@ -130,6 +191,9 @@ class ClipTimeline(QWidget):
         if clip is None:
             return
         left_x = point.x() - self._offset
+        if self._trim_edge is not None:
+            self._trim_candidate_at(clip, left_x, modifiers)
+            return
         if self.mode is PlacementMode.INSERT:
             center_x = left_x + (self._x(clip.end_ms) - self._x(clip.start_ms)) / 2
             self._candidate = sum(center_x > self._x((other.start_ms + other.end_ms) / 2)
@@ -204,6 +268,11 @@ class ClipTimeline(QWidget):
                     text = format_timecode(clip.source_range.start_ms)
                     text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, max(1, int(rect.width()) - 10))
                     painter.drawText(rect.adjusted(5, 0, -5, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+                if selected and rect.width() >= 16:
+                    painter.setPen(QPen(QColor(colors.ACCENT), 2))
+                    for edge_x in (x + 3, end - 3):
+                        painter.drawLine(QPointF(edge_x, self.RAIL_TOP + 6),
+                                         QPointF(edge_x, self.RAIL_TOP + self.RAIL_HEIGHT - 6))
             if not self.track.clips:
                 painter.setPen(QColor(colors.TEXT_MUTED))
                 painter.drawText(QRectF(left, self.RAIL_TOP, right-left, self.RAIL_HEIGHT), Qt.AlignmentFlag.AlignCenter, "No clips")
@@ -217,7 +286,19 @@ class ClipTimeline(QWidget):
                     painter.drawPolygon(QPolygonF([QPointF(x-5, 19), QPointF(x+5, 19), QPointF(x, 25)]))
 
         if self._drag_id is not None and self._candidate is not None:
-            if self.mode is PlacementMode.INSERT:
+            if self._trim_edge is not None:
+                clip = self._clip(self._drag_id)
+                if clip is not None:
+                    start = clip.start_ms + self._candidate.start_ms - clip.source_range.start_ms
+                    end = start + self._candidate.duration_ms
+                    color = QColor(colors.ACCENT if self._valid else colors.ERROR)
+                    fill = QColor(color)
+                    fill.setAlpha(50)
+                    painter.setBrush(fill)
+                    painter.setPen(QPen(color, 2, Qt.PenStyle.DashLine))
+                    painter.drawRoundedRect(QRectF(self._x(start), self.RAIL_TOP,
+                                                   max(1, self._x(end) - self._x(start)), self.RAIL_HEIGHT), 3, 3)
+            elif self.mode is PlacementMode.INSERT:
                 others = self._others(self._drag_id)
                 target = others[self._candidate].start_ms if self._candidate < len(others) else self.track.duration_ms
                 x = self._x(target)
@@ -248,13 +329,17 @@ class ClipTimeline(QWidget):
             return super().mousePressEvent(event)
         self._clear_drag()
         point = event.position()
-        clip = self._clip_at_point(point)
         self.interaction_started.emit()
+        if self.RAIL_TOP <= point.y() <= self.RAIL_TOP + self.RAIL_HEIGHT:
+            self.activated.emit()
+        handle = self._handle_at(point)
+        clip = handle[0] if handle is not None else self._clip_at_point(point)
         if clip is not None:
             self.clip_selected.emit(clip.clip_id)
             self._drag_id = clip.clip_id
+            self._trim_edge = handle[1] if handle is not None else None
             self._press_x = point.x()
-            self._offset = point.x() - self._x(clip.start_ms)
+            self._offset = point.x() - self._x(clip.end_ms if self._trim_edge == "end" else clip.start_ms)
         else:
             if self.RAIL_TOP <= point.y() <= self.RAIL_TOP + self.RAIL_HEIGHT:
                 self.clip_selected.emit(None)
@@ -271,12 +356,17 @@ class ClipTimeline(QWidget):
         elif self._seek_drag:
             self._seek(point)
         else:
+            handle = self._handle_at(point)
             clip = self._clip_at_point(point)
-            self.setCursor(Qt.CursorShape.OpenHandCursor if clip else Qt.CursorShape.PointingHandCursor)
-            self.setToolTip(
-                f"Source {format_timecode(clip.source_range.start_ms)} – {format_timecode(clip.source_range.end_ms)}"
-                if clip else "Click the ruler to seek. Drag clips to move them."
-            )
+            if handle is not None:
+                self.setCursor(Qt.CursorShape.SizeHorCursor)
+                self.setToolTip("Drag the clip edge to trim. Hold Shift to bypass snapping.")
+            else:
+                self.setCursor(Qt.CursorShape.OpenHandCursor if clip else Qt.CursorShape.PointingHandCursor)
+                self.setToolTip(
+                    f"Source {format_timecode(clip.source_range.start_ms)} – {format_timecode(clip.source_range.end_ms)}"
+                    if clip else "Click the ruler to seek. Drag clips to move them."
+                )
         event.accept()
 
     def mouseReleaseEvent(self, event):
@@ -285,10 +375,13 @@ class ClipTimeline(QWidget):
         if self._drag_id is not None:
             if self._candidate is not None or abs(event.position().x() - self._press_x) >= 4:
                 self._candidate_at(event.position(), event.modifiers())
-                clip_id, candidate = self._drag_id, self._candidate
+                clip_id, candidate, trimming = self._drag_id, self._candidate, self._trim_edge is not None
                 self._clear_drag()
                 if candidate is not None:
-                    self.move_requested.emit(clip_id, candidate)
+                    if trimming:
+                        self.trim_requested.emit(clip_id, candidate)
+                    else:
+                        self.move_requested.emit(clip_id, candidate)
             else:
                 self._clear_drag()
         elif self._seek_drag:
@@ -304,8 +397,10 @@ class ClipTimeline(QWidget):
                 self._clear_drag()
                 self.update()
             elif key == Qt.Key.Key_S:
+                self.activated.emit()
                 self.split_requested.emit()
             elif key == Qt.Key.Key_Delete:
+                self.activated.emit()
                 self.delete_requested.emit()
             elif key in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Home, Qt.Key.Key_End):
                 step = 1000 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 100
@@ -316,6 +411,7 @@ class ClipTimeline(QWidget):
                     Qt.Key.Key_End: self._seek_duration,
                 }[key]
                 self.interaction_started.emit()
+                self.activated.emit()
                 self.seek_requested.emit(max(0, min(position, self._seek_duration)))
             else:
                 return super().keyPressEvent(event)

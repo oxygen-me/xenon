@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 
 from xenon.features.editing.domain.models import EditRequest, EditResult, SequenceEditRequest, TimelineEditRequest, TrimRange
 from xenon.features.editing.domain.multitrack import EditTimeline, LaneKind
-from xenon.features.editing.domain.timeline import ClipTrack
+from xenon.features.editing.domain.timeline import ClipTrack, TimelineClip
 from xenon.features.editing.presentation.clip_timeline import ClipTimeline, PlacementMode
 from xenon.features.editing.presentation.preview import MediaPreview
 from xenon.features.editing.presentation.lane_timeline import LaneTimeline
@@ -139,6 +139,7 @@ class EditPage(WorkspacePage):
         self._clip_track = None
         self._edit_timeline = None
         self._equivalent_track = None
+        self._active_lane = LaneKind.VIDEO
         self._selected_clip_id = None
         self._clip_position = 0
         self._placement_mode = PlacementMode.INSERT
@@ -323,7 +324,7 @@ class EditPage(WorkspacePage):
             header.addWidget(button)
         self._insert.setChecked(True)
         header.addSpacing(Spacing.XS)
-        self._show_tracks = _button("Tracks", self._enter_lanes)
+        self._show_tracks = _button("Tracks", self._toggle_lanes)
         self._show_tracks.setToolTip("Show linked video and audio on separate tracks")
         header.addWidget(self._show_tracks)
         header.addStretch()
@@ -342,6 +343,7 @@ class EditPage(WorkspacePage):
         self._clip_timeline.seek_requested.connect(self._seek_sequence)
         self._clip_timeline.clip_selected.connect(self._select_clip)
         self._clip_timeline.move_requested.connect(self._move_clip)
+        self._clip_timeline.trim_requested.connect(self._trim_clip)
         self._clip_timeline.split_requested.connect(self._split_at_playhead)
         self._clip_timeline.delete_requested.connect(self._delete_clip)
         timeline_layout.addWidget(self._clip_timeline)
@@ -351,6 +353,8 @@ class EditPage(WorkspacePage):
         self._lane_timeline.seek_requested.connect(self._seek_sequence)
         self._lane_timeline.clip_selected.connect(lambda kind, clip_id: self._select_clip(clip_id))
         self._lane_timeline.move_requested.connect(self._move_clip)
+        self._lane_timeline.trim_requested.connect(self._trim_clip)
+        self._lane_timeline.lane_activated.connect(self._activate_lane)
         self._lane_timeline.split_requested.connect(self._split_at_playhead)
         self._lane_timeline.delete_requested.connect(self._delete_clip)
         timeline_layout.addWidget(self._lane_timeline)
@@ -749,6 +753,7 @@ class EditPage(WorkspacePage):
         self._clip_track = None
         self._edit_timeline = None
         self._equivalent_track = None
+        self._active_lane = LaneKind.VIDEO
         self._selected_clip_id = None
         self._clip_position = 0
         self._placement_mode = PlacementMode.INSERT
@@ -904,6 +909,81 @@ class EditPage(WorkspacePage):
         self._set_range_message("")
         self._refresh_range()
 
+    def _toggle_lanes(self):
+        if self.is_exporting or self._configuring_export:
+            return
+        if self._edit_timeline is None:
+            self._enter_lanes()
+        else:
+            self._leave_lanes()
+
+    def _leave_lanes(self):
+        current = self._edit_timeline
+        if current is None or self.is_exporting or self._configuring_export:
+            return
+        self._pause_preview()
+        track = current.equivalent_single_track()
+        if track is None:
+            # A single rail cannot represent differing lane schedules. Ask
+            # before replacing either one with the selected lane's schedule.
+            lane = current.lane(self._active_lane)
+            if lane is None or not lane.clips:
+                lane = next((item for item in current.lanes if item.clips), lane)
+            if lane is None:
+                return
+            kept = lane.kind.value
+            other = "audio" if lane.kind is LaneKind.VIDEO else "video"
+            if not ask_action(self, "Return to single track?",
+                              f"Keep the {kept} arrangement and make {other} follow it again. "
+                              f"This replaces the independent {other} edits, including any removed clips.",
+                              primary=f"Keep {kept}", secondary="Cancel") or self._edit_timeline is not current:
+                return
+            track = ClipTrack(self._source.duration_ms, tuple(
+                TimelineClip(clip.source_range, clip.start_ms, clip.clip_id) for clip in lane.clips
+            ))
+        selected = self._selected_clip()
+        selected_id = next((clip.clip_id for clip in track.clips if selected is not None
+                            and clip.source_range == selected.source_range and clip.start_ms == selected.start_ms), None)
+        position = min(self._clip_position, track.duration_ms)
+        self._edit_timeline = self._equivalent_track = None
+        self._active_lane = LaneKind.VIDEO
+        self._clip_track = None
+        self._selected_clip_id = None
+        self._sequence.clear()
+        if len(track.clips) == 1 and not track.has_gaps:
+            # Recover the original in/out handles for a simple contiguous
+            # range. Do not collapse a split/reordered/gapped arrangement.
+            trim = track.clips[0].source_range
+            self._placement_mode = PlacementMode.INSERT
+            self._state = TimelineState.for_duration(self._source.duration_ms).with_range(
+                trim.start_ms, trim.end_ms).seek(trim.start_ms + position)
+            self._preview.set_gap_preview(False)
+            self._preview.seek(self._state.position_ms)
+            self._set_range_message("")
+            self._refresh()
+        else:
+            self._clip_position = position
+            self._commit_track(track, selected_id)
+        self._lane_timeline.set_timeline(None, None, 0, self._placement_mode)
+
+    def _activate_lane(self, kind):
+        if (self._edit_timeline is None or self._edit_timeline.lane(kind) is None
+                or self.is_exporting or self._configuring_export or self._active_lane is kind):
+            return
+        self._active_lane = kind
+        if self._selected_clip_id is not None:
+            selected = self._edit_timeline.selection(self._selected_clip_id)
+            # Keep the partner selection if the other rail is linked; do
+            # not let Delete/trim operate on an unrelated inactive rail.
+            self._selected_clip_id = next((clip.clip_id for clip in self._edit_timeline.lane(kind).clips
+                                           if clip.clip_id in selected), None)
+        self._refresh_clip_controls()
+
+    def _lane_clip_at_playhead(self):
+        lane = self._edit_timeline.lane(self._active_lane)
+        clip = lane.clip_at(self._clip_position) if lane is not None else None
+        return clip if clip is not None and clip.start_ms < self._clip_position else None
+
     def _enter_lanes(self):
         if (self.is_exporting or self._configuring_export or self._edit_timeline is not None
                 or self._source is None or self._source.video_track is None or not self._source.audio_tracks):
@@ -918,6 +998,8 @@ class EditPage(WorkspacePage):
         self._equivalent_track = timeline.equivalent_single_track()
         self._clip_track = None
         self._selected_clip_id = selected_id
+        if selected_id is not None:
+            self._active_lane = timeline.locate(selected_id)[0]
         self._clip_position = max(0, min(self._clip_position, timeline.duration_ms))
         self._set_range_message("")
         self._refresh_clip_controls()
@@ -980,19 +1062,39 @@ class EditPage(WorkspacePage):
             return
         try:
             trim = TrimRange(parse_timecode(self._lane_in.text()), parse_timecode(self._lane_out.text()))
-            if trim == clip.source_range:
-                return
-            timeline = self._edit_timeline.trim(clip.clip_id, trim)
         except ValidationError as error:
             self._set_range_message(str(error))
             self._refresh_lane_fields(clip)
             return
-        # Trimming preserves the output positions of retained frames. If
-        # it creates gaps, use free placement rather than silently ripple.
-        changed_mode = self._placement_mode is PlacementMode.INSERT and any(lane.has_gaps for lane in timeline.lanes)
+        self._trim_clip(clip.clip_id, trim)
+
+    def _trim_clip(self, clip_id, trim):
+        if self.is_exporting or self._configuring_export or not self._arranged:
+            return
+        try:
+            if self._edit_timeline is not None:
+                timeline = self._edit_timeline.trim(clip_id, trim)
+                if timeline == self._edit_timeline:
+                    return
+                gaps = any(lane.has_gaps for lane in timeline.lanes)
+            else:
+                track = self._clip_track.trim(clip_id, trim)
+                if track == self._clip_track:
+                    return
+                gaps = track.has_gaps
+        except ValidationError as error:
+            self._set_range_message(str(error))
+            self._refresh_clip_controls()
+            return
+        # Retained source frames keep their output positions. Never ripple
+        # unrelated clips simply because a handle made a gap.
+        changed_mode = self._placement_mode is PlacementMode.INSERT and gaps
         if changed_mode:
             self._placement_mode = PlacementMode.FREE
-        self._commit_lanes(timeline, clip.clip_id)
+        if self._edit_timeline is not None:
+            self._commit_lanes(timeline, clip_id)
+        else:
+            self._commit_track(track, clip_id)
         if changed_mode:
             self._set_range_message("Switched to free placement to preserve clip positions.")
 
@@ -1029,14 +1131,18 @@ class EditPage(WorkspacePage):
         if self._source is None:
             enabled = False
         elif self._edit_timeline is not None:
-            clip = self._selected_clip()
-            enabled = clip is not None and clip.start_ms < self._clip_position < clip.end_ms
+            enabled = self._lane_clip_at_playhead() is not None
         elif self._clip_track is None:
             enabled = self._state.start_ms < self._state.position_ms < self._state.end_ms
         else:
             clip = self._clip_track.clip_at(self._clip_position)
             enabled = clip is not None and clip.start_ms < self._clip_position
         self._split.setEnabled(enabled)
+        tooltip = (f"Split {self._active_lane.value} at playhead" if self._edit_timeline is not None
+                   else "Split at playhead")
+        if self._split.toolTip() != tooltip:
+            self._split.setToolTip(tooltip)
+            self._split.setAccessibleName(tooltip)
 
     def _enter_sequence(self):
         if self._clip_track is not None:
@@ -1048,11 +1154,13 @@ class EditPage(WorkspacePage):
                                         self._state.position_ms - self._state.start_ms))
 
     def _split_at_playhead(self):
-        if self._source is None or not self._split.isEnabled():
+        if self._source is None or not self._split.isEnabled() or self.is_exporting or self._configuring_export:
             return
         self._pause_preview()
         if self._edit_timeline is not None:
-            kind, clip = self._edit_timeline.locate(self._selected_clip_id)
+            kind, clip = self._active_lane, self._lane_clip_at_playhead()
+            if clip is None:
+                return
             try:
                 timeline = self._edit_timeline.split_at(clip.clip_id, self._clip_position)
             except ValidationError as error:
@@ -1073,6 +1181,8 @@ class EditPage(WorkspacePage):
     def _select_clip(self, clip_id):
         if self.is_exporting or self._configuring_export:
             return
+        if self._edit_timeline is not None and clip_id is not None:
+            self._active_lane = self._edit_timeline.locate(clip_id)[0]
         self._selected_clip_id = clip_id
         self._refresh_clip_controls()
 
@@ -1211,6 +1321,7 @@ class EditPage(WorkspacePage):
         ) or (self._edit_timeline if self._edit_timeline is not None else self._clip_track) is not current:
             return
         self._edit_timeline = self._equivalent_track = None
+        self._active_lane = LaneKind.VIDEO
         self._clip_track = None
         self._sequence.clear()
         self._selected_clip_id = None
@@ -1275,7 +1386,9 @@ class EditPage(WorkspacePage):
         self._clip_source_range.setVisible(not independent)
         self._lane_field_spacer.setVisible(independent)
         self._lane_fields.setVisible(independent)
-        self._show_tracks.setVisible(not independent)
+        self._show_tracks.setText("Single track" if independent else "Tracks")
+        self._show_tracks.setToolTip("Return to one synchronized track" if independent else
+                                     "Show linked video and audio on separate tracks")
         self._show_tracks.setEnabled(source_loaded and self._source.video_track is not None
                                      and bool(self._source.audio_tracks))
         for button in (self._insert, self._free, self._reset):
@@ -1329,7 +1442,8 @@ class EditPage(WorkspacePage):
             )
             if self._edit_timeline is not None:
                 self._lane_timeline.set_timeline(self._edit_timeline, self._selected_clip_id,
-                                                 self._clip_position, self._placement_mode)
+                                                 self._clip_position, self._placement_mode,
+                                                 active_kind=self._active_lane)
             else:
                 self._clip_timeline.set_track(
                     self._clip_track, self._selected_clip_id, self._clip_position, self._placement_mode,

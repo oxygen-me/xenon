@@ -35,6 +35,12 @@ class LaneTrack:
         return tuple(edge for lane in self.timeline.lanes if lane.kind is not self.kind
                      for clip in lane.clips for edge in (clip.start_ms, clip.end_ms))
 
+    def source_duration_for(self, clip):
+        return self.timeline.source(clip.source_id).media.duration_ms
+
+    def trim(self, clip_id, source_range):
+        return self.timeline.trim(clip_id, source_range)
+
     def move(self, clip_id, start_ms):
         return self.timeline.move(clip_id, start_ms)
 
@@ -46,6 +52,8 @@ class LaneTimeline(QWidget):
     seek_requested = Signal(object)
     clip_selected = Signal(object, object)
     move_requested = Signal(object, object)
+    trim_requested = Signal(object, object)
+    lane_activated = Signal(object)
     interaction_started = Signal()
     split_requested = Signal()
     delete_requested = Signal()
@@ -77,6 +85,8 @@ class LaneTimeline(QWidget):
             rail.seek_requested.connect(self.seek_requested.emit)
             rail.clip_selected.connect(lambda clip_id, lane=kind: self.clip_selected.emit(lane, clip_id))
             rail.move_requested.connect(self.move_requested.emit)
+            rail.trim_requested.connect(self.trim_requested.emit)
+            rail.activated.connect(lambda lane=kind: self.lane_activated.emit(lane))
             rail.interaction_started.connect(self.interaction_started.emit)
             rail.split_requested.connect(self.split_requested.emit)
             rail.delete_requested.connect(self.delete_requested.emit)
@@ -84,7 +94,7 @@ class LaneTimeline(QWidget):
             layout.addWidget(row)
             self.rails[kind], self._rows[kind], self._labels[kind] = rail, row, label
 
-    def set_timeline(self, timeline, selected_id, position_ms, mode):
+    def set_timeline(self, timeline, selected_id, position_ms, mode, *, active_kind=LaneKind.VIDEO):
         if timeline is not self._timeline:
             self._timeline = timeline
             self._projections = ({lane.kind: LaneTrack(timeline, lane.kind) for lane in timeline.lanes}
@@ -108,6 +118,18 @@ class LaneTimeline(QWidget):
                 rail.set_track(None, None, 0, mode)
                 continue
             rail.set_ruler_visible(first)
+            label = self._labels[kind]
+            active = kind is active_kind
+            role = "primary" if active else "secondary"
+            name = f"{kind.value.capitalize()} track" + (" (active)" if active else "")
+            if label.accessibleName() != name:
+                label.setAccessibleName(name)
+                label.setProperty("textRole", role)
+                font = label.font()
+                font.setBold(active)
+                label.setFont(font)
+                label.style().unpolish(label)
+                label.style().polish(label)
             if self._labels[kind].contentsMargins().top() != rail.RAIL_TOP:
                 self._labels[kind].setContentsMargins(0, rail.RAIL_TOP, 0, 11)
             first = False

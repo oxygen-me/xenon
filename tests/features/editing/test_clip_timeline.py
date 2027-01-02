@@ -83,6 +83,23 @@ class TestClipTrack(unittest.TestCase):
             self.first.source_range, self.last.source_range, self.middle.source_range,
         ))
 
+    def test_trim_preserves_unrelated_clips_and_retained_output_positions(self):
+        trimmed = self.track.trim(self.middle.clip_id, TrimRange(3500, 5500))
+        self.assertEqual(trimmed.clips[0], self.first)
+        self.assertEqual(trimmed.clips[2], self.last)
+        self.assertEqual(trimmed.clips[1].clip_id, self.middle.clip_id)
+        self.assertEqual(trimmed.clips[1].start_ms, 2500)
+        self.assertEqual(trimmed.clips[1].end_ms, 4500)
+        self.assertTrue(trimmed.has_gaps)
+        self.assertEqual(trimmed.trim(self.middle.clip_id, self.middle.source_range), self.track)
+
+    def test_trim_rejects_overlap_negative_placement_and_source_overflow(self):
+        for clip, trim in ((self.middle, TrimRange(2500, 6000)),
+                           (self.first, TrimRange(0, 3000)),
+                           (self.last, TrimRange(6000, 10001))):
+            with self.subTest(trim=trim), self.assertRaises(ValidationError):
+                self.track.trim(clip.clip_id, trim)
+
     def test_move_cannot_overlap_or_overflow(self):
         for position in (1, 1999, 2001, 4999, -1, False, 1.5, MAX_DURATION_MS):
             with self.subTest(position=position), self.assertRaises(ValidationError):

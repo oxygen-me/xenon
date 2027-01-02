@@ -993,3 +993,183 @@ def test_lane_controls_fit_minimum_workspace_and_scrub_without_wrong_playback(ed
     page.resize(692, 522)
     qtbot.waitUntil(lambda: page.scroll.horizontalScrollBar().maximum() == 0)
     assert page._lane_timeline.rails[LaneKind.VIDEO].width() == page._lane_timeline.rails[LaneKind.AUDIO].width()
+
+
+def test_tracks_toggle_restores_trim_and_playhead_without_prompt(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._apply_range(1000, 5000)
+    page._seek(2500)
+    page._show_tracks.click()
+    assert page._show_tracks.text() == "Single track"
+    assert page._clip_position == 1500
+    with patch("xenon.features.editing.presentation.page.ask_action") as ask:
+        page._show_tracks.click()
+        ask.assert_not_called()
+    assert page.edit_timeline is None and page.clip_track is None
+    assert page.trim_range == TrimRange(1000, 5000)
+    assert page._state.position_ms == 2500
+    assert page._timeline.isVisible() and page._lane_timeline.isHidden()
+    assert page._show_tracks.text() == "Tracks"
+    assert page._split.isEnabled()
+
+
+def test_tracks_toggle_preserves_split_and_reordered_clips(editor):
+    page, manager, root = editor
+    first, _, _ = split_three(page, manager, root)
+    page._move_clip(first.clip_id, 2)
+    original = page.clip_track
+    page._seek(1100)
+    page._show_tracks.click()
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[1]
+    page._select_clip(audio.clip_id)
+    with patch("xenon.features.editing.presentation.page.ask_action") as ask:
+        page._show_tracks.click()
+        ask.assert_not_called()
+    assert page.edit_timeline is None and page.clip_track == original
+    assert page._clip_position == 1100
+    assert page._selected_clip_id == original.clips[1].clip_id
+    assert page._clip_timeline.isVisible() and page._play.isEnabled()
+
+
+def test_tracks_toggle_differing_lanes_requires_explicit_replacement(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
+    page._select_clip(audio.clip_id)
+    page._link_toggle.click()
+    page._free.click()
+    page._move_clip(audio.clip_id, 1000)
+    original = page.edit_timeline
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=False):
+        page._show_tracks.click()
+    assert page.edit_timeline is original
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=True) as ask:
+        page._show_tracks.click()
+    assert ask.call_args.kwargs["primary"] == "Keep audio"
+    assert page.edit_timeline is None
+    assert len(page.clip_track.clips) == 1
+    assert page.clip_track.clips[0].start_ms == 1000
+    assert page.clip_track.duration_ms == 7000
+    assert page._play.isEnabled()
+    page._show_tracks.click()
+    timeline = page.edit_timeline
+    assert timeline.equivalent_single_track() is not None
+    assert timeline.lane(LaneKind.VIDEO).clips[0].start_ms == 1000
+
+
+def drag_edge(qtbot, rail, start_ms, end_ms, *, shift=False):
+    start = QPoint(round(rail._x(start_ms)), rail.RAIL_TOP + 12)
+    end = QPoint(round(rail._x(end_ms)), rail.RAIL_TOP + 12)
+    modifier = Qt.KeyboardModifier.ShiftModifier if shift else Qt.KeyboardModifier.NoModifier
+    qtbot.mousePress(rail, Qt.MouseButton.LeftButton, modifier, start)
+    qtbot.mouseMove(rail, end)
+    qtbot.mouseRelease(rail, Qt.MouseButton.LeftButton, modifier, end)
+
+
+def test_track_edge_drag_trims_linked_then_detached_clips(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    video = page._lane_timeline.rails[LaneKind.VIDEO]
+    audio = page._lane_timeline.rails[LaneKind.AUDIO]
+    qtbot.waitUntil(lambda: video.isVisible())
+    page._seek(3500)
+    drag_edge(qtbot, video, 6000, 3500)
+    assert page._clip_position == 3500
+    assert page.edit_timeline.lane(LaneKind.VIDEO).clips[0].source_range == TrimRange(0, 3500)
+    assert page.edit_timeline.lane(LaneKind.AUDIO).clips[0].source_range == TrimRange(0, 3500)
+    page._link_toggle.click()
+    before = page.edit_timeline.lane(LaneKind.AUDIO)
+    page._seek(1000)
+    drag_edge(qtbot, video, 0, 1000)
+    clip = page.edit_timeline.lane(LaneKind.VIDEO).clips[0]
+    assert clip.source_range == TrimRange(1000, 3500)
+    assert clip.start_ms == 1000
+    assert page.edit_timeline.lane(LaneKind.AUDIO) == before
+    assert page._free.isChecked()
+    assert page._clip_position == 1000
+    # Pick the audio rail and trim at the shared playback cursor.
+    page._seek(2500)
+    drag_edge(qtbot, audio, 3500, 2500)
+    assert page.edit_timeline.lane(LaneKind.VIDEO).clips[0] == clip
+    assert page.edit_timeline.lane(LaneKind.AUDIO).clips[0].source_range == TrimRange(0, 2500)
+    assert page._active_lane is LaneKind.AUDIO
+
+
+def test_clip_edge_drag_rejects_overlap_and_shift_bypasses_snap(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    page._seek(3000)
+    page._split.click()
+    rail = page._lane_timeline.rails[LaneKind.VIDEO]
+    qtbot.waitUntil(lambda: rail.isVisible())
+    first = page.edit_timeline.lane(LaneKind.VIDEO).clips[0]
+    page._select_clip(first.clip_id)
+    before = page.edit_timeline
+    page._seek(4000)
+    drag_edge(qtbot, rail, 3000, 4000)
+    assert page.edit_timeline is before
+    assert page._range_message.message
+    page._seek(2537)
+    drag_edge(qtbot, rail, 3000, 2500, shift=True)
+    end = page.edit_timeline.lane(LaneKind.VIDEO).clips[0].source_range.end_ms
+    assert abs(end - 2500) < 30 and end != 2537
+    assert page._clip_position == 2537
+
+
+def test_arranged_single_clip_edges_are_trimmable(editor, qtbot):
+    page, manager, root = editor
+    first, second, third = split_three(page, manager, root)
+    rail = page._clip_timeline
+    qtbot.waitUntil(lambda: rail.isVisible())
+    page._select_clip(second.clip_id)
+    page._seek(3500)
+    drag_edge(qtbot, rail, 4000, 3500)
+    assert page.clip_track.clips[0] == first
+    assert page.clip_track.clips[1].source_range == TrimRange(2000, 3500)
+    assert page.clip_track.clips[2] == third
+    assert page._free.isChecked()
+    assert page._clip_position == 3500
+
+
+def test_split_uses_active_lane_under_playhead_not_old_selection(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
+    page._select_clip(audio.clip_id)
+    page._link_toggle.click()
+    video = page.edit_timeline.lane(LaneKind.VIDEO)
+    page._seek(3000)
+    page._split.click()
+    assert len(page.edit_timeline.lane(LaneKind.AUDIO).clips) == 2
+    assert page._selected_clip_id == page.edit_timeline.lane(LaneKind.AUDIO).clips[-1].clip_id
+    ruler = page._lane_timeline.rails[LaneKind.VIDEO]
+    qtbot.mouseClick(ruler, Qt.MouseButton.LeftButton, pos=QPoint(round(ruler._x(1000)), 15))
+    assert page._active_lane is LaneKind.AUDIO
+    assert page._split.isEnabled()
+    page._seek(1000)
+    page._select_clip(None)
+    assert page._split.isEnabled()
+    page._split.click()
+    assert len(page.edit_timeline.lane(LaneKind.AUDIO).clips) == 3
+    assert page.edit_timeline.lane(LaneKind.VIDEO) == video
+    assert not page._split.isEnabled()  # exact cut boundary
+
+
+def test_keyboard_split_targets_focused_rail(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    page._link_toggle.click()
+    assert page._active_lane is LaneKind.VIDEO
+    audio = page._lane_timeline.rails[LaneKind.AUDIO]
+    page._seek(2000)
+    qtbot.keyClick(audio, Qt.Key.Key_S)
+    assert page._active_lane is LaneKind.AUDIO
+    assert len(page.edit_timeline.lane(LaneKind.AUDIO).clips) == 2
+    assert len(page.edit_timeline.lane(LaneKind.VIDEO).clips) == 1
+    assert page._lane_timeline._labels[LaneKind.AUDIO].property("textRole") == "primary"
