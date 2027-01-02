@@ -39,6 +39,9 @@ class ClipTimeline(QWidget):
         self.position_ms = 0
         self.mode = PlacementMode.INSERT
         self._span_ms = 1
+        self._seek_duration = 0
+        self._selected_ids = ()
+        self._show_ruler = True
         self._drag_id = None
         self._seek_drag = False
         self._press_x = 0
@@ -57,13 +60,24 @@ class ClipTimeline(QWidget):
         )
         self.setMouseTracking(True)
 
-    def set_track(self, track, selected_id, position_ms, mode):
+    def set_ruler_visible(self, visible):
+        if self._show_ruler == visible:
+            return
+        self._show_ruler = visible
+        self.RAIL_TOP = 31 if visible else 4
+        self.setFixedHeight(self.RAIL_TOP + self.RAIL_HEIGHT + 11)
+        self.update()
+
+    def set_track(self, track, selected_id, position_ms, mode, *,
+                  span_ms=None, duration_ms=None, selected_ids=None):
         changed = track is not self.track or mode != self.mode
         if changed:
             self._clear_drag()
         self.track, self.selected_id, self.position_ms, self.mode = track, selected_id, position_ms, mode
-        if changed:
-            self._span_ms = self._calculate_span()
+        if changed or span_ms is not None:
+            self._span_ms = self._calculate_span() if span_ms is None else span_ms
+        self._seek_duration = (track.duration_ms if track is not None else 0) if duration_ms is None else duration_ms
+        self._selected_ids = (selected_id,) if selected_ids is None else selected_ids
         self.setEnabled(track is not None)
         self.update()
 
@@ -120,20 +134,24 @@ class ClipTimeline(QWidget):
             center_x = left_x + (self._x(clip.end_ms) - self._x(clip.start_ms)) / 2
             self._candidate = sum(center_x > self._x((other.start_ms + other.end_ms) / 2)
                                   for other in self._others(clip.clip_id))
-            self._valid = True
+            try:
+                self.track.reorder(clip.clip_id, self._candidate)
+                self._valid = True
+            except ValidationError:
+                self._valid = False
             return
 
         candidate = min(self.span_ms - clip.duration_ms, self._position(left_x))
         if not modifiers & Qt.KeyboardModifier.ShiftModifier:
             # Match either moving edge to nearby clip edges or the playhead.
-            anchors = {0, self.position_ms}
+            anchors = {0, self.position_ms, *getattr(self.track, "snap_anchors", ())}
             for other in self._others(clip.clip_id):
                 anchors.update((other.start_ms, other.end_ms))
             snaps = set()
             for anchor in anchors:
                 snaps.update((anchor, anchor - clip.duration_ms))
             nearby = sorted(
-                (start for start in snaps if 0 <= start <= MAX_DURATION_MS - clip.duration_ms
+                (start for start in snaps if 0 <= start <= self.span_ms - clip.duration_ms
                  and abs(self._x(start) - left_x) <= self.SNAP_DISTANCE),
                 key=lambda start: (abs(self._x(start) - left_x), start),
             )
@@ -156,7 +174,7 @@ class ClipTimeline(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         colors = current_colors()
         left, right = self._edges()
-        if self.track is not None and self.track.clips:
+        if self.track is not None and self._seek_duration and self._show_ruler:
             painter.setPen(QColor(colors.TEXT_MUTED))
             label_width = painter.fontMetrics().horizontalAdvance(format_timecode(self.span_ms))
             count = max(1, min(6, (right - left) // max(130, label_width + 16)))
@@ -175,7 +193,7 @@ class ClipTimeline(QWidget):
 
         if self.track is not None:
             for clip in self.track.clips:
-                selected = clip.clip_id == self.selected_id
+                selected = clip.clip_id in self._selected_ids
                 x, end = self._x(clip.start_ms), self._x(clip.end_ms)
                 rect = QRectF(x + 1, self.RAIL_TOP, max(1, end - x - 2), self.RAIL_HEIGHT)
                 painter.setBrush(QColor(colors.SELECTED if selected else colors.SURFACE))
@@ -189,21 +207,22 @@ class ClipTimeline(QWidget):
             if not self.track.clips:
                 painter.setPen(QColor(colors.TEXT_MUTED))
                 painter.drawText(QRectF(left, self.RAIL_TOP, right-left, self.RAIL_HEIGHT), Qt.AlignmentFlag.AlignCenter, "No clips")
-            else:
+            if self._seek_duration:
                 x = self._x(self.position_ms)
                 painter.setPen(QPen(QColor(colors.TEXT_PRIMARY), 2))
-                painter.drawLine(QPointF(x, 24), QPointF(x, 65))
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(colors.TEXT_PRIMARY))
-                painter.drawPolygon(QPolygonF([QPointF(x-5, 19), QPointF(x+5, 19), QPointF(x, 25)]))
+                painter.drawLine(QPointF(x, max(0, self.RAIL_TOP - 7)), QPointF(x, self.RAIL_TOP + self.RAIL_HEIGHT + 6))
+                if self._show_ruler:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(QColor(colors.TEXT_PRIMARY))
+                    painter.drawPolygon(QPolygonF([QPointF(x-5, 19), QPointF(x+5, 19), QPointF(x, 25)]))
 
         if self._drag_id is not None and self._candidate is not None:
             if self.mode is PlacementMode.INSERT:
                 others = self._others(self._drag_id)
                 target = others[self._candidate].start_ms if self._candidate < len(others) else self.track.duration_ms
                 x = self._x(target)
-                painter.setPen(QPen(QColor(colors.ACCENT), 3))
-                painter.drawLine(QPointF(x, 28), QPointF(x, 63))
+                painter.setPen(QPen(QColor(colors.ACCENT if self._valid else colors.ERROR), 3))
+                painter.drawLine(QPointF(x, self.RAIL_TOP - 3), QPointF(x, self.RAIL_TOP + self.RAIL_HEIGHT + 4))
             else:
                 clip = self._clip(self._drag_id)
                 if clip is not None:
@@ -222,7 +241,7 @@ class ClipTimeline(QWidget):
 
     def _seek(self, point):
         if self.track is not None:
-            self.seek_requested.emit(min(self.track.duration_ms, self._position(point.x())))
+            self.seek_requested.emit(min(self._seek_duration, self._position(point.x())))
 
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton or self.track is None:
@@ -294,10 +313,10 @@ class ClipTimeline(QWidget):
                     Qt.Key.Key_Left: self.position_ms - step,
                     Qt.Key.Key_Right: self.position_ms + step,
                     Qt.Key.Key_Home: 0,
-                    Qt.Key.Key_End: self.track.duration_ms,
+                    Qt.Key.Key_End: self._seek_duration,
                 }[key]
                 self.interaction_started.emit()
-                self.seek_requested.emit(max(0, min(position, self.track.duration_ms)))
+                self.seek_requested.emit(max(0, min(position, self._seek_duration)))
             else:
                 return super().keyPressEvent(event)
             event.accept()

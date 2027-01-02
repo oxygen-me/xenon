@@ -9,10 +9,12 @@ from PySide6.QtWidgets import (
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
-from xenon.features.editing.domain.models import EditRequest, EditResult, SequenceEditRequest
+from xenon.features.editing.domain.models import EditRequest, EditResult, SequenceEditRequest, TimelineEditRequest, TrimRange
+from xenon.features.editing.domain.multitrack import EditTimeline, LaneKind
 from xenon.features.editing.domain.timeline import ClipTrack
 from xenon.features.editing.presentation.clip_timeline import ClipTimeline, PlacementMode
 from xenon.features.editing.presentation.preview import MediaPreview
+from xenon.features.editing.presentation.lane_timeline import LaneTimeline
 from xenon.features.editing.presentation.export_dialog import EditExportDialog
 from xenon.features.editing.presentation.sequence_playback import SequencePlayback
 from xenon.features.editing.presentation.timeline import TrimTimeline
@@ -135,6 +137,8 @@ class EditPage(WorkspacePage):
         self._source = None
         self._state = TimelineState()
         self._clip_track = None
+        self._edit_timeline = None
+        self._equivalent_track = None
         self._selected_clip_id = None
         self._clip_position = 0
         self._placement_mode = PlacementMode.INSERT
@@ -164,11 +168,27 @@ class EditPage(WorkspacePage):
 
     @property
     def trim_range(self):
-        return self._state.trim if self._source is not None and self._clip_track is None else None
+        return self._state.trim if self._source is not None and self._clip_track is None and self._edit_timeline is None else None
 
     @property
     def clip_track(self):
         return self._clip_track
+
+    @property
+    def edit_timeline(self):
+        return self._edit_timeline
+
+    @property
+    def _arranged(self):
+        return self._clip_track is not None or self._edit_timeline is not None
+
+    @property
+    def _arranged_duration(self):
+        return self._edit_timeline.duration_ms if self._edit_timeline is not None else self._clip_track.duration_ms
+
+    @property
+    def _preview_track(self):
+        return self._equivalent_track if self._edit_timeline is not None else self._clip_track
 
     @property
     def is_inspecting(self):
@@ -185,7 +205,7 @@ class EditPage(WorkspacePage):
     @property
     def handoff_snapshot(self):
         """Immutable input/edit state to check after modal replacement consent."""
-        return self._identity, self.trim_range, self._clip_track
+        return self._identity, self.trim_range, self._clip_track, self._edit_timeline
 
     @property
     def export_result(self):
@@ -302,6 +322,10 @@ class EditPage(WorkspacePage):
             self._mode_buttons.addButton(button)
             header.addWidget(button)
         self._insert.setChecked(True)
+        header.addSpacing(Spacing.XS)
+        self._show_tracks = _button("Tracks", self._enter_lanes)
+        self._show_tracks.setToolTip("Show linked video and audio on separate tracks")
+        header.addWidget(self._show_tracks)
         header.addStretch()
         self._range_duration = workspace_label("", "secondary")
         self._range_duration.setWordWrap(False)
@@ -322,6 +346,15 @@ class EditPage(WorkspacePage):
         self._clip_timeline.delete_requested.connect(self._delete_clip)
         timeline_layout.addWidget(self._clip_timeline)
         self._clip_timeline.hide()
+        self._lane_timeline = LaneTimeline()
+        self._lane_timeline.interaction_started.connect(self._pause_preview)
+        self._lane_timeline.seek_requested.connect(self._seek_sequence)
+        self._lane_timeline.clip_selected.connect(lambda kind, clip_id: self._select_clip(clip_id))
+        self._lane_timeline.move_requested.connect(self._move_clip)
+        self._lane_timeline.split_requested.connect(self._split_at_playhead)
+        self._lane_timeline.delete_requested.connect(self._delete_clip)
+        timeline_layout.addWidget(self._lane_timeline)
+        self._lane_timeline.hide()
         self._trim_fields = QWidget()
         fields = QHBoxLayout(self._trim_fields)
         fields.setContentsMargins(0, 0, 0, 0)
@@ -370,8 +403,34 @@ class EditPage(WorkspacePage):
         clip_fields.addWidget(self._clip_start)
         self._clip_source_range = FeedbackLabel(elide=True)
         clip_fields.addWidget(self._clip_source_range, 1)
+        self._lane_field_spacer = QWidget()
+        clip_fields.addWidget(self._lane_field_spacer, 1)
+        self._lane_field_spacer.hide()
         timeline_layout.addWidget(self._clip_fields)
         self._clip_fields.hide()
+        self._lane_fields = QWidget()
+        lane_fields = QHBoxLayout(self._lane_fields)
+        lane_fields.setContentsMargins(0, 0, 0, 0)
+        lane_fields.setSpacing(Spacing.SM)
+        self._link_toggle = _button("Unlink", self._toggle_clip_link)
+        lane_fields.addWidget(self._link_toggle)
+        self._lane_in = QLineEdit()
+        self._lane_out = QLineEdit()
+        for caption, field in (("Source in", self._lane_in), ("Source out", self._lane_out)):
+            label = QLabel(caption)
+            label.setBuddy(field)
+            field.setAccessibleName(caption)
+            field.setToolTip("Source-relative trim (HH:MM:SS.mmm)")
+            field.setMinimumWidth(106)
+            field.setMaximumWidth(150)
+            field.setMinimumHeight(Dimensions.CONTROL_HEIGHT)
+            field.setMaxLength(23)
+            field.editingFinished.connect(self._commit_lane_trim)
+            lane_fields.addWidget(label)
+            lane_fields.addWidget(field)
+        lane_fields.addStretch()
+        timeline_layout.addWidget(self._lane_fields)
+        self._lane_fields.hide()
         self._range_message = FeedbackLabel()
         self._range_message.setWordWrap(True)
         timeline_layout.addWidget(self._range_message)
@@ -404,7 +463,7 @@ class EditPage(WorkspacePage):
     def _export_ready(self):
         return (self._export_service is not None and self._capability_service is not None
                 and self._source is not None and not self._disposed
-                and (self._clip_track is None or bool(self._clip_track.clips)))
+                and (not self._arranged or self._arranged_duration > 0))
 
     def _refresh_export_controls(self):
         busy = self.is_exporting
@@ -471,8 +530,11 @@ class EditPage(WorkspacePage):
         dialog = None
         request = None
         try:
-            dialog = EditExportDialog(self, self._source, self.trim_range, self._clip_track, availability.capabilities,
-                                      default_directory=self._default_directory)
+            options = {"default_directory": self._default_directory}
+            if self._edit_timeline is not None:
+                options["timeline"] = self._edit_timeline
+            dialog = EditExportDialog(self, self._source, self.trim_range, self._clip_track,
+                                      availability.capabilities, **options)
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 request = dialog.request
         except Exception as error:
@@ -491,10 +553,13 @@ class EditPage(WorkspacePage):
         try:
             if request.source != self._source:
                 raise ValidationError("The source changed. Configure export again.")
-            if isinstance(request, SequenceEditRequest):
-                if request.track != self._clip_track:
+            if isinstance(request, TimelineEditRequest):
+                if request.timeline != self._edit_timeline:
+                    raise ValidationError("The track arrangement changed. Configure export again.")
+            elif isinstance(request, SequenceEditRequest):
+                if self._edit_timeline is not None or request.track != self._clip_track:
                     raise ValidationError("The clip arrangement changed. Configure export again.")
-            elif not isinstance(request, EditRequest) or self._clip_track is not None or request.trim != self.trim_range:
+            elif not isinstance(request, EditRequest) or self._arranged or request.trim != self.trim_range:
                 raise ValidationError("The selected range changed. Configure export again.")
             availability = self._capability_service.availability
             if not availability.is_available:
@@ -574,7 +639,8 @@ class EditPage(WorkspacePage):
                      and result.input_path == request.source.path and result.output_path == request.output_path
                      and result.mode is request.mode and result.output_duration_ms > 0 and result.output_size > 0
                      and result.requested_range == (request.trim if isinstance(request, EditRequest) else None)
-                     and result.requested_track == (request.track if isinstance(request, SequenceEditRequest) else None))
+                     and result.requested_track == (request.track if isinstance(request, SequenceEditRequest) else None)
+                     and result.requested_timeline == (request.timeline if isinstance(request, TimelineEditRequest) else None))
             if valid:
                 self._export_result = result
                 self._export_feedback(f"Exported · {format_timecode(result.output_duration_ms)} · {result.output_path.name}",
@@ -681,6 +747,8 @@ class EditPage(WorkspacePage):
         self._source = self._identity = None
         self._state = TimelineState()
         self._clip_track = None
+        self._edit_timeline = None
+        self._equivalent_track = None
         self._selected_clip_id = None
         self._clip_position = 0
         self._placement_mode = PlacementMode.INSERT
@@ -755,14 +823,16 @@ class EditPage(WorkspacePage):
 
     def _pause_preview(self):
         self._sequence_timer.stop()
-        if self._clip_track is not None:
+        if self._arranged:
             self._sequence.pause()
             self._refresh_preview()
         else:
             self._preview.pause()
 
     def _toggle_playback(self):
-        if self._clip_track is not None:
+        if self._arranged:
+            if self._preview_track is None:
+                return
             if self._sequence.playing:
                 self._pause_preview()
             elif self._verify_source():
@@ -773,7 +843,7 @@ class EditPage(WorkspacePage):
             self._preview.toggle_playback()
 
     def _seek(self, position):
-        if self._clip_track is not None:
+        if self._arranged:
             self._seek_sequence(position)
             return
         if not self._preview.can_seek or self._source is None:
@@ -784,18 +854,18 @@ class EditPage(WorkspacePage):
         self._refresh_position()
 
     def _on_position(self, position):
-        if self._source is not None and self._clip_track is None and not self._timeline.is_scrubbing:
+        if self._source is not None and not self._arranged and not self._timeline.is_scrubbing:
             self._state = self._state.seek(position)
             self._refresh_position()
 
     def _drag_boundary(self, boundary, position):
-        if self._source is not None and self._clip_track is None:
+        if self._source is not None and not self._arranged:
             self._state = self._state.drag_boundary(boundary, position)
             self._set_range_message("")
             self._refresh_range()
 
     def _set_boundary_at_playhead(self, boundary):
-        if self._source is None or self._clip_track is not None:
+        if self._source is None or self._arranged:
             return
         start, end = self._state.start_ms, self._state.end_ms
         if boundary == "start":
@@ -807,7 +877,7 @@ class EditPage(WorkspacePage):
     def _commit_fields(self):
         if self.is_exporting or self._configuring_export:
             return
-        if self._source is None or self._clip_track is not None:
+        if self._source is None or self._arranged:
             return
         try:
             start = parse_timecode(self._in_field.text())
@@ -834,7 +904,123 @@ class EditPage(WorkspacePage):
         self._set_range_message("")
         self._refresh_range()
 
+    def _enter_lanes(self):
+        if (self.is_exporting or self._configuring_export or self._edit_timeline is not None
+                or self._source is None or self._source.video_track is None or not self._source.audio_tracks):
+            return
+        self._enter_sequence()
+        timeline = EditTimeline.from_source(self._source, self._clip_track)
+        self._commit_lanes(timeline, self._selected_clip_id)
+
+    def _commit_lanes(self, timeline, selected_id):
+        self._pause_preview()
+        self._edit_timeline = timeline
+        self._equivalent_track = timeline.equivalent_single_track()
+        self._clip_track = None
+        self._selected_clip_id = selected_id
+        self._clip_position = max(0, min(self._clip_position, timeline.duration_ms))
+        self._set_range_message("")
+        self._refresh_clip_controls()
+        self._sync_sequence_preview()
+        self._refresh_preview()
+        self._refresh_export_controls()
+
+    def _selection_lane_clips(self):
+        if self._edit_timeline is not None:
+            if self._selected_clip_id is None:
+                return ()
+            kind, _ = self._edit_timeline.locate(self._selected_clip_id)
+            return self._edit_timeline.lane(kind).clips
+        return self._clip_track.clips if self._clip_track is not None else ()
+
+    def _matching_partner(self, clip):
+        if clip is None or clip.link_id is not None:
+            return None
+        kind, _ = self._edit_timeline.locate(clip.clip_id)
+        other = self._edit_timeline.lane(LaneKind.AUDIO if kind is LaneKind.VIDEO else LaneKind.VIDEO)
+        return next((item for item in other.clips if item.link_id is None
+                     and item.source_id == clip.source_id and item.source_range == clip.source_range
+                     and item.start_ms == clip.start_ms), None) if other is not None else None
+
+    def _toggle_clip_link(self):
+        if self.is_exporting or self._configuring_export or self._edit_timeline is None:
+            return
+        clip = self._selected_clip()
+        if clip is None:
+            return
+        try:
+            if clip.link_id is not None:
+                timeline = self._edit_timeline.unlink(clip.clip_id)
+            else:
+                other = self._matching_partner(clip)
+                if other is None:
+                    raise ValidationError("Only matching, synchronized video and audio clips can be linked.")
+                timeline = self._edit_timeline.link(clip.clip_id, other.clip_id)
+        except ValidationError as error:
+            self._set_range_message(str(error))
+            return
+        self._commit_lanes(timeline, clip.clip_id)
+
+    def _refresh_lane_fields(self, clip):
+        linked = clip is not None and clip.link_id is not None
+        self._link_toggle.setText("Unlink" if linked else "Link")
+        self._link_toggle.setToolTip("Detach selected video and audio" if linked else
+                                     "Link matching synchronized video and audio")
+        self._link_toggle.setEnabled(linked or self._matching_partner(clip) is not None)
+        for field, value in ((self._lane_in, clip.source_range.start_ms if clip is not None else None),
+                             (self._lane_out, clip.source_range.end_ms if clip is not None else None)):
+            field.setEnabled(clip is not None)
+            field.setText(format_timecode(value) if value is not None else "")
+
+    def _commit_lane_trim(self):
+        if self.is_exporting or self._configuring_export or self._edit_timeline is None:
+            return
+        clip = self._selected_clip()
+        if clip is None:
+            return
+        try:
+            trim = TrimRange(parse_timecode(self._lane_in.text()), parse_timecode(self._lane_out.text()))
+            if trim == clip.source_range:
+                return
+            timeline = self._edit_timeline.trim(clip.clip_id, trim)
+        except ValidationError as error:
+            self._set_range_message(str(error))
+            self._refresh_lane_fields(clip)
+            return
+        # Trimming preserves the output positions of retained frames. If
+        # it creates gaps, use free placement rather than silently ripple.
+        changed_mode = self._placement_mode is PlacementMode.INSERT and any(lane.has_gaps for lane in timeline.lanes)
+        if changed_mode:
+            self._placement_mode = PlacementMode.FREE
+        self._commit_lanes(timeline, clip.clip_id)
+        if changed_mode:
+            self._set_range_message("Switched to free placement to preserve clip positions.")
+
+    def _change_lane_mode(self, mode):
+        current = self._edit_timeline
+        if mode is PlacementMode.INSERT and any(lane.has_gaps for lane in current.lanes):
+            if not ask_action(self, "Close track gaps?",
+                              "Insert mode removes empty spaces from both tracks. Linked clips must stay synchronized.",
+                              primary="Close gaps", secondary="Cancel") or self._edit_timeline is not current:
+                self._refresh_clip_controls()
+                return
+            try:
+                timeline = current.close_gaps(*(lane.kind for lane in current.lanes))
+            except ValidationError as error:
+                self._set_range_message(str(error))
+                self._refresh_clip_controls()
+                return
+            self._placement_mode = mode
+            self._commit_lanes(timeline, self._selected_clip_id)
+            return
+        self._placement_mode = mode
+        self._refresh_clip_controls()
+
     def _selected_clip(self):
+        if self._edit_timeline is not None:
+            if self._selected_clip_id is None:
+                return None
+            return self._edit_timeline.locate(self._selected_clip_id)[1]
         if self._clip_track is None:
             return None
         return next((clip for clip in self._clip_track.clips if clip.clip_id == self._selected_clip_id), None)
@@ -842,6 +1028,9 @@ class EditPage(WorkspacePage):
     def _refresh_split(self):
         if self._source is None:
             enabled = False
+        elif self._edit_timeline is not None:
+            clip = self._selected_clip()
+            enabled = clip is not None and clip.start_ms < self._clip_position < clip.end_ms
         elif self._clip_track is None:
             enabled = self._state.start_ms < self._state.position_ms < self._state.end_ms
         else:
@@ -862,6 +1051,16 @@ class EditPage(WorkspacePage):
         if self._source is None or not self._split.isEnabled():
             return
         self._pause_preview()
+        if self._edit_timeline is not None:
+            kind, clip = self._edit_timeline.locate(self._selected_clip_id)
+            try:
+                timeline = self._edit_timeline.split_at(clip.clip_id, self._clip_position)
+            except ValidationError as error:
+                self._set_range_message(str(error))
+                return
+            right = timeline.lane(kind).clip_at(self._clip_position)
+            self._commit_lanes(timeline, right.clip_id)
+            return
         self._enter_sequence()
         try:
             track = self._clip_track.split_at(self._clip_position)
@@ -872,6 +1071,8 @@ class EditPage(WorkspacePage):
         self._commit_track(track, right.clip_id if right is not None else None)
 
     def _select_clip(self, clip_id):
+        if self.is_exporting or self._configuring_export:
+            return
         self._selected_clip_id = clip_id
         self._refresh_clip_controls()
 
@@ -892,6 +1093,17 @@ class EditPage(WorkspacePage):
     def _move_clip(self, clip_id, destination):
         if self.is_exporting or self._configuring_export:
             return
+        if self._edit_timeline is not None:
+            try:
+                timeline = (self._edit_timeline.reorder(clip_id, destination)
+                            if self._placement_mode is PlacementMode.INSERT
+                            else self._edit_timeline.move(clip_id, destination))
+            except ValidationError as error:
+                self._set_range_message(str(error))
+                self._refresh_clip_controls()
+                return
+            self._commit_lanes(timeline, clip_id)
+            return
         if self._clip_track is None:
             return
         try:
@@ -906,18 +1118,19 @@ class EditPage(WorkspacePage):
         self._commit_track(track, clip_id)
 
     def _move_adjacent(self, delta):
-        if self._clip_track is None or self._placement_mode is not PlacementMode.INSERT:
+        if not self._arranged or self._placement_mode is not PlacementMode.INSERT:
             return
         selected = self._selected_clip()
         if selected is not None:
-            index = self._clip_track.clips.index(selected) + delta
-            if 0 <= index < len(self._clip_track.clips):
+            clips = self._selection_lane_clips()
+            index = clips.index(selected) + delta
+            if 0 <= index < len(clips):
                 self._move_clip(selected.clip_id, index)
 
     def _commit_clip_start(self):
         if self.is_exporting or self._configuring_export:
             return
-        if self._clip_track is None or self._placement_mode is not PlacementMode.FREE:
+        if not self._arranged or self._placement_mode is not PlacementMode.FREE:
             return
         clip = self._selected_clip()
         if clip is None:
@@ -937,6 +1150,17 @@ class EditPage(WorkspacePage):
         clip = self._selected_clip()
         if clip is None:
             return
+        if self._edit_timeline is not None:
+            kind, _ = self._edit_timeline.locate(clip.clip_id)
+            try:
+                timeline = self._edit_timeline.remove(clip.clip_id, ripple=self._placement_mode is PlacementMode.INSERT)
+            except ValidationError as error:
+                self._set_range_message(str(error))
+                return
+            clips = timeline.lane(kind).clips
+            index = self._selection_lane_clips().index(clip)
+            self._commit_lanes(timeline, clips[min(index, len(clips)-1)].clip_id if clips else None)
+            return
         index = self._clip_track.clips.index(clip)
         track = self._clip_track.remove(clip.clip_id, ripple=self._placement_mode is PlacementMode.INSERT)
         selected_id = track.clips[min(index, len(track.clips)-1)].clip_id if track.clips else None
@@ -949,6 +1173,9 @@ class EditPage(WorkspacePage):
             self._refresh_clip_controls()
             return
         self._pause_preview()
+        if self._edit_timeline is not None:
+            self._change_lane_mode(mode)
+            return
         if mode is PlacementMode.FREE:
             self._enter_sequence()
             self._placement_mode = mode
@@ -972,17 +1199,18 @@ class EditPage(WorkspacePage):
     def _reset_edit(self):
         if self.is_exporting or self._configuring_export:
             return
-        if self._clip_track is None:
+        if not self._arranged:
             self._reset_range()
             return
         self._pause_preview()
-        current = self._clip_track
+        current = self._edit_timeline if self._edit_timeline is not None else self._clip_track
         if not ask_action(
             self, "Reset edit?",
             "Restore the full original source and discard the current clip arrangement.",
             primary="Reset edit", secondary="Cancel",
-        ) or self._clip_track is not current:
+        ) or (self._edit_timeline if self._edit_timeline is not None else self._clip_track) is not current:
             return
+        self._edit_timeline = self._equivalent_track = None
         self._clip_track = None
         self._sequence.clear()
         self._selected_clip_id = None
@@ -995,16 +1223,23 @@ class EditPage(WorkspacePage):
         self._refresh()
 
     def _seek_sequence(self, position):
-        if self._clip_track is None:
+        if not self._arranged:
             return
         self._sequence_timer.stop()
-        self._clip_position = max(0, min(position, self._clip_track.duration_ms))
+        self._clip_position = max(0, min(position, self._arranged_duration))
+        if self._preview_track is None:
+            self._refresh_position()
+            return
         self._sync_sequence_preview()
         self._refresh_preview()
 
     def _sync_sequence_preview(self):
-        if self._clip_track is not None:
-            self._sequence.set_track(self._clip_track, self._clip_position)
+        if self._preview_track is not None:
+            self._sequence.set_track(self._preview_track, self._clip_position)
+        elif self._edit_timeline is not None:
+            self._sequence.clear()
+            # Never play the original synchronized audio for an independent edit.
+            self._preview.set_gap_preview(True)
 
     def _update_sequence_transport(self):
         self._clip_position = self._sequence.position_ms
@@ -1029,12 +1264,20 @@ class EditPage(WorkspacePage):
             self._refresh_position()
 
     def _refresh_clip_controls(self):
-        in_sequence = self._clip_track is not None
+        independent = self._edit_timeline is not None
+        in_sequence = self._arranged
         source_loaded = self._source is not None
         self._timeline.setVisible(not in_sequence)
         self._trim_fields.setVisible(not in_sequence)
-        self._clip_timeline.setVisible(in_sequence)
+        self._clip_timeline.setVisible(self._clip_track is not None)
+        self._lane_timeline.setVisible(independent)
         self._clip_fields.setVisible(in_sequence)
+        self._clip_source_range.setVisible(not independent)
+        self._lane_field_spacer.setVisible(independent)
+        self._lane_fields.setVisible(independent)
+        self._show_tracks.setVisible(not independent)
+        self._show_tracks.setEnabled(source_loaded and self._source.video_track is not None
+                                     and bool(self._source.audio_tracks))
         for button in (self._insert, self._free, self._reset):
             button.setEnabled(source_loaded)
         self._insert.setChecked(self._placement_mode is PlacementMode.INSERT)
@@ -1044,41 +1287,53 @@ class EditPage(WorkspacePage):
         self._delete.setEnabled(clip is not None)
         if not in_sequence:
             self._clip_timeline.set_track(None, None, 0, self._placement_mode)
+            self._lane_timeline.set_timeline(None, None, 0, self._placement_mode)
             return
-        self._range_duration.setText(f"Duration  {format_timecode(self._clip_track.duration_ms)}")
+        self._range_duration.setText(f"Duration  {format_timecode(self._arranged_duration)}")
+        clips = self._selection_lane_clips()
+        entries = ([(f"{lane.kind.value.title()} {index}", item) for lane in self._edit_timeline.lanes
+                    for index, item in enumerate(lane.clips, 1)] if independent
+                   else [(f"Clip {index}", item) for index, item in enumerate(clips, 1)])
         with QSignalBlocker(self._clip_picker):
             self._clip_picker.clear()
             self._clip_picker.addItem("No clip selected", None)
             selected_index = 0
-            for index, item in enumerate(self._clip_track.clips, 1):
-                self._clip_picker.addItem(f"Clip {index}", item.clip_id)
+            for index, (label, item) in enumerate(entries, 1):
+                self._clip_picker.addItem(label, item.clip_id)
                 if item.clip_id == self._selected_clip_id:
                     selected_index = index
             self._clip_picker.setCurrentIndex(selected_index)
-        self._clip_picker.setEnabled(bool(self._clip_track.clips))
+        self._clip_picker.setEnabled(bool(entries))
+        self._clip_picker.setMaximumWidth(184 if independent else 16777215)
         self._clip_start.setText(format_timecode(clip.start_ms) if clip is not None else "")
         free = self._placement_mode is PlacementMode.FREE
         self._clip_start.setEnabled(clip is not None)
         self._clip_start.setReadOnly(not free)
         self._move_left.setVisible(not free)
         self._move_right.setVisible(not free)
-        index = self._clip_track.clips.index(clip) if clip is not None else -1
+        index = clips.index(clip) if clip is not None else -1
         self._move_left.setEnabled(index > 0)
-        self._move_right.setEnabled(0 <= index < len(self._clip_track.clips) - 1)
+        self._move_right.setEnabled(0 <= index < len(clips) - 1)
         self._clip_source_range.set_feedback(
             f"Source {format_timecode(clip.source_range.start_ms)} – {format_timecode(clip.source_range.end_ms)}"
             if clip is not None else ""
         )
+        if independent:
+            self._refresh_lane_fields(clip)
         self._refresh_position()
 
     def _refresh_position(self):
-        if self._clip_track is not None:
+        if self._arranged:
             self._position.setText(
-                f"{format_timecode(self._clip_position)} / {format_timecode(self._clip_track.duration_ms)}"
+                f"{format_timecode(self._clip_position)} / {format_timecode(self._arranged_duration)}"
             )
-            self._clip_timeline.set_track(
-                self._clip_track, self._selected_clip_id, self._clip_position, self._placement_mode,
-            )
+            if self._edit_timeline is not None:
+                self._lane_timeline.set_timeline(self._edit_timeline, self._selected_clip_id,
+                                                 self._clip_position, self._placement_mode)
+            else:
+                self._clip_timeline.set_track(
+                    self._clip_track, self._selected_clip_id, self._clip_position, self._placement_mode,
+                )
             self._refresh_split()
             return
         self._position.setText(
@@ -1095,27 +1350,30 @@ class EditPage(WorkspacePage):
 
     def _refresh_preview(self):
         # This signal may fire while the page is being disposed.
-        in_sequence = self._clip_track is not None
+        in_sequence = self._arranged
+        preview_track = self._preview_track
+        independent = self._edit_timeline is not None and preview_track is None
         playing = self._sequence.playing if in_sequence else self._preview.playing
-        playable = (bool(self._clip_track.clips) and self._preview.can_seek
+        playable = (preview_track is not None and bool(preview_track.clips) and self._preview.can_seek
                     if in_sequence else self._preview.can_play)
         self._play.setEnabled(playing or playable)
         self._play.setToolTip("Play or pause the arranged timeline" if in_sequence else "")
         self._play.setText("Pause" if playing else "Play")
         set_themed_icon(self._play, "pause" if playing else "play")
-        self._back.setEnabled(bool(self._clip_track.clips) if in_sequence else self._preview.can_seek)
-        self._volume.setEnabled(self._preview.can_play)
+        self._back.setEnabled(self._arranged_duration > 0 if in_sequence else self._preview.can_seek)
+        self._volume.setEnabled(self._preview.can_play and not independent)
         count = self._preview.audio_track_count
         with QSignalBlocker(self._audio_tracks):
             if self._audio_tracks.count() != count:
                 self._audio_tracks.clear()
                 self._audio_tracks.addItems([f"Track {index + 1}" for index in range(count)])
             self._audio_tracks.setCurrentIndex(self._preview.active_audio_track)
-        self._audio_tracks.setVisible(count > 1)
-        self._audio_tracks.setEnabled(self._preview.can_play)
+        self._audio_tracks.setVisible(count > 1 and not independent)
+        self._audio_tracks.setEnabled(self._preview.can_play and not independent)
         message = self._preview_load_error or self._preview.status
-        sequence_message = self._sequence.message if in_sequence else ""
-        message = message or sequence_message
+        sequence_message = ("Independent-track preview is not available yet. You can still edit and export."
+                            if independent else self._sequence.message if in_sequence else "")
+        message = (sequence_message or message) if independent else (message or sequence_message)
         self._preview_message.set_feedback(
             message, FeedbackTone.WARNING if self._preview.has_error or self._preview_load_error or sequence_message
             else FeedbackTone.NEUTRAL,

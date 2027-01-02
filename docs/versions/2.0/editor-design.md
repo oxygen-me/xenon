@@ -1,9 +1,9 @@
 # Xenon 2.0 — independent video/audio timelines
 
 Status: source-aware immutable timeline, independent lane planning and
-single-source independent export backend implemented. The existing
-synchronized renderer consumes the common planner through a lossless
-compatibility bridge. The multi-lane preview and editor UI are not yet
+single-source independent export backend and multi-lane editing UI implemented.
+The existing synchronized renderer and preview consume equivalent arrangements
+through a lossless compatibility bridge. Independent playback is not yet
 integrated. External audio/video insertion is a stretch goal, not a release
 blocker.
 
@@ -151,9 +151,42 @@ retained audio streams. Timeline requests require precise export.
   will consume the same snapshot; no independent playback or editing
   controls are exposed by this backend checkpoint yet.
 
-The next checkpoint is independent timeline presentation and preview
-integration. Rotation, flip, crop, mute/gain and external source insertion
-remain separate work; do not treat the complete Edit workstream as done.
+### Independent editing UI checkpoint
+
+The existing trim and arranged-clip workflows remain the default. For a
+video source containing audio, the Tracks button reveals two aligned
+rails without changing the existing trim or clip arrangement. Both
+rails use the same time scale, playhead, cursor and placement mode.
+Selecting one linked clip highlights its partner; Unlink detaches just
+that pair, and Link is available only for matching synchronized clips.
+The audio rail represents all retained source audio streams.
+
+- Split at the playhead on the selected clip, drag/reorder, delete, or
+  enter an exact output start in free placement. Drag snapping considers
+  the other lane's edges as well as the playhead. Invalid operations do
+  not mutate the edit.
+- Source in/out fields trim the selected clip (and its linked partner
+  when linked). If trimming creates gaps, switch to free placement to
+  preserve retained media positions. Switching to Insert with gaps
+  explicitly requests closing gaps on both lanes; the model can refuse
+  a change that would break an existing link.
+- Export configuration, capability checks, source/path reservation,
+  modal replacement checks and completion validation bind the exact
+  immutable multi-lane snapshot. Removing an entire lane changes the
+  compatible formats and is disclosed in the export dialog. Empty
+  timelines cannot export. Reset restores the original single-track
+  state only after consent.
+- For equivalent synchronized arrangements, the existing native
+  sequence preview remains usable, even when matching clips are unlinked.
+  For truly independent arrangements, the preview is currently blank
+  and playback is disabled with an explicit explanation. The timeline
+  remains editable and scrubbable and export is supported. Never play
+  an incorrect synchronized source preview for a detached arrangement.
+
+The next checkpoint is independent playback integration with a shared
+output clock and lane-specific decoding. Rotation, flip, crop, mute/gain
+and external source insertion remain separate work; do not treat the
+complete Edit workstream as done.
 
 ## Stretch: external sources
 

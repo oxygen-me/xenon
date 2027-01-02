@@ -10,7 +10,9 @@ from PySide6.QtWidgets import QWidget
 
 from xenon.application.dependencies.availability import ToolAvailabilityStatus
 from xenon.application.dependencies.capability_availability import FFmpegCapabilityAvailability
-from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditResult, EditTrack, SequenceEditRequest, TrimRange
+from xenon.features.editing.domain.models import EditExportMode, EditRequest, EditResult, EditTrack, SequenceEditRequest, TimelineEditRequest, TrimRange
+from xenon.features.editing.domain.multitrack import LaneKind
+from xenon.features.editing.presentation.clip_timeline import PlacementMode
 from xenon.features.editing.presentation.export_dialog import EditExportDialog
 from xenon.features.editing.presentation.page import EditPage
 from xenon.gui.theme.tokens import Dimensions
@@ -576,7 +578,8 @@ def test_sequence_gap_transport_and_edit_pause(editor, qtbot):
 
 def export_dialog(page, *, source=None, capabilities=None):
     return EditExportDialog(page, source or page.source, page.trim_range, page.clip_track,
-                            capabilities or page._capability_service.availability.capabilities)
+                            capabilities or page._capability_service.availability.capabilities,
+                            timeline=page.edit_timeline)
 
 
 def test_export_dialog_range_and_copy(editor):
@@ -772,3 +775,221 @@ def test_preferred_export_folder_seeds_dialog(editor):
         assert not list(folder.iterdir())
     finally:
         dialog.deleteLater()
+
+
+def test_show_tracks_preserves_existing_arrangement_and_links(editor):
+    page, manager, root = editor
+    first, second, third = split_three(page, manager, root)
+    page._move_clip(first.clip_id, 2)
+    original = page.clip_track
+    page._seek(1200)
+    page._show_tracks.click()
+    timeline = page.edit_timeline
+    assert timeline.equivalent_single_track() == original
+    assert page.clip_track is None and page.trim_range is None
+    assert page._clip_position == 1200 and page._play.isEnabled()
+    assert page._lane_timeline.isVisible() and page._clip_timeline.isHidden()
+    video = timeline.lane(LaneKind.VIDEO).clips[0]
+    audio = timeline.lane(LaneKind.AUDIO).clips[0]
+    page._select_clip(video.clip_id)
+    assert set(timeline.selection(video.clip_id)) == {video.clip_id, audio.clip_id}
+    assert all(set(rail._selected_ids) == {video.clip_id, audio.clip_id}
+               for rail in page._lane_timeline.rails.values())
+    assert page._link_toggle.text() == "Unlink"
+    page._link_toggle.click()
+    assert page.edit_timeline.selection(video.clip_id) == (video.clip_id,)
+    assert page._play.isEnabled()  # identical placement, despite detachment
+    assert page._link_toggle.text() == "Link"
+    page._link_toggle.click()
+    assert set(page.edit_timeline.selection(video.clip_id)) == {video.clip_id, audio.clip_id}
+
+
+def test_independent_trim_split_move_and_lane_removal(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._apply_range(1000, 5000)
+    page._show_tracks.click()
+    original_video = page.edit_timeline.lane(LaneKind.VIDEO)
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
+    page._select_clip(audio.clip_id)
+    page._link_toggle.click()
+    video = page.edit_timeline.lane(LaneKind.VIDEO)
+    assert video.clips[0].source_range == original_video.clips[0].source_range
+    page._lane_in.setText("00:00:02.000")
+    page._lane_out.setText("00:00:04.000")
+    page._commit_lane_trim()
+    assert page._placement_mode is PlacementMode.FREE
+    assert page.edit_timeline.lane(LaneKind.VIDEO) == video
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
+    assert (audio.start_ms, audio.source_range) == (1000, TrimRange(2000, 4000))
+    assert not page._play.isEnabled()
+    assert "Independent-track preview" in page._preview_message.message
+    page._seek(2000)
+    page._split.click()
+    lane = page.edit_timeline.lane(LaneKind.AUDIO)
+    assert len(lane.clips) == 2
+    right = lane.clips[-1]
+    page._clip_start.setText("00:00:06.000")
+    page._commit_clip_start()
+    assert page.edit_timeline.duration_ms == 7000
+    assert page.edit_timeline.lane(LaneKind.VIDEO) == video
+    current = page.edit_timeline
+    page._move_clip(right.clip_id, 1500)
+    assert page.edit_timeline is current
+    assert page._range_message.message
+    page._delete.click()
+    page._delete.click()
+    assert not page.edit_timeline.lane(LaneKind.AUDIO).clips
+    assert page.edit_timeline.lane(LaneKind.VIDEO) == video
+    assert page._export.isEnabled()
+    dialog = export_dialog(page)
+    try:
+        assert dialog._mode.count() == 1
+        assert dialog._format.currentData() == ".mp4"
+        dialog.primary.click()
+        assert isinstance(dialog.request, TimelineEditRequest)
+        assert dialog.request.timeline is page.edit_timeline
+    finally:
+        dialog.deleteLater()
+
+
+def test_lane_drag_has_shared_scale_and_preserves_other_lane(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    page._seek(3000)
+    page._split.click()
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[-1]
+    page._select_clip(audio.clip_id)
+    page._link_toggle.click()
+    video = page.edit_timeline.lane(LaneKind.VIDEO)
+    page._free.click()
+    rail = page._lane_timeline.rails[LaneKind.AUDIO]
+    other = page._lane_timeline.rails[LaneKind.VIDEO]
+    qtbot.waitUntil(lambda: rail.isVisible())
+    assert rail.span_ms == other.span_ms == 9000
+    assert rail._x(3000) == other._x(3000)
+    start = QPoint(round(rail._x(4500)), rail.RAIL_TOP + 12)
+    end = QPoint(round(rail._x(7500)), rail.RAIL_TOP + 12)
+    qtbot.mousePress(rail, Qt.MouseButton.LeftButton, pos=start)
+    qtbot.mouseMove(rail, end)
+    qtbot.mouseRelease(rail, Qt.MouseButton.LeftButton, pos=end)
+    assert page.edit_timeline.lane(LaneKind.AUDIO).clips[-1].start_ms == 6000
+    assert page.edit_timeline.lane(LaneKind.VIDEO) == video
+    assert rail.span_ms == other.span_ms
+    page._seek(8500)
+    assert rail.position_ms == other.position_ms == 8500
+    assert rail._seek_duration == other._seek_duration == 9000
+
+
+def test_ripple_rejects_linked_drift_and_reset_requires_consent(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    page._seek(3000)
+    page._split.click()
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
+    page._select_clip(audio.clip_id)
+    page._link_toggle.click()
+    before = page.handoff_snapshot
+    page._delete.click()
+    assert page.handoff_snapshot == before
+    assert "synchronized" in page._range_message.message
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=False):
+        page._reset.click()
+    assert page.handoff_snapshot == before
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=True):
+        page._reset.click()
+    assert page.edit_timeline is None
+    assert page._lane_timeline.isHidden()
+    assert page.trim_range == TrimRange(0, 6000)
+    assert page._play.isEnabled()
+
+
+def test_audio_only_lane_export_checks_snapshot_and_result(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    video = page.edit_timeline.lane(LaneKind.VIDEO).clips[0]
+    page._select_clip(video.clip_id)
+    page._link_toggle.click()
+    stale = TimelineEditRequest(page.source, page.edit_timeline, root / "stale.mp4")
+    page._delete.click()
+    page._start_export(stale)
+    page._export_service.submit.assert_not_called()
+    assert "changed" in page._export_message.message
+    dialog = export_dialog(page)
+    try:
+        assert dialog._format.count() == 1
+        assert dialog._format.currentData() == ".mka"
+        dialog.primary.click()
+        request = dialog.request
+        assert isinstance(request, TimelineEditRequest)
+        assert request.timeline is page.edit_timeline
+        page._start_export(request)
+        task = manager.get(page._export_id)
+        page._export_service.submit.assert_called_once_with(request)
+        assert not page._timeline_panel.isEnabled()
+        task.result = EditResult(request.source.path, request.output_path, 30, 0.1,
+                                 request.mode, None, request.duration_ms)
+        manager.complete(task.id)
+        assert page.export_result is None
+        assert "invalid result" in page._export_message.message
+        page._start_export(request)
+        task = manager.get(page._export_id)
+        task.result = EditResult(request.source.path, request.output_path, 30, 0.1,
+                                 request.mode, None, request.duration_ms, requested_timeline=request.timeline)
+        manager.complete(task.id)
+        assert page.export_result is task.result
+    finally:
+        dialog.deleteLater()
+    page._select_clip(page.edit_timeline.lane(LaneKind.AUDIO).clips[0].clip_id)
+    page._delete.click()
+    assert not page._export.isEnabled()
+    assert not page._play.isEnabled()
+    page.clear_source()
+    assert page.edit_timeline is None
+    assert page._lane_timeline.isHidden()
+    open_source(page, manager, root / "audio.mka", audio_only=True)
+    assert not page._show_tracks.isEnabled()
+
+
+def test_lane_mode_gap_closure_preserves_link_contract(editor):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    page._seek(3000)
+    page._split.click()
+    audio = page.edit_timeline.lane(LaneKind.AUDIO).clips[0]
+    page._select_clip(audio.clip_id)
+    page._link_toggle.click()
+    page._free.click()
+    page._delete.click()
+    before = page.edit_timeline
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=False):
+        page._insert.click()
+    assert page.edit_timeline is before and page._free.isChecked()
+    with patch("xenon.features.editing.presentation.page.ask_action", return_value=True):
+        page._insert.click()
+    assert page.edit_timeline is before and page._free.isChecked()
+    assert "synchronized" in page._range_message.message
+
+
+def test_lane_controls_fit_minimum_workspace_and_scrub_without_wrong_playback(editor, qtbot):
+    page, manager, root = editor
+    open_source(page, manager, root / "video.mkv")
+    page._show_tracks.click()
+    page._link_toggle.click()
+    page._free.click()
+    page._move_clip(page._selected_clip_id, 1000)
+    assert not page._play.isEnabled()
+    page._preview.seek.reset_mock()
+    page._preview.set_gap_preview.reset_mock()
+    page._seek(3500)
+    page._toggle_playback()
+    assert not page._preview.playing
+    page._preview.seek.assert_not_called()
+    page._preview.set_gap_preview.assert_not_called()
+    page.resize(692, 522)
+    qtbot.waitUntil(lambda: page.scroll.horizontalScrollBar().maximum() == 0)
+    assert page._lane_timeline.rails[LaneKind.VIDEO].width() == page._lane_timeline.rails[LaneKind.AUDIO].width()

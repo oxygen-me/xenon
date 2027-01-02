@@ -5,9 +5,10 @@ from pathlib import Path
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from xenon.features.editing.domain.models import EditExportMode, EditRequest, SequenceEditRequest
+from xenon.features.editing.domain.models import EditExportMode, EditRequest, SequenceEditRequest, TimelineEditRequest
+from xenon.features.editing.domain.export import timeline_output_source
 from xenon.features.editing.presentation.timeline_state import format_timecode
-from xenon.features.editing.validation.export import available_edit_formats, resolve_edit_plan, resolve_output_profile
+from xenon.features.editing.validation.export import available_edit_formats, available_timeline_formats, resolve_edit_plan, resolve_output_profile
 from xenon.gui.components.action_popup import ActionPopup, ask_action
 from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.components.workspace_page import workspace_label
@@ -28,20 +29,27 @@ def _destination_identity(path):
 class EditExportDialog(ActionPopup):
     """Configure an immutable range or track, using cached capabilities."""
 
-    def __init__(self, parent, source, trim, track, capabilities, *, default_directory: Path | None = None):
+    def __init__(self, parent, source, trim, track, capabilities, *, default_directory: Path | None = None, timeline=None):
         super().__init__(parent)
         self.setFixedWidth(520)
         self._source = source
         self._default_directory = default_directory if default_directory is not None else source.path.parent
         self._trim = trim
         self._track = track
+        self._timeline = timeline
+        self._output_source = timeline_output_source(timeline) if timeline is not None else source
         self._capabilities = capabilities
         self.request = None
-        self._composed = track is not None and track.single_source_range() is None
-        self._formats = {
-            mode: available_edit_formats(source, mode, capabilities, composed=self._composed)
-            for mode in EditExportMode if track is None or mode is EditExportMode.PRECISE
-        }
+        if timeline is not None:
+            equivalent = timeline.equivalent_single_track()
+            self._composed = equivalent is None or equivalent.single_source_range() is None
+            self._formats = {EditExportMode.PRECISE: available_timeline_formats(timeline, capabilities)}
+        else:
+            self._composed = track is not None and track.single_source_range() is None
+            self._formats = {
+                mode: available_edit_formats(source, mode, capabilities, composed=self._composed)
+                for mode in EditExportMode if track is None or mode is EditExportMode.PRECISE
+            }
 
         form = QWidget()
         fields = QVBoxLayout(form)
@@ -92,6 +100,14 @@ class EditExportDialog(ActionPopup):
             fields.addWidget(detail)
         self._acknowledge.setVisible(bool(omitted))
         fields.addWidget(self._acknowledge)
+        if timeline is not None:
+            removed = []
+            if source.video_track is not None and self._output_source.video_track is None:
+                removed.append("Video")
+            if source.audio_tracks and not self._output_source.audio_tracks:
+                removed.append("Audio")
+            if removed:
+                fields.addWidget(workspace_label(f"{' and '.join(removed)} removed from timeline; not exported.", "secondary"))
         fields.addWidget(workspace_label("Chapters are not retained.", "secondary"))
 
         self._error = FeedbackLabel()
@@ -99,8 +115,13 @@ class EditExportDialog(ActionPopup):
         self._error.hide()
         fields.addWidget(self._error)
         self.layout().insertWidget(2, form)
-        duration = track.duration_ms if track is not None else trim.duration_ms
-        summary = f"{len(track.clips)} clip{'s' if len(track.clips) != 1 else ''}" if track is not None else "Selected range"
+        if timeline is not None:
+            duration = timeline.duration_ms
+            summary = " · ".join(f"{lane.kind.value.capitalize()}: {len(lane.clips)} clip{'s' if len(lane.clips) != 1 else ''}"
+                                 for lane in timeline.lanes if lane.clips)
+        else:
+            duration = track.duration_ms if track is not None else trim.duration_ms
+            summary = f"{len(track.clips)} clip{'s' if len(track.clips) != 1 else ''}" if track is not None else "Selected range"
         self.present("Export edit", f"{summary} · {format_timecode(duration)}",
                      primary="Export", secondary="Cancel", on_primary=self._accept_request)
         self._mode.currentIndexChanged.connect(self._refresh_formats)
@@ -110,8 +131,8 @@ class EditExportDialog(ActionPopup):
         self._refresh_formats()
 
     def _preferred_extension(self):
-        return ".mp4" if self._source.video_track is not None else (
-            ".mka" if len(self._source.audio_tracks) > 1 else ".flac"
+        return ".mp4" if self._output_source.video_track is not None else (
+            ".mka" if len(self._output_source.audio_tracks) > 1 else ".flac"
         )
 
     def _refresh_formats(self, *_):
@@ -135,7 +156,7 @@ class EditExportDialog(ActionPopup):
         else:
             note = "No compatible export format is available."
             try:
-                resolve_output_profile(self._source, self._preferred_extension(), EditExportMode.PRECISE,
+                resolve_output_profile(self._output_source, self._preferred_extension(), EditExportMode.PRECISE,
                                        self._capabilities, composed=self._composed)
             except ValidationError as error:
                 note = str(error)
@@ -195,8 +216,12 @@ class EditExportDialog(ActionPopup):
             common = dict(source=self._source, output_path=path, mode=mode,
                           overwrite=existing is not None, expected_destination_identity=existing,
                           acknowledge_omitted_tracks=self._acknowledge.isChecked())
-            request = (SequenceEditRequest(track=self._track, **common) if self._track is not None
-                       else EditRequest(trim=self._trim, **common))
+            if self._timeline is not None:
+                request = TimelineEditRequest(timeline=self._timeline, **common)
+            elif self._track is not None:
+                request = SequenceEditRequest(track=self._track, **common)
+            else:
+                request = EditRequest(trim=self._trim, **common)
             # Validate aliases, links, source identity and capabilities before
             # presenting a destructive replacement confirmation.
             resolve_edit_plan(request, self._capabilities)
