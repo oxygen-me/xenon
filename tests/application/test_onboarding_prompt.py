@@ -15,6 +15,7 @@ def test_setup_cancel_restores_quit_policy(qtbot, tmp_path, monkeypatch):
     before = QApplication.quitOnLastWindowClosed()
     assert onboarding.prompt_onboarding(tmp_path) is None
     assert QApplication.quitOnLastWindowClosed() == before
+    popup.restore_appearance.assert_called_once_with()
     popup.deleteLater.assert_called_once_with()
 
 

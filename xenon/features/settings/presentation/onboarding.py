@@ -3,9 +3,9 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QFileDialog, QHBoxLayout, QLineEdit,
+    QApplication, QCheckBox, QColorDialog, QComboBox, QFileDialog, QHBoxLayout, QLineEdit,
     QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -15,6 +15,8 @@ from xenon.gui.components.feedback import FeedbackLabel
 from xenon.gui.components.workspace_page import workspace_label
 from xenon.gui.presentation.feedback import FeedbackTone
 from xenon.gui.theme.tokens import Spacing, colors_for
+from xenon.gui.theme.stylesheet import ACCENT_PROPERTY, THEME_PROPERTY, apply_styles, current_theme
+from xenon.features.settings.presentation.formatting import hardware_summary, scheduling_summary
 from xenon.shared.appearance import AppearancePreferences, Theme
 from xenon.shared.dependencies import DEPENDENCIES
 from xenon.shared.errors import XenonError
@@ -25,6 +27,9 @@ class OnboardingDialog(ActionPopup):
         super().__init__(parent)
         self.setFixedWidth(600)
         self._session = session
+        application = QApplication.instance()
+        self._before_preview = AppearancePreferences(current_theme(), application.property(ACCENT_PROPERTY))
+        self.finished.connect(self.restore_appearance)
         self.tools = ()
         self._step = 0
         self._accent = session.initial.appearance.accent
@@ -45,19 +50,20 @@ class OnboardingDialog(ActionPopup):
         self._theme.setCurrentIndex(self._theme.findData(session.initial.appearance.theme.value))
         self._theme.setAccessibleName("Theme")
         first.addLayout(self._row("Theme", self._theme))
-        self._theme.currentIndexChanged.connect(self._refresh_accent)
 
         self._accent_button = QPushButton()
         self._accent_button.setAccessibleName("Choose accent color")
         self._accent_button.clicked.connect(self._choose_accent)
-        self._accent_reset = QPushButton("Use default")
+        self._accent_reset = QPushButton("Reset to default")
+        self._accent_reset.setAccessibleName("Reset accent color")
         self._accent_reset.clicked.connect(self._reset_accent)
         first.addLayout(self._row("Accent color", self._accent_button, self._accent_reset))
+        self._appearance_valid = session.initial.appearance_error is None
+        self._theme.setEnabled(self._appearance_valid)
+        self._accent_button.setEnabled(self._appearance_valid)
+        self._theme.currentIndexChanged.connect(self._refresh_accent)
         self._refresh_accent()
-        appearance_valid = session.initial.appearance_error is None
-        for widget in (self._theme, self._accent_button, self._accent_reset):
-            widget.setEnabled(appearance_valid)
-        if not appearance_valid:
+        if not self._appearance_valid:
             first.addWidget(workspace_label(
                 "Existing appearance preferences are protected. Recover them in Settings.", "secondary",
             ))
@@ -85,7 +91,7 @@ class OnboardingDialog(ActionPopup):
             ))
         defaults = QPushButton("Use setup defaults")
         defaults.clicked.connect(self._use_defaults)
-        defaults.setEnabled(settings_valid or appearance_valid)
+        defaults.setEnabled(settings_valid or self._appearance_valid)
         first.addWidget(defaults, alignment=Qt.AlignmentFlag.AlignRight)
 
         for key, spec in DEPENDENCIES.items():
@@ -102,8 +108,21 @@ class OnboardingDialog(ActionPopup):
             "Selected tools download in the background after setup. Restart to use them. "
             "You can install or manage them later in Settings.", "secondary",
         ))
-        self._reset_limits = QCheckBox("Use recommended task limits (2 downloads, 1 processing job)")
+        recommendation = session.recommendation
+        summary = hardware_summary(recommendation.hardware)
+        second.addWidget(workspace_label(
+            f"Detected hardware: {summary}."
+            + ("" if recommendation.hardware.complete else " Using conservative limits."),
+            "secondary",
+        ))
+        self._reset_limits = QCheckBox(
+            f"Use recommended limits ({scheduling_summary(recommendation.preferences)})"
+        )
+        self._reset_limits.setToolTip(
+            "Starting limits based on CPU and physical memory. Fine-tune them in Settings → Tasks."
+        )
         self._reset_limits.setEnabled(settings_valid)
+        self._reset_limits.setChecked(settings_valid and not session.initial.existing_profile)
         second.addWidget(self._reset_limits)
 
         self._back = QPushButton("Back")
@@ -133,10 +152,28 @@ class OnboardingDialog(ActionPopup):
             row.addWidget(widget)
         return row
 
+    @staticmethod
+    def _preview(preferences):
+        app = QApplication.instance()
+        if (app.property(THEME_PROPERTY) != preferences.theme.value
+                or app.property(ACCENT_PROPERTY) != preferences.accent):
+            apply_styles(app, preferences.theme, preferences.accent)
+
+    def restore_appearance(self, *_):
+        """Discard the temporary application-wide preview on any dismissal."""
+        self._preview(self._before_preview)
+
     def _refresh_accent(self):
-        self._accent_button.setText(self._accent or "Default")
-        effective = colors_for(Theme(self._theme.currentData()), self._accent).ACCENT
-        self._accent_button.setToolTip(f"Displayed accent: {effective}")
+        theme = Theme(self._theme.currentData())
+        effective = colors_for(theme, self._accent).ACCENT
+        swatch = QPixmap(16, 16)
+        swatch.fill(QColor(effective))
+        self._accent_button.setIcon(QIcon(swatch))
+        self._accent_button.setText(f"{self._accent or 'Default'} · Change…")
+        self._accent_button.setToolTip(f"Choose accent color (displayed as {effective}).")
+        self._accent_reset.setVisible(self._accent is not None)
+        self._accent_reset.setEnabled(self._appearance_valid and self._accent is not None)
+        self._preview(AppearancePreferences(theme, self._accent))
 
     def _choose_accent(self):
         initial = self._accent or colors_for(Theme(self._theme.currentData())).ACCENT

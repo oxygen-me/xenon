@@ -20,6 +20,7 @@ from xenon.application.dependencies.catalogue import ManagedDependencyCatalogue
 from xenon.shared.dependencies import DEPENDENCIES, ManagedOperation
 from xenon.shared.events.types import FFmpegAvailabilityChanged, FFmpegCapabilitiesChanged, YtDlpAvailabilityChanged
 from xenon.features.settings.domain.models import ApplicationSettings, DirectoryPreferences
+from xenon.features.settings.application.recommendations import read_scheduling_recommendation
 from xenon.shared.tasks.preferences import SchedulingPreferences, SCHEDULING_MAXIMUMS
 from xenon.features.settings.presentation.catalogue import (
     CATEGORY_LABELS, ENTRIES, SCHEDULING_ENTRIES, SettingsCategory,
@@ -34,7 +35,8 @@ from xenon.gui.presentation.dependency_status import (
 )
 from xenon.application.dependencies.availability import ToolAvailabilityStatus
 from xenon.features.settings.presentation.formatting import (
-    active_saved_description, draft_has_changes, path_summary, restart_needed, restart_notice,
+    active_saved_description, draft_has_changes, hardware_summary, path_summary, restart_needed, restart_notice,
+    scheduling_summary,
 )
 from xenon.features.updates.presentation.panel import ApplicationUpdatePanel
 
@@ -364,6 +366,24 @@ class SettingsPage(WorkspacePage):
             rows[entry.key] = row
             section.body.addWidget(row)
 
+        self._scheduling_recommendation = read_scheduling_recommendation()
+        recommendation = self._scheduling_recommendation
+        recommended_row = QHBoxLayout()
+        recommended_row.setSpacing(Spacing.MD)
+        recommended_row.addWidget(workspace_label(
+            f"Recommended: {scheduling_summary(recommendation.preferences)}.\n"
+            f"{hardware_summary(recommendation.hardware)}."
+            + ("" if recommendation.hardware.complete else " Using conservative limits."),
+            "secondary",
+        ), 1)
+        self._recommended_scheduling_button = QPushButton("Use recommended")
+        self._recommended_scheduling_button.setToolTip(
+            "Prepare hardware-based limits for all task categories. Save limits to apply them."
+        )
+        self._recommended_scheduling_button.clicked.connect(self.use_recommended_scheduling)
+        recommended_row.addWidget(self._recommended_scheduling_button, alignment=Qt.AlignmentFlag.AlignVCenter)
+        section.body.addLayout(recommended_row)
+
         self._scheduling_notice = self._feedback_label()
         self._scheduling_feedback = self._feedback_label()
         section.body.addWidget(self._scheduling_notice)
@@ -419,6 +439,10 @@ class SettingsPage(WorkspacePage):
         self._save_scheduling_button.setEnabled(not self._disposed and dirty and not error and not conflict)
         self._revert_scheduling_button.setEnabled(not self._disposed and (dirty or conflict))
         self._defaults_scheduling_button.setEnabled(not self._disposed and self._scheduling_value() != SchedulingPreferences())
+        self._recommended_scheduling_button.setEnabled(
+            not self._disposed and not error and not conflict
+            and self._scheduling_value() != self._scheduling_recommendation.preferences
+        )
         self._update_restart_button(self._path_dirty() or dirty or conflict)
 
     def _populate_scheduling(self, preferences):
@@ -448,12 +472,21 @@ class SettingsPage(WorkspacePage):
     def restore_scheduling_defaults(self):
         if self._disposed or not self.isEnabled():
             return
-        defaults = SchedulingPreferences()
+        self._set_scheduling_draft(SchedulingPreferences())
+        self._set_scheduling_feedback("Defaults selected. Save limits to apply them.")
+
+    def use_recommended_scheduling(self):
+        if (self._disposed or not self.isEnabled() or self._service.startup_error
+                or self._service.saved.scheduling != self._scheduling_baseline):
+            return
+        self._set_scheduling_draft(self._scheduling_recommendation.preferences)
+        self._set_scheduling_feedback("Recommended limits selected. Save limits to apply them.")
+
+    def _set_scheduling_draft(self, preferences):
         for key, field in self._scheduling_fields.items():
             with QSignalBlocker(field):
-                field.setValue(getattr(defaults, key))
+                field.setValue(getattr(preferences, key))
         self._update_scheduling_draft()
-        self._set_scheduling_feedback("Defaults selected. Save limits to apply them.")
 
     def save_scheduling(self):
         if self._disposed or not self.isEnabled() or self._service.startup_error:
@@ -1245,7 +1278,8 @@ class SettingsPage(WorkspacePage):
                       *self._directory_browse_buttons, self._save_directories_button,
                       self._revert_directories_button, self._default_directories_button):
             field.setEnabled(False)
-        for button in (self._save_scheduling_button, self._revert_scheduling_button, self._defaults_scheduling_button):
+        for button in (self._save_scheduling_button, self._revert_scheduling_button,
+                       self._defaults_scheduling_button, self._recommended_scheduling_button):
             button.setEnabled(False)
         if self._application_updates is not None:
             self._application_updates.dispose()

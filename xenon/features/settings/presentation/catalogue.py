@@ -26,7 +26,7 @@ CATEGORY_LABELS = {
 
 CATEGORY_KEYWORDS = {
     SettingsCategory.APPEARANCE: "theme display interface",
-    SettingsCategory.TASKS: "task scheduling concurrency limits performance",
+    SettingsCategory.TASKS: "task scheduling concurrency limits performance recommended hardware ram memory",
     SettingsCategory.DIRECTORIES: "default destinations output folders save location paths",
     SettingsCategory.DEPENDENCIES: "dependency media tools",
     SettingsCategory.UPDATES: "application update upgrade",

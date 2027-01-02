@@ -9,7 +9,7 @@ from xenon.infrastructure.dependencies.installer import managed_snapshot
 from xenon.shared.appearance import AppearancePreferences
 from xenon.shared.dependencies import DEPENDENCIES, ManagedOperation
 from xenon.shared.errors import ValidationError
-from xenon.shared.tasks.preferences import SchedulingPreferences
+from xenon.features.settings.application.recommendations import read_scheduling_recommendation
 
 
 class OnboardingSession:
@@ -17,6 +17,7 @@ class OnboardingSession:
         self._root = root
         self._store = store
         self.initial = initial
+        self.recommendation = read_scheduling_recommendation()
 
     @classmethod
     def load(cls, root: Path):
@@ -43,7 +44,7 @@ class OnboardingSession:
             raise ValidationError("A selected managed tool is no longer available for setup.")
         settings = replace(
             self.initial.settings, directories=directories,
-            scheduling=SchedulingPreferences() if reset_limits else self.initial.settings.scheduling,
+            scheduling=self.recommendation.preferences if reset_limits else self.initial.settings.scheduling,
         )
         self._store.complete(self.initial, settings, appearance)
         return tools

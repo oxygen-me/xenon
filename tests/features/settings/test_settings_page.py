@@ -928,3 +928,39 @@ def test_onboarding_cancellation_skips_remaining_installs(context, tmp_path, qtb
     assert manager.submit.call_count == 1
     assert "Remaining setup installations skipped." in page._install_feedback.message
     page.dispose()
+
+
+def test_hardware_recommendation_is_an_explicit_scheduling_draft(context, qtbot, monkeypatch):
+    from xenon.features.settings.application.recommendations import SchedulingRecommendation
+    from xenon.features.settings.presentation import page as presentation
+    from xenon.shared.tasks.preferences import SchedulingPreferences
+    from xenon.shared.tasks.recommendations import GIB, HardwareCapacity, recommend_scheduling
+
+    _, service, store = context
+    capacity = HardwareCapacity(16, 30 * GIB)
+    recommendation = SchedulingRecommendation(capacity, recommend_scheduling(capacity))
+    monkeypatch.setattr(presentation, "read_scheduling_recommendation", lambda: recommendation)
+    page = SettingsPage(
+        service, EventBus(), Mock(availability=FFmpegAvailability()), Mock(availability=YtDlpAvailability()),
+    )
+    qtbot.addWidget(page)
+    page._settings_search.setText("recommended hardware")
+    assert page._recommended_scheduling_button.isEnabled()
+    page._ffmpeg_path.setText(r"C:\Tools")
+    page._recommended_scheduling_button.click()
+    assert page._scheduling_value() == recommendation.preferences
+    assert service.saved.scheduling == SchedulingPreferences()
+    store.save.assert_not_called()
+    assert not page._recommended_scheduling_button.isEnabled()
+    page._revert_scheduling_button.click()
+    assert page._scheduling_value() == SchedulingPreferences()
+    page._recommended_scheduling_button.click()
+    page._save_scheduling_button.click()
+    assert service.active.scheduling == service.saved.scheduling == recommendation.preferences
+    assert service.saved.ffmpeg_directory is None
+    assert page._ffmpeg_path.text() == r"C:\Tools"
+    page._defaults_scheduling_button.click()
+    assert page._scheduling_value() == SchedulingPreferences()
+    assert service.active.scheduling == recommendation.preferences
+    page.dispose()
+    assert not page._recommended_scheduling_button.isEnabled()

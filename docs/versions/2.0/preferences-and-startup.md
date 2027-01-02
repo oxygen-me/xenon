@@ -157,9 +157,14 @@ Setup runs under primary profile ownership, after permanent legacy migration
 and managed-tool recovery but before stateful services, locators, or shell
 construction. Secondary launches never show setup. The first screen prefills
 valid appearance and output folders; the second offers optional managed
-FFmpeg/FFprobe and yt-dlp downloads and a recommended scheduling reset. Use
-setup defaults prepares a draft without changing custom dependency paths.
-Existing valid preferences are preserved unless explicitly changed. Damaged or
+FFmpeg/FFprobe and yt-dlp downloads and a hardware-based scheduling preset.
+Theme and accent choices preview the actual application palette immediately,
+including the second screen and native color picker; the preview is temporary
+until completion and is restored on dismissal or skip. The accent button
+shows a contrast-adjusted swatch and an explicit Change action; Reset to
+default appears only for a custom accent. Use setup defaults prepares a
+draft including the recommended task limits without changing custom dependency
+paths. Existing valid preferences are preserved unless explicitly changed. Damaged or
 unsupported preferences are protected and their affected controls disabled;
 recover them in Settings. No library or transfer state is reset.
 
@@ -177,6 +182,19 @@ files, not a cross-file crash-atomic transaction: abrupt termination during
 publication can leave a valid partial preference change, but the absent
 completion record allows another setup attempt with those choices prefilled,
 and the retained backups allow recovery.
+
+The scheduling recommendation uses the current process's logical processor
+count (system count if unavailable) and Windows usable physical RAM, not
+transient free RAM. It performs no benchmarking, subprocesses, downloads,
+network calls or hardware-data persistence. Fresh profiles have the
+recommended-limits choice checked; upgrade profiles preserve their existing
+limits unless the user selects it. The detected capacity and recommended
+download/processing limits are visible on the second screen. Detection
+failure uses the conservative baseline or a known constrained-system
+preset. Settings → Tasks also exposes the same recommendation as an
+explicit draft action, separate from Restore defaults; Save limits activates
+it. The existing schema, default values and scheduler bounds are unchanged.
+See [task scheduling](task-scheduling.md) for the preset thresholds.
 
 Optional managed tools are unchecked by default. Existing managed installs,
 pending lifecycle operations, configured overrides and protected dependency

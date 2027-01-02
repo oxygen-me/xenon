@@ -22,4 +22,5 @@ def prompt_onboarding(root: Path) -> tuple[str, ...] | None:
         return dialog.tools if dialog.exec() == QDialog.DialogCode.Accepted else None
     finally:
         QApplication.setQuitOnLastWindowClosed(quit_on_close)
+        dialog.restore_appearance()
         dialog.deleteLater()

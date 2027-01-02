@@ -81,8 +81,43 @@ downloads, conversion and editor exports; the image category is ready for
 the future image service. The preferences are loaded at startup; successful
 settings changes immediately alter admission without interrupting active
 work. Settings → Tasks exposes all five limits with explicit Save limits,
-Revert edits and Restore defaults actions. All defaults and bounds remain
-subject to Windows testing.
+Revert edits and Restore defaults actions. Settings and onboarding can
+also prepare a hardware-specific recommended preset; all defaults and
+bounds remain subject to Windows testing.
+
+### Hardware-based recommended limits
+
+These are advisory starting presets, not benchmarked optimal limits nor
+a dynamic resource-control mechanism. Use Python's process logical CPU
+count (system count if unavailable) and Windows usable physical RAM from
+`GlobalMemoryStatusEx`. Using total physical memory rather than current
+free memory avoids changing recommendations depending on which apps are
+open. All measurements stay local, and no hardware inventory is saved.
+Both CPU and memory must qualify for a higher tier; the thresholds allow
+for hardware-reserved memory.
+
+| Minimum logical processors | Minimum usable RAM | Downloads | Total processing |
+| ---: | ---: | ---: | ---: |
+| 16 | 28 GiB | 6 | 3 |
+| 8 | 14 GiB | 4 | 2 |
+| 4 | 7 GiB | 3 | 1 |
+| Otherwise / incomplete detection | — | 2 | 1 |
+
+Known single-logical-processor systems or systems with less than 4 GiB
+usable RAM get one download and one processing job, even if the other
+measurement is unknown. Per-category conversion limits equal the
+recommended total processing limit; editor and image limits are capped
+at two. Even high-end systems recommend at most three processing jobs
+because FFmpeg processes can already use many internal threads, and
+logical processor count does not measure CPU speed, GPU encoder capacity,
+disk bandwidth, or actual job cost. Manual bounded limits remain available.
+
+Fresh setup proposes the preset, upgrades preserve existing choices
+unless selected, and Settings → Tasks → Use recommended prepares a draft
+without saving. Restore defaults still selects the fixed baseline above.
+Neither probing hardware nor opening settings alters saved preferences.
+The actual Windows API call and performance tiers must be verified on
+representative systems; no benchmark result is claimed.
 
 Media transfers are conservatively charged against both the download cap
 and processing budget for their entire operation, not just post-processing.
